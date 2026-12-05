@@ -274,8 +274,13 @@ try
         throw new InvalidOperationException("Jwt:SigningKey must contain at least 32 UTF-8 bytes.");
     var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "hospitality-saas";
     var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "hospitality-saas";
+    var keycloakEnabled = builder.Configuration.GetValue<bool>("Keycloak:Enabled");
+    var keycloakAuthority = builder.Configuration["Keycloak:Authority"];
+    var keycloakMetadataAddress = builder.Configuration["Keycloak:MetadataAddress"];
+    var keycloakAudience = builder.Configuration["Keycloak:Audience"] ?? "hospitality-app";
+    var keycloakIssuer = builder.Configuration["Keycloak:Issuer"] ?? keycloakAuthority;
 
-    builder.Services.AddAuthentication(options =>
+    var authentication = builder.Services.AddAuthentication(options =>
         {
             // Tenant requests select JWT or API-key authentication;
             // platform-admin routes always select the server-side
@@ -335,6 +340,25 @@ try
                 }
             };
         });
+    if (keycloakEnabled)
+    {
+        authentication.AddJwtBearer("Keycloak", options =>
+        {
+            options.Authority = keycloakAuthority;
+            options.MetadataAddress = keycloakMetadataAddress ?? "";
+            options.RequireHttpsMetadata = keycloakAuthority?.StartsWith("https://", StringComparison.OrdinalIgnoreCase) == true;
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = keycloakIssuer,
+                ValidateAudience = true,
+                ValidAudience = keycloakAudience,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+                ClockSkew = TimeSpan.FromMinutes(1)
+            };
+        });
+    }
 
     // Secure by default: tenant endpoints require a valid, tenant-matching
     // identity unless explicitly marked [AllowAnonymous]. Platform-admin

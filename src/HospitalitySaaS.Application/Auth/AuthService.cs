@@ -453,6 +453,106 @@ public class AuthService
     }
 
     /// <summary>
+    /// Issues a normal HospitalitySaaS tenant session after a trusted
+    /// external identity provider (such as Keycloak) has already
+    /// completed authentication and MFA. The external provider is the
+    /// authority for the second factor; this method does not create a
+    /// second local TOTP challenge.
+    /// </summary>
+    public async Task<LoginResult> IssueTokensForExternalIdentityAsync(
+        Guid tenantId,
+        string externalSubject,
+        string email,
+        string? deviceInfo,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        var linkedUserId = await _db.OAuthAccounts.AsNoTracking()
+            .Where(a => a.TenantId == tenantId
+                && a.Provider == OAuthProviderName.Keycloak
+                && a.ProviderUserId == externalSubject)
+            .Select(a => (Guid?)a.UserId)
+            .FirstOrDefaultAsync(ct);
+
+        if (linkedUserId is not null)
+        {
+            var linkedUser = await _db.Set<UserAccount>().FirstOrDefaultAsync(
+                u => u.TenantId == tenantId && u.Id == linkedUserId.Value && u.IsActive,
+                ct);
+            if (linkedUser is not null)
+                return await IssueTokensForCompletedLoginAsync(linkedUser, deviceInfo, ipAddress, ct);
+        }
+
+        var allowEmailFallback = _config.GetValue<bool>("Keycloak:AllowEmailFallback");
+        if (!allowEmailFallback)
+            return new LoginResult(false, "This Keycloak identity is not linked to an active tenant account.", null, null, null);
+
+        var user = await _db.Set<UserAccount>().FirstOrDefaultAsync(
+            u => u.TenantId == tenantId && u.Email.ToLower() == email.ToLower() && u.IsActive,
+            ct);
+
+        if (user is null)
+            return new LoginResult(false, "No active tenant account matches this Keycloak identity.", null, null, null);
+
+        return await IssueTokensForCompletedLoginAsync(user, deviceInfo, ipAddress, ct);
+    }
+
+    public async Task<(bool Success, string? Error)> LinkKeycloakIdentityAsync(
+        Guid tenantId,
+        Guid userId,
+        string externalSubject,
+        string email,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(externalSubject))
+            return (false, "Keycloak subject is required.");
+
+        var userExists = await _db.Set<UserAccount>().AsNoTracking()
+            .AnyAsync(u => u.TenantId == tenantId && u.Id == userId && u.IsActive, ct);
+        if (!userExists)
+            return (false, "No active tenant account matches this user.");
+
+        var claimedByOther = await _db.OAuthAccounts.AsNoTracking()
+            .AnyAsync(a => a.TenantId == tenantId
+                && a.Provider == OAuthProviderName.Keycloak
+                && a.ProviderUserId == externalSubject
+                && a.UserId != userId,
+                ct);
+        if (claimedByOther)
+            return (false, "This Keycloak identity is already linked to another tenant account.");
+
+        var existing = await _db.OAuthAccounts
+            .FirstOrDefaultAsync(a => a.TenantId == tenantId
+                && a.Provider == OAuthProviderName.Keycloak
+                && a.UserId == userId,
+                ct);
+
+        if (existing is not null)
+        {
+            existing.ProviderUserId = externalSubject;
+            existing.Email = email;
+            existing.LastLoginAt = DateTimeOffset.UtcNow;
+        }
+        else
+        {
+            _db.OAuthAccounts.Add(new OAuthAccount
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                UserId = userId,
+                Provider = OAuthProviderName.Keycloak,
+                ProviderUserId = externalSubject,
+                Email = email,
+                LinkedAt = DateTimeOffset.UtcNow,
+                LastLoginAt = DateTimeOffset.UtcNow
+            });
+        }
+
+        await SaveChangesWithTenantSessionAsync(ct);
+        return (true, null);
+    }
+
+    /// <summary>
     /// Shared "issue tokens, honoring MFA" entry point used by
     /// OAuthLoginService once IT has already established the caller's
     /// verified identity (a signed Google/Apple id_token stands in for

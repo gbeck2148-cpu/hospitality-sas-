@@ -56,7 +56,7 @@ public class MfaLoginChallenge : IMustHaveTenant
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-public enum OAuthProviderName { Google, Apple }
+public enum OAuthProviderName { Google, Apple, Keycloak }
 
 /// <summary>Backs oauth_accounts.</summary>
 public class OAuthAccount : IMustHaveTenant

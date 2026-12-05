@@ -5,6 +5,20 @@ import { api } from '../../lib/api';
 import { ClipboardList, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { ThemeToggle } from '../../components/shared/ThemeToggle';
 
+function base64Url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+async function createPkcePair() {
+  const verifierBytes = crypto.getRandomValues(new Uint8Array(32));
+  const verifier = base64Url(verifierBytes);
+  const challengeBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return { verifier, challenge: base64Url(new Uint8Array(challengeBytes)) };
+}
+
 /// "Sign in with Google/Apple" buttons — step 1 of the OAuth flow.
 /// Requests an authorize URL from the API (which persists the PKCE
 /// verifier + anti-CSRF state server-side, see OAuthLoginService) and
@@ -14,6 +28,38 @@ import { ThemeToggle } from '../../components/shared/ThemeToggle';
 function OAuthButtons({ subdomain }: { subdomain: string }) {
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [error, setError] = useState('');
+
+  const startKeycloak = async () => {
+    setError('');
+    if (!subdomain) {
+      setError('Enter your tenant subdomain above first.');
+      return;
+    }
+    setBusyProvider('keycloak');
+    try {
+      localStorage.setItem('tenant_subdomain', subdomain);
+      const { verifier, challenge } = await createPkcePair();
+      const state = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+      sessionStorage.setItem('keycloak_code_verifier', verifier);
+      sessionStorage.setItem('keycloak_state', state);
+      const redirectUri = `${window.location.origin}/auth/callback/keycloak`;
+      const keycloakUrl = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_KEYCLOAK_URL)
+        || 'http://localhost:8180';
+      const params = new URLSearchParams({
+        client_id: 'hospitality-app',
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: 'openid profile email',
+        state,
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+      });
+      window.location.href = `${keycloakUrl}/realms/hospitality/protocol/openid-connect/auth?${params}`;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start Keycloak sign-in');
+      setBusyProvider(null);
+    }
+  };
 
   const startOAuth = async (provider: 'google' | 'apple') => {
     setError('');
@@ -40,6 +86,11 @@ function OAuthButtons({ subdomain }: { subdomain: string }) {
         <div className="relative flex justify-center text-xs"><span className="bg-white px-2 text-gray-400">or continue with</span></div>
       </div>
       {error && <p role="alert" className="text-xs text-red-600 text-center">{error}</p>}
+      <button type="button" disabled={busyProvider !== null} onClick={startKeycloak}
+        className="flex w-full items-center justify-center gap-2 border border-brand-300 rounded-lg py-2.5 text-sm font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-50">
+        <ShieldCheck size={16} />
+        {busyProvider === 'keycloak' ? 'Opening Keycloak...' : 'Sign in with Keycloak MFA'}
+      </button>
       <div className="grid grid-cols-2 gap-3">
         <button type="button" disabled={busyProvider !== null} onClick={() => startOAuth('google')}
           className="flex items-center justify-center gap-2 border border-gray-300 rounded-lg py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
@@ -300,6 +351,78 @@ export function OAuthCallbackPage({ provider }: { provider: 'google' | 'apple' }
           </div>
         ) : (
           <p className="text-center text-gray-500">Signing you in...</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function KeycloakCallbackPage() {
+  const { keycloakLogin, isAuthenticated } = useAuth();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [error, setError] = useState('');
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+
+    const complete = async () => {
+      const code = searchParams.get('code');
+      const state = searchParams.get('state');
+      const callbackError = searchParams.get('error');
+      const expectedState = sessionStorage.getItem('keycloak_state');
+      const verifier = sessionStorage.getItem('keycloak_code_verifier');
+
+      if (callbackError) throw new Error(searchParams.get('error_description') || 'Keycloak sign-in was cancelled.');
+      if (!code || !state || !verifier || state !== expectedState)
+        throw new Error('The Keycloak callback is missing or invalid.');
+
+      const keycloakUrl = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_KEYCLOAK_URL)
+        || 'http://localhost:8180';
+      const redirectUri = `${window.location.origin}/auth/callback/keycloak`;
+      const body = new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: 'hospitality-app',
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      });
+      const tokenResponse = await fetch(`${keycloakUrl}/realms/hospitality/protocol/openid-connect/token`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      });
+      if (!tokenResponse.ok)
+        throw new Error('Could not complete the Keycloak authorization code exchange.');
+
+      const tokens = await tokenResponse.json() as { access_token?: string };
+      if (!tokens.access_token)
+        throw new Error('Keycloak did not return an access token.');
+
+      const subdomain = localStorage.getItem('tenant_subdomain') || '';
+      await keycloakLogin(tokens.access_token, subdomain);
+      sessionStorage.removeItem('keycloak_code_verifier');
+      sessionStorage.removeItem('keycloak_state');
+      navigate('/', { replace: true });
+    };
+
+    void complete().catch(err => setError(err instanceof Error ? err.message : 'Keycloak sign-in failed.'));
+  }, [keycloakLogin, navigate, searchParams]);
+
+  if (isAuthenticated) return <Navigate to="/" replace />;
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+      <div className="w-full max-w-md space-y-4 text-center">
+        {error ? (
+          <>
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-700 rounded-lg px-4 py-3 text-sm">{error}</div>
+            <a href="/login" className="text-brand-600 font-medium">Back to sign in</a>
+          </>
+        ) : (
+          <p className="text-gray-500">Completing secure sign-in...</p>
         )}
       </div>
     </div>

@@ -27,6 +27,7 @@ interface AuthState {
   // above and the 6-digit code (or an XXXX-XXXX backup code).
   verifyMfa: (challengeToken: string, code: string) => Promise<void>;
   oauthLogin: (provider: 'google' | 'apple', code: string, state: string, subdomain: string) => Promise<MfaChallenge | undefined>;
+  keycloakLogin: (accessToken: string, subdomain: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -156,6 +157,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return undefined;
   }, []);
 
+  const keycloakLogin = useCallback(async (accessToken: string, subdomain: string) => {
+    const res = await api.post<{ token: string }>('/auth/keycloak/callback', { subdomain }, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    setToken(res.token);
+  }, []);
+
   const logout = useCallback(() => {
     setToken(null);
     localStorage.removeItem('auth_token');
@@ -164,7 +172,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{
       user, token, isAuthenticated: !!token, profilePhotoUrl, profileLoading, profileError,
-      uploadProfilePhoto, login, verifyMfa, oauthLogin, logout,
+      uploadProfilePhoto, login, verifyMfa, oauthLogin, keycloakLogin, logout,
     }}>
       {children}
     </AuthContext.Provider>

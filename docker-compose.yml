@@ -15,6 +15,22 @@
 
 services:
   # ------------------------------------------------------------------
+  # Keycloak MFA proof of concept
+  # ------------------------------------------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USER:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
+      KC_HOSTNAME: "http://localhost:8180"
+      KC_HTTP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8180:8080"
+    volumes:
+      - ./docker/keycloak:/opt/keycloak/data/import:ro
+
+  # ------------------------------------------------------------------
   # PostgreSQL 16
   # ------------------------------------------------------------------
   postgres:
@@ -63,6 +79,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db-init:
         condition: service_completed_successfully
@@ -73,6 +91,12 @@ services:
       Jwt__SigningKey: "${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}"
       Jwt__Issuer: "hospitality-saas"
       Jwt__Audience: "hospitality-saas"
+      Keycloak__Enabled: "true"
+      Keycloak__Authority: "http://localhost:8180/realms/hospitality"
+      Keycloak__MetadataAddress: "http://host.docker.internal:8180/realms/hospitality/.well-known/openid-configuration"
+      Keycloak__Audience: "hospitality-app"
+      Keycloak__RequireMfa: "true"
+      Keycloak__AllowEmailFallback: "true"
       # Use a unique random value of at least 32 characters for initial admin setup; remove it afterward.
       PlatformAdmin__BootstrapToken: "${PLATFORM_ADMIN_BOOTSTRAP_TOKEN:-}"
       # Set to the public frontend's HTTPS password reset route for invitation and recovery emails.

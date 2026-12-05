@@ -52,6 +52,9 @@ class ApiClient {
     if (/^\/auth\/oauth\/[^/]+\/(?:authorize-url|callback)$/.test(path)) {
       return true;
     }
+    if (path === '/auth/keycloak/callback') {
+      return true;
+    }
 
     return [
       '/platform-admin/auth/bootstrap',
@@ -203,10 +206,12 @@ class ApiClient {
     return response.blob();
   }
 
-  post<T>(path: string, body?: unknown) {
+  post<T>(path: string, body?: unknown, options?: RequestInit) {
     return this.request<T>(path, {
+      ...options,
       method: 'POST',
       body: body ? JSON.stringify(body) : undefined,
+      headers: options?.headers,
     });
   }
 

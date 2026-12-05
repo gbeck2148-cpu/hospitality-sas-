@@ -12,6 +12,7 @@ const RegisterPage = lazy(() => import('./pages/auth/AuthPages').then(module => 
 const ForgotPasswordPage = lazy(() => import('./pages/auth/AuthPages').then(module => ({ default: module.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => import('./pages/auth/AuthPages').then(module => ({ default: module.ResetPasswordPage })));
 const OAuthCallbackPage = lazy(() => import('./pages/auth/AuthPages').then(module => ({ default: module.OAuthCallbackPage })));
+const KeycloakCallbackPage = lazy(() => import('./pages/auth/AuthPages').then(module => ({ default: module.KeycloakCallbackPage })));
 const DashboardPage = lazy(() => import('./pages/dashboard/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const VenuesPage = lazy(() => import('./pages/venues/VenuesPage').then(module => ({ default: module.VenuesPage })));
 const StaffPage = lazy(() => import('./pages/staff/StaffPage').then(module => ({ default: module.StaffPage })));
@@ -114,6 +115,7 @@ export default function App() {
           <Route path="/meal-portal" element={<MealPortalPage />} />
           <Route path="/auth/callback/google" element={<PublicRoute><OAuthCallbackPage provider="google" /></PublicRoute>} />
           <Route path="/auth/callback/apple" element={<PublicRoute><OAuthCallbackPage provider="apple" /></PublicRoute>} />
+          <Route path="/auth/callback/keycloak" element={<PublicRoute><KeycloakCallbackPage /></PublicRoute>} />
 
           {/* Platform admin auth */}
           <Route path="/admin/login" element={<PlatformAdminPublicRoute><PlatformAdminLoginPage /></PlatformAdminPublicRoute>} />
