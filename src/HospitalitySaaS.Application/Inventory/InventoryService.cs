@@ -206,13 +206,25 @@ public class InventoryService
         var candidates = await _db.Set<InventoryItem>().AsNoTracking()
             .Where(i => i.VenueId == venueId && i.IsActive && i.CurrentQuantity <= i.ReorderThreshold)
             .ToListAsync(ct);
+        var outstandingPurchaseOrderItemIds = await (
+                from line in _db.Set<PurchaseOrderLine>().AsNoTracking()
+                join order in _db.Set<PurchaseOrder>().AsNoTracking()
+                    on line.PurchaseOrderId equals order.Id
+                where order.VenueId == venueId
+                    && (order.Status == PurchaseOrderStatus.Draft
+                        || order.Status == PurchaseOrderStatus.Submitted)
+                select line.InventoryItemId)
+            .Distinct()
+            .ToHashSetAsync(ct);
 
         var skipped = new List<AutoReorderSkippedItem>();
         var eligible = new List<InventoryItem>();
 
         foreach (var item in candidates)
         {
-            if (item.PreferredSupplierId is null)
+            if (outstandingPurchaseOrderItemIds.Contains(item.Id))
+                skipped.Add(new AutoReorderSkippedItem(item.Id, item.Name, "Already included in an outstanding purchase order."));
+            else if (item.PreferredSupplierId is null)
                 skipped.Add(new AutoReorderSkippedItem(item.Id, item.Name, "No PreferredSupplierId set."));
             else if (item.ParLevel is null)
                 skipped.Add(new AutoReorderSkippedItem(item.Id, item.Name, "No ParLevel set."));

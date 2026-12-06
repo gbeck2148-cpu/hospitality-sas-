@@ -99,6 +99,11 @@ public class AppDbContext : DbContext
     public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
     public DbSet<TenantCustomJobRole> TenantCustomJobRoles => Set<TenantCustomJobRole>();
     public DbSet<TenantJobRolePermission> TenantJobRolePermissions => Set<TenantJobRolePermission>();
+    public DbSet<AutomationAgent> AutomationAgents => Set<AutomationAgent>();
+    public DbSet<AutomationAgentRecipient> AutomationAgentRecipients => Set<AutomationAgentRecipient>();
+    public DbSet<AutomationRun> AutomationRuns => Set<AutomationRun>();
+    public DbSet<AutomationTask> AutomationTasks => Set<AutomationTask>();
+    public DbSet<AutomationTaskAssignee> AutomationTaskAssignees => Set<AutomationTaskAssignee>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
@@ -349,6 +354,28 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<TenantJobRolePermission>().Property(permission => permission.Allowed).HasColumnName("allowed");
         modelBuilder.Entity<TenantJobRolePermission>().Property(permission => permission.UpdatedAt).HasColumnName("updated_at");
         modelBuilder.Entity<TenantJobRolePermission>().Property(permission => permission.UpdatedByUserId).HasColumnName("updated_by_user_id");
+        modelBuilder.Entity<AutomationAgent>().ToTable("automation_agents");
+        modelBuilder.Entity<AutomationAgent>().HasKey(agent => agent.Id);
+        modelBuilder.Entity<AutomationAgent>().Property(agent => agent.TriggerType).HasConversion<string>();
+        modelBuilder.Entity<AutomationAgent>().Property(agent => agent.ActionType).HasConversion<string>();
+        modelBuilder.Entity<AutomationAgent>().Property(agent => agent.QuantityDelta).HasPrecision(18, 4);
+        modelBuilder.Entity<AutomationAgent>()
+            .HasMany(agent => agent.Recipients)
+            .WithOne(recipient => recipient.Agent)
+            .HasForeignKey(recipient => recipient.AutomationAgentId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AutomationAgentRecipient>().ToTable("automation_agent_recipients");
+        modelBuilder.Entity<AutomationRun>().ToTable("automation_runs");
+        modelBuilder.Entity<AutomationTask>().ToTable("automation_tasks");
+        modelBuilder.Entity<AutomationTask>().Property(task => task.TaskType).HasConversion<string>();
+        modelBuilder.Entity<AutomationTask>().Property(task => task.Status).HasConversion<string>();
+        modelBuilder.Entity<AutomationTask>().Property(task => task.DataJson).HasColumnType("jsonb");
+        modelBuilder.Entity<AutomationTask>()
+            .HasMany(task => task.Assignees)
+            .WithOne(assignee => assignee.Task)
+            .HasForeignKey(assignee => assignee.AutomationTaskId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AutomationTaskAssignee>().ToTable("automation_task_assignees");
         modelBuilder.Entity<ApiKey>().ToTable("api_keys");
         modelBuilder.Entity<RefreshToken>().ToTable("refresh_tokens");
         modelBuilder.Entity<PasswordResetToken>().ToTable("password_reset_tokens");

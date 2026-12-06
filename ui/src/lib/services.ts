@@ -473,6 +473,79 @@ export const inventoryApi = {
     api.post<{ adjustedLineCount: number }>(`/inventory-counts/${id}/complete`),
 };
 
+// ─── Automations ───────────────────────────────────────────────────
+export interface AutomationRecipientDto { id: string; name: string; }
+export interface AutomationRunDto {
+  id: string;
+  automationAgentId: string;
+  agentName: string;
+  triggerSource: string;
+  status: string;
+  summary: string | null;
+  error: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+export interface AutomationAgentDto {
+  id: string;
+  name: string;
+  triggerType: string;
+  eventType: string | null;
+  scheduleIntervalMinutes: number | null;
+  actionType: string;
+  venueId: string | null;
+  inventoryItemId: string | null;
+  quantityDelta: number | null;
+  notes: string | null;
+  taskTitle: string;
+  taskDescription: string;
+  isEnabled: boolean;
+  recipientUserIds: string[];
+  createdAt: string;
+  lastRun: AutomationRunDto | null;
+}
+export interface AutomationTaskDto {
+  id: string;
+  automationAgentId: string;
+  agentName: string;
+  taskType: string;
+  status: string;
+  title: string;
+  description: string;
+  dataJson: string;
+  isAssignedToCaller: boolean;
+  createdAt: string;
+}
+export interface AutomationAgentRequest {
+  name: string;
+  triggerType: string;
+  eventType: string | null;
+  scheduleIntervalMinutes: number | null;
+  actionType: string;
+  venueId: string | null;
+  inventoryItemId: string | null;
+  quantityDelta: number | null;
+  notes: string | null;
+  taskTitle: string;
+  taskDescription: string;
+  recipientUserIds: string[];
+}
+export const automationsApi = {
+  listAgents: () => api.get<AutomationAgentDto[]>('/automations'),
+  listRecipients: () => api.get<AutomationRecipientDto[]>('/automations/recipients'),
+  listTasks: () => api.get<AutomationTaskDto[]>('/automations/tasks'),
+  listRuns: (id: string) => api.get<AutomationRunDto[]>(`/automations/${id}/runs`),
+  create: (data: AutomationAgentRequest) => api.post<{ id: string }>('/automations', data),
+  update: (id: string, data: AutomationAgentRequest) => api.put<void>(`/automations/${id}`, data),
+  setEnabled: (id: string, isEnabled: boolean) =>
+    api.patch<void>(`/automations/${id}/enabled`, { isEnabled }),
+  delete: (id: string) => api.delete<void>(`/automations/${id}`),
+  run: (id: string) => api.post<{ runId: string }>(`/automations/${id}/run`),
+  completeTask: (id: string) => api.post<void>(`/automations/tasks/${id}/complete`),
+  approveTask: (id: string) => api.post<void>(`/automations/tasks/${id}/approve`),
+  rejectTask: (id: string) => api.post<void>(`/automations/tasks/${id}/reject`),
+};
+
 // ─── Menu Items ────────────────────────────────────────────────────
 export interface MenuItemDto {
   id: string; name: string; category: string | null; price: number;

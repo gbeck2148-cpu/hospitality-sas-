@@ -137,7 +137,10 @@ public sealed class TenantJobRoleAuthorizationHandler : IAuthorizationHandler
         var canViewOwnPermissionSummary = string.Equals(controllerAction.Controller, "TenantJobRolePermissions", StringComparison.Ordinal)
             && string.Equals(controllerAction.Action, "MyPermissions", StringComparison.Ordinal)
             && string.Equals(controllerAction.Method, "GET", StringComparison.Ordinal);
-        var hasPermission = isOwner || (!hasExplicitDeny && (allowedByManagerRole || allowedByJobRole || canViewOwnPermissionSummary));
+        var canManageAutomations = string.Equals(controllerAction.Controller, "Automations", StringComparison.Ordinal)
+            && userRole is UserRole.Manager or UserRole.Staff;
+        var hasPermission = isOwner || canManageAutomations || (!hasExplicitDeny
+            && (allowedByManagerRole || allowedByJobRole || canViewOwnPermissionSummary));
         foreach (var requirement in permissionRequirements)
         {
             if (hasPermission)

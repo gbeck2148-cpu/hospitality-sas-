@@ -4,7 +4,7 @@ import {
   Clock, CalendarOff, Package, UtensilsCrossed, ChefHat, ShoppingCart,
   CreditCard, Wallet, CalendarCheck, UsersRound, Armchair, BarChart3,
   Settings, ClipboardList, LogOut, ChevronDown, X, Menu, Timer, ShieldCheck,
-  UserCircle, Award, Gift, Truck, Percent, Soup, Bell, BookOpen, UserCheck, Store, BedDouble, Plug, Receipt, Tag, Layers, BadgePercent, ShoppingBag, Upload
+  UserCircle, Award, Gift, Truck, Percent, Soup, Bell, BookOpen, UserCheck, Store, BedDouble, Plug, Receipt, Tag, Layers, BadgePercent, ShoppingBag, Upload, Bot
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
@@ -42,6 +42,7 @@ const navItems: NavItem[] = [
   { to: '/time-clock', label: 'Time Clock', icon: <Clock size={20} />, permissionControllers: ['TimeClock'], moduleKey: 'time_scheduling_attendance' },
   { to: '/time-off', label: 'Time Off', icon: <CalendarOff size={20} />, permissionControllers: ['TimeOff'], moduleKey: 'time_scheduling_attendance' },
   { to: '/inventory', label: 'Inventory', icon: <Package size={20} />, permissionControllers: ['Inventory', 'InventoryCounts'], moduleKey: 'inventory_stock' },
+  { to: '/automations', label: 'Automations', icon: <Bot size={20} />, permissionControllers: ['Automations'] },
   { to: '/inventory/categories', label: 'Inventory Categories', icon: <Layers size={20} />, permissionControllers: ['InventoryCategories'], moduleKey: 'inventory_stock' },
   { to: '/catalog/imports', label: 'Catalog Imports', icon: <Upload size={20} />, permissionControllers: ['Inventory', 'InventoryCategories', 'MenuItems', 'MenuCategories', 'ContractMealPlans'] },
   { to: '/menu', label: 'Menu Items', icon: <UtensilsCrossed size={20} />, permissionControllers: ['MenuItems'], moduleKey: 'menu_catalog' },

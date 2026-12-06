@@ -108,7 +108,11 @@ public static class TenantJobRolePermissions
             || IsController(controller, "Venues") && isRead
             || IsController(controller, "TimeClock") && IsAnyAction(action, "ClockIn", "ClockOut", "BreakStart", "BreakEnd", "List")
             || IsController(controller, "TimeOff") && IsAnyAction(action, "Submit", "List", "Cancel")
-            || IsController(controller, "TenantJobRolePermissions") && action == "MyPermissions" && isRead)
+            || IsController(controller, "TenantJobRolePermissions") && action == "MyPermissions" && isRead
+            || IsController(controller, "Automations") && IsAnyAction(action,
+                "ListAgents", "GetAgent", "CreateAgent", "UpdateAgent", "DeleteAgent",
+                "SetEnabled", "RunAgent", "ListRuns", "ListTasks", "ListRecipients",
+                "CompleteTask", "ApproveTask", "RejectTask"))
             return true;
         return false;
     }

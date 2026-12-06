@@ -21,6 +21,7 @@ const OperationalShiftsPage = lazy(() => import('./pages/shifts/OperationalShift
 const TimeClockPage = lazy(() => import('./pages/time-clock/TimeClockPage').then(module => ({ default: module.TimeClockPage })));
 const TimeOffPage = lazy(() => import('./pages/time-off/TimeOffPage').then(module => ({ default: module.TimeOffPage })));
 const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage').then(module => ({ default: module.InventoryPage })));
+const AutomationsPage = lazy(() => import('./pages/automations/AutomationsPage').then(module => ({ default: module.AutomationsPage })));
 const CatalogImportsPage = lazy(() => import('./pages/catalog/CatalogImportsPage').then(module => ({ default: module.CatalogImportsPage })));
 const InventoryCategoriesPage = lazy(() => import('./pages/catalog/CategoriesPages').then(module => ({ default: module.InventoryCategoriesPage })));
 const MenuCategoriesPage = lazy(() => import('./pages/catalog/CategoriesPages').then(module => ({ default: module.MenuCategoriesPage })));
@@ -146,6 +147,7 @@ export default function App() {
           <Route path="time-clock" element={<PermissionGate controllers="TimeClock"><ModuleGate moduleKey="time_scheduling_attendance"><TimeClockPage /></ModuleGate></PermissionGate>} />
           <Route path="time-off" element={<PermissionGate controllers="TimeOff"><ModuleGate moduleKey="time_scheduling_attendance"><TimeOffPage /></ModuleGate></PermissionGate>} />
           <Route path="inventory" element={<PermissionGate controllers={['Inventory', 'InventoryCounts']}><ModuleGate moduleKey="inventory_stock"><InventoryPage /></ModuleGate></PermissionGate>} />
+          <Route path="automations" element={<PermissionGate controllers="Automations"><AutomationsPage /></PermissionGate>} />
           <Route path="catalog/imports" element={<CatalogImportsPage />} />
           <Route path="inventory/categories" element={<PermissionGate controllers="InventoryCategories"><ModuleGate moduleKey="inventory_stock"><InventoryCategoriesPage /></ModuleGate></PermissionGate>} />
           <Route path="menu" element={<PermissionGate controllers="MenuItems"><ModuleGate moduleKey="menu_catalog"><MenuItemsPage /></ModuleGate></PermissionGate>} />

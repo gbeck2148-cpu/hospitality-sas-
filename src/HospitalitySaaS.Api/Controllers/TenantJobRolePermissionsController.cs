@@ -277,6 +277,8 @@ public sealed class TenantJobRolePermissionsController : ControllerBase
         {
             if (user.Role == UserRole.Owner)
                 return true;
+            if (string.Equals(item.Controller, "Automations", StringComparison.Ordinal))
+                return true;
             var hasExplicitDeny = roleKeys.Any(roleKey =>
                 overrideLookup.TryGetValue(PermissionKey(roleKey, item.Controller, item.Action, item.HttpMethod), out var roleAllowed)
                 && !roleAllowed);

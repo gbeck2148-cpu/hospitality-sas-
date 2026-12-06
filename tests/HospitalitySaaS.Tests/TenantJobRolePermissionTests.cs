@@ -81,4 +81,13 @@ public sealed class TenantJobRolePermissionTests
         Assert.False(TenantJobRolePermissions.IsUniversalAllowed("GlobalSearch", "Search", "POST"));
         Assert.False(TenantJobRolePermissions.IsAllowed(TenantJobRole.GeneralStaff, "Customers", "List", "GET"));
     }
+
+    [Fact]
+    public void Automation_endpoints_are_universal_but_sensitive_actions_are_not()
+    {
+        Assert.True(TenantJobRolePermissions.IsUniversalAllowed("Automations", "RunAgent", "POST"));
+        Assert.True(TenantJobRolePermissions.IsUniversalAllowed("Automations", "ApproveTask", "POST"));
+        Assert.False(TenantJobRolePermissions.IsUniversalAllowed("Suppliers", "AutoReorder", "POST"));
+        Assert.False(TenantJobRolePermissions.IsUniversalAllowed("Inventory", "Adjust", "POST"));
+    }
 }

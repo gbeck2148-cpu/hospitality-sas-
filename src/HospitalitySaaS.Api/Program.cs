@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using EFCore.NamingConventions;
 using HospitalitySaaS.Api.Authorization;
 using HospitalitySaaS.Api.BackgroundServices;
+using HospitalitySaaS.Api.Outbox;
 using HospitalitySaaS.Api.Security;
 using HospitalitySaaS.Api.Storefront;
 using Microsoft.AspNetCore.RateLimiting;
@@ -243,6 +244,7 @@ try
     builder.Services.AddScoped<IOutboxEventSender, HospitalitySaaS.Infrastructure.Notifications.UnifiedNotificationDispatcher>();
     builder.Services.AddScoped<IOutboxEventSender, HospitalitySaaS.Api.Outbox.PaymentSettlementOutboxEventSender>();
     builder.Services.AddScoped<IOutboxEventSender, StorefrontChannelOutboxEventSender>();
+    builder.Services.AddScoped<IOutboxEventSender, AutomationOutboxEventSender>();
     builder.Services.AddSingleton<IOutboxEventSender, HospitalitySaaS.Api.Realtime.UserNotificationRealtimeSender>();
 
     builder.Services.AddScoped<HospitalitySaaS.Application.Notifications.InAppNotificationService>();
@@ -261,6 +263,7 @@ try
     builder.Services.AddScoped<HospitalitySaaS.Application.Files.FileUploadService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Files.TenantStorageQuotaService>();
     builder.Services.AddHostedService<OutboxDispatcherService>();
+    builder.Services.AddHostedService<AutomationSchedulerService>();
     builder.Services.AddHostedService<DataRetentionCleanupService>();
     builder.Services.AddHostedService<OrphanedUploadCleanupService>();
 
@@ -431,6 +434,7 @@ try
     builder.Services.AddScoped<PayrollService>();
     builder.Services.AddScoped<PayrollSalaryPaymentService>();
     builder.Services.AddScoped<InventoryService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Automations.AutomationService>();
     builder.Services.AddScoped<OrderService>();
     builder.Services.AddScoped<TaxService>();
     builder.Services.AddScoped<KitchenTicketService>();
