@@ -103,9 +103,6 @@ public class OrderService
         if (paymentMethod is not null && paymentMethod is not ("cash" or "mobile_money" or "card" or "bank_transfer"))
             return new OrderOperationResult(false, "Payment method must be cash, mobile_money, card, or bank_transfer.");
 
-        if (request.FulfillmentType == FulfillmentType.DineIn && request.DiningTableId is null)
-            return new OrderOperationResult(false, "Dine-in orders require a table.");
-
         if (request.FulfillmentType == FulfillmentType.Delivery && string.IsNullOrWhiteSpace(request.DeliveryAddress?.Street))
             return new OrderOperationResult(false, "Delivery orders require at least a street address.");
         if (request.DeliveryAddress is { } deliveryAddress

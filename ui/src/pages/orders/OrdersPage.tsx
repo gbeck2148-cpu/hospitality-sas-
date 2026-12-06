@@ -164,10 +164,6 @@ export function OrdersPage() {
       setFormError('Enter the customer name and phone number, then choose a payment method.');
       return;
     }
-    if (fulfillmentType === 'DineIn' && !orderForm.diningTableId) {
-      setFormError('Choose an available table for a dine-in order.');
-      return;
-    }
     if (fulfillmentType === 'Delivery' && !deliveryAddress.street.trim()) {
       setFormError('Enter a delivery street address.');
       return;
@@ -193,7 +189,9 @@ export function OrdersPage() {
         venueId,
         fulfillmentType,
         channel,
-        diningTableId: fulfillmentType === 'DineIn' ? orderForm.diningTableId : undefined,
+        diningTableId: fulfillmentType === 'DineIn' && orderForm.diningTableId
+          ? orderForm.diningTableId
+          : undefined,
         lines: validLines.map(l => ({ menuItemId: l.menuItemId, quantity: l.quantity, notes: l.notes || undefined })),
         customerName: orderForm.customerName.trim(),
         customerPhone: orderForm.customerPhone.trim(),
@@ -992,21 +990,22 @@ export function OrdersPage() {
               </div>
               {fulfillmentType === 'DineIn' && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Available table</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Table (optional)</label>
                   <select
                     value={orderForm.diningTableId}
                     onChange={e => setOrderForm({ ...orderForm, diningTableId: e.target.value })}
                     className="input-field"
                     disabled={tablesLoading || !!tablesError || !(diningTables ?? []).some(table => table.status === 'Available')}
                   >
-                    <option value="">Select a table...</option>
+                    <option value="">No table assigned</option>
                     {(diningTables ?? []).filter(table => table.status === 'Available').map(table => (
                       <option key={table.id} value={table.id}>{table.label} · {table.seatCapacity} seats</option>
                     ))}
                   </select>
-                  {tablesError && <p role="alert" className="mt-1 text-xs">Could not load tables: {tablesError}</p>}
+                  <p className="mt-1 text-xs text-gray-500">Leave blank to place this dine-in order without assigning a table.</p>
+                  {tablesError && <p role="alert" className="mt-1 text-xs">Could not load tables: {tablesError}. You can still place the order without a table.</p>}
                   {!tablesLoading && !tablesError && !(diningTables ?? []).some(table => table.status === 'Available') && (
-                    <p className="mt-1 text-xs text-gray-500">No tables are available. Choose pickup/delivery or update table status.</p>
+                    <p className="mt-1 text-xs text-gray-500">No tables are available. You can still place this dine-in order without one.</p>
                   )}
                 </div>
               )}
@@ -1066,8 +1065,6 @@ export function OrdersPage() {
                   actionLoading
                   || (orderForm.paymentMethod !== '' && !['cash', 'bank_transfer'].includes(orderForm.paymentMethod)
                     && (collectionOptionsLoading || !!collectionOptionsError || !canCollectPaymentMethod))
-                  || (fulfillmentType === 'DineIn'
-                    && (tablesLoading || !!tablesError || !(diningTables ?? []).some(table => table.status === 'Available')))
                   || (fulfillmentType === 'Delivery' && !deliveryAddress.street.trim())
                 }
                 className="btn-primary"
