@@ -33,6 +33,15 @@ public record RegisterIndividualDto(
     bool EmailMarketingOptIn = false,
     bool SmsMarketingOptIn = false);
 
+public record RegisterCheckoutCustomerDto(
+    [param: Required, EmailAddress, StringLength(254)] string Email,
+    [param: Required, Phone, StringLength(32, MinimumLength = 1)] string Phone,
+    [param: Required, StringLength(120, MinimumLength = 1)] string FullName,
+    [param: Required, StringLength(200, MinimumLength = 8)] string Password,
+    bool AcceptedTerms,
+    bool AcceptedPrivacy,
+    bool EmailMarketingOptIn = false);
+
 public record RegisterTeamDto(
     [param: Required, EmailAddress, StringLength(254)] string Email,
     [param: Phone, StringLength(32)] string? Phone,
@@ -330,6 +339,28 @@ public class StorefrontAuthController : ControllerBase
                 dto.EmailMarketingOptIn, dto.SmsMarketingOptIn), ct);
         if (!result.Success) return BadRequest(new { error = result.Error });
         return Ok(new { customerAccountId = result.CustomerAccountId, status = "PendingApproval" });
+    }
+
+    [HttpPost("register/checkout")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    public async Task<IActionResult> RegisterCheckoutCustomer(RegisterCheckoutCustomerDto dto, CancellationToken ct)
+    {
+        var result = await _service.RegisterCheckoutCustomerAsync(
+            new RegisterCheckoutCustomerRequest(
+                dto.Email, dto.Phone, dto.FullName, dto.Password,
+                dto.AcceptedTerms, dto.AcceptedPrivacy, dto.EmailMarketingOptIn),
+            Request.Headers.UserAgent.ToString(),
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            ct);
+        if (!result.Success) return BadRequest(new { error = result.Error });
+        return Ok(new
+        {
+            token = result.Token,
+            expiresAt = result.ExpiresAt,
+            refreshToken = result.RefreshToken,
+            mustChangePassword = result.MustChangePassword
+        });
     }
 
     [HttpPost("register/team")]

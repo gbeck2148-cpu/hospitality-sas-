@@ -143,13 +143,13 @@ function formatCurrency(amount: number, currencyCode: string): string {
  * /storefront/menu — all [AllowAnonymous] and tenant-scoped by the
  * subdomain server-side (see StorefrontBrowseController).
  *
- * The cart is anonymous; checkout offers tenant-scoped account
- * registration or sign-in while preserving the cart in router state.
- * Order placement still uses the approved CustomerAccount required by
- * POST /storefront/orders (StorefrontOrdersController).
+ * The cart is anonymous; checkout creates a lightweight tenant-scoped
+ * Individual account or signs in an existing customer before placing
+ * the order. The account creation request immediately authenticates the
+ * customer, so orders and product reviews remain account-owned.
  */
 export function BrowsePage() {
-  const { session, logout } = useCustomerAuth();
+  const { session, logout, registerForCheckout } = useCustomerAuth();
   const { preference, setPreference } = useTheme();
   const location = useLocation();
   const { settings, error: settingsError } = useStorefrontSettings();
@@ -182,6 +182,11 @@ export function BrowsePage() {
   const [fulfillmentType, setFulfillmentType] = useState<'Pickup' | 'Delivery'>(initialCheckoutDraft?.fulfillmentType ?? 'Pickup');
   const [customerName, setCustomerName] = useState(initialCheckoutDraft?.customerName ?? '');
   const [customerPhone, setCustomerPhone] = useState(initialCheckoutDraft?.customerPhone ?? '');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPassword, setCustomerPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [emailMarketingOptIn, setEmailMarketingOptIn] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<CheckoutDraft['paymentMethod']>(initialCheckoutDraft?.paymentMethod ?? 'mobile_money');
   const [deliveryAddress, setDeliveryAddress] = useState(initialCheckoutDraft?.deliveryAddress ?? {
     street: '', city: '', region: '', postalCode: '', country: '', notes: '', latitude: null, longitude: null,
@@ -189,7 +194,6 @@ export function BrowsePage() {
   const [locationMessage, setLocationMessage] = useState<string | null>(null);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [saveAsRecurring, setSaveAsRecurring] = useState(initialCheckoutDraft?.saveAsRecurring ?? false);
-  const [showAccountPrompt, setShowAccountPrompt] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [orderConfirmation, setOrderConfirmation] = useState<string | null>(null);
   const [paymentOrderId, setPaymentOrderId] = useState<string | null>(null);
@@ -390,10 +394,20 @@ export function BrowsePage() {
 
   async function handleCheckout() {
     if (!session) {
-      setShowAccountPrompt(true);
-      return;
+      if (!customerEmail.trim()) {
+        setOrderError('Enter your email address to create your storefront account.');
+        return;
+      }
+      if (customerPassword.length < 8) {
+        setOrderError('Choose a password with at least 8 characters.');
+        return;
+      }
+      if (!acceptedTerms || !acceptedPrivacy) {
+        setOrderError('Accept the Terms and Conditions and Privacy Policy to continue.');
+        return;
+      }
     }
-    if (session.entityType !== 'Individual') {
+    if (session && session.entityType !== 'Individual') {
       setOrderError('Storefront checkout requires an Individual customer account. Sign out and use an Individual account to continue.');
       return;
     }
@@ -414,6 +428,17 @@ export function BrowsePage() {
     setPlacingOrder(true);
     setOrderError(null);
     try {
+      if (!session) {
+        await registerForCheckout({
+          email: customerEmail.trim(),
+          phone: customerPhone.trim(),
+          fullName: customerName.trim(),
+          password: customerPassword,
+          acceptedTerms,
+          acceptedPrivacy,
+          emailMarketingOptIn,
+        });
+      }
       const lines = cartLines.map(([menuItemId, quantity]) => ({ menuItemId, quantity, notes: null }));
       const address = fulfillmentType === 'Delivery'
         ? {
@@ -767,7 +792,7 @@ export function BrowsePage() {
           <div className="flex gap-4 text-sm">
             <Link to="/reservations" className="text-brand-600">Reserve a table</Link>
             <Link to="/login" className="text-brand-600">Log in</Link>
-            <Link to="/register" className="text-brand-600 font-medium">Register</Link>
+            <Link to="/register" className="text-brand-600 font-medium">Dedicated services</Link>
           </div>
         )}
         <label className="shop-theme-control" title="Choose appearance">
@@ -927,7 +952,7 @@ export function BrowsePage() {
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="text-sm text-gray-700">
-                Name
+                Full name
                 <input
                   required
                   autoComplete="name"
@@ -944,7 +969,7 @@ export function BrowsePage() {
                   required
                   type="tel"
                   autoComplete="tel"
-                  maxLength={40}
+                  maxLength={32}
                   className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                   value={customerPhone}
                   onChange={event => setCustomerPhone(event.target.value)}
@@ -964,14 +989,100 @@ export function BrowsePage() {
                 </select>
               </label>
             </div>
+            {!session && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="text-sm text-gray-700">
+                  Email
+                  <input
+                    required
+                    type="email"
+                    autoComplete="email"
+                    maxLength={254}
+                    className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                    value={customerEmail}
+                    onChange={event => setCustomerEmail(event.target.value)}
+                    placeholder="For sign-in and order updates"
+                  />
+                </label>
+                <label className="text-sm text-gray-700">
+                  Create a password
+                  <input
+                    required
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    maxLength={200}
+                    className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
+                    value={customerPassword}
+                    onChange={event => setCustomerPassword(event.target.value)}
+                    placeholder="At least 8 characters"
+                  />
+                </label>
+                <label className="flex items-start gap-2 text-xs text-gray-600 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={emailMarketingOptIn}
+                    onChange={event => setEmailMarketingOptIn(event.target.checked)}
+                  />
+                  Email me occasional offers and updates. Optional; order messages are separate.
+                </label>
+                <label className="flex items-start gap-2 text-xs text-gray-600 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={acceptedTerms}
+                    onChange={event => setAcceptedTerms(event.target.checked)}
+                  />
+                  <span>
+                    I agree to the <Link to="/terms" className="text-brand-700 underline underline-offset-2">Terms and Conditions</Link>.
+                  </span>
+                </label>
+                <label className="flex items-start gap-2 text-xs text-gray-600 sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={acceptedPrivacy}
+                    onChange={event => setAcceptedPrivacy(event.target.checked)}
+                  />
+                  <span>
+                    I have read the <Link to="/privacy" className="text-brand-700 underline underline-offset-2">Privacy Policy</Link>.
+                  </span>
+                </label>
+                <p className="text-xs text-gray-500 sm:col-span-2">
+                  Already have an account?{' '}
+                  <Link to="/login" state={checkoutRouteState()} className="font-medium text-brand-700 underline underline-offset-2">
+                    Sign in
+                  </Link>
+                </p>
+              </div>
+            )}
             {fulfillmentType === 'Delivery' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input className="border rounded-lg px-3 py-2 text-sm sm:col-span-2" placeholder="Street address *" value={deliveryAddress.street} onChange={(e) => updateDeliveryAddressField('street', e.target.value)} />
-                <input className="border rounded-lg px-3 py-2 text-sm" placeholder="City" value={deliveryAddress.city} onChange={(e) => updateDeliveryAddressField('city', e.target.value)} />
-                <input className="border rounded-lg px-3 py-2 text-sm" placeholder="Region/State" value={deliveryAddress.region} onChange={(e) => updateDeliveryAddressField('region', e.target.value)} />
-                <input className="border rounded-lg px-3 py-2 text-sm" placeholder="Postal code" value={deliveryAddress.postalCode} onChange={(e) => updateDeliveryAddressField('postalCode', e.target.value)} />
-                <input className="border rounded-lg px-3 py-2 text-sm" placeholder="Country" value={deliveryAddress.country} onChange={(e) => updateDeliveryAddressField('country', e.target.value)} />
-                <input className="border rounded-lg px-3 py-2 text-sm sm:col-span-2" placeholder="Delivery notes (optional)" value={deliveryAddress.notes} onChange={(e) => setDeliveryAddress({ ...deliveryAddress, notes: e.target.value })} />
+                <label className="text-sm text-gray-700 sm:col-span-2">
+                  Street address
+                  <input required autoComplete="street-address" className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={deliveryAddress.street} onChange={(e) => updateDeliveryAddressField('street', e.target.value)} />
+                </label>
+                <label className="text-sm text-gray-700">
+                  City
+                  <input autoComplete="address-level2" className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={deliveryAddress.city} onChange={(e) => updateDeliveryAddressField('city', e.target.value)} />
+                </label>
+                <label className="text-sm text-gray-700">
+                  Region or state
+                  <input autoComplete="address-level1" className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={deliveryAddress.region} onChange={(e) => updateDeliveryAddressField('region', e.target.value)} />
+                </label>
+                <label className="text-sm text-gray-700">
+                  Postal code
+                  <input autoComplete="postal-code" className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={deliveryAddress.postalCode} onChange={(e) => updateDeliveryAddressField('postalCode', e.target.value)} />
+                </label>
+                <label className="text-sm text-gray-700">
+                  Country
+                  <input autoComplete="country-name" className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={deliveryAddress.country} onChange={(e) => updateDeliveryAddressField('country', e.target.value)} />
+                </label>
+                <label className="text-sm text-gray-700 sm:col-span-2">
+                  Delivery notes (optional)
+                  <input className="mt-1 w-full border rounded-lg px-3 py-2 text-sm" value={deliveryAddress.notes} onChange={(e) => setDeliveryAddress({ ...deliveryAddress, notes: e.target.value })} />
+                </label>
                 <div className="sm:col-span-2">
                   <button type="button" onClick={setCurrentDropoffPin} className="text-sm font-medium text-brand-700 underline underline-offset-2">
                     {deliveryAddress.latitude != null ? 'Update drop-off pin from my location' : 'Use my current location as the drop-off pin'}
@@ -1021,44 +1132,10 @@ export function BrowsePage() {
                 disabled={placingOrder || !!settings?.orderingPaused || (fulfillmentType === 'Delivery' && !deliveryAddress.street.trim())}
                 className="bg-brand-600 text-white rounded-lg px-5 py-2 font-medium disabled:opacity-50"
               >
-                {placingOrder ? 'Placing order…' : session ? 'Checkout' : 'Continue to checkout'}
+                {placingOrder ? 'Placing order…' : session ? 'Place order' : 'Create account & place order'}
               </button>
             </div>
           </div>
-        </div>
-      )}
-      {showAccountPrompt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="checkout-account-title"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
-          >
-            <h2 id="checkout-account-title" className="text-lg font-semibold">An account is needed to check out</h2>
-            <p className="mt-2 text-sm text-gray-600">
-              You can browse without an account. Request an Individual account from this store to place an order. The store will review your request before you can sign in.
-            </p>
-            <div className="mt-5 flex flex-col gap-3">
-              <Link
-                to="/register"
-                state={checkoutRouteState()}
-                className="rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-medium text-white"
-              >
-                Request an Individual account
-              </Link>
-              <Link
-                to="/login"
-                state={checkoutRouteState()}
-                className="rounded-lg border px-4 py-2.5 text-center text-sm font-medium text-gray-700"
-              >
-                I already have an account
-              </Link>
-              <button type="button" onClick={() => setShowAccountPrompt(false)} className="text-sm text-gray-500">
-                Keep browsing
-              </button>
-            </div>
-          </section>
         </div>
       )}
     </div>

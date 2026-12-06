@@ -134,9 +134,9 @@ export function RegisterPage() {
 
   return (
     <div className="max-w-lg mx-auto mt-8 p-6">
-      <h1 className="text-xl font-semibold mb-2">Request a customer account</h1>
+      <h1 className="text-xl font-semibold mb-2">Request a dedicated-service account</h1>
       <p className="mb-6 text-sm text-gray-600">
-        The store reviews account requests before issuing sign-in details.
+        For individuals requesting dedicated services and institutions or groups. The store reviews applications before issuing sign-in details. For a regular store purchase, create your account at checkout.
       </p>
 
       {/* Entity-type fork */}

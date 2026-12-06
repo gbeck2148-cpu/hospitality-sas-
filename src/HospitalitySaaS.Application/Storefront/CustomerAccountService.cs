@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 namespace HospitalitySaaS.Application.Storefront;
 
@@ -18,6 +19,10 @@ public record RegisterIndividualRequest(
     string Email, string? Phone, string FirstName, string LastName,
     Dictionary<string, object>? KycData, bool AcceptedTerms, bool AcceptedPrivacy,
     bool EmailMarketingOptIn = false, bool SmsMarketingOptIn = false);
+
+public record RegisterCheckoutCustomerRequest(
+    string Email, string Phone, string FullName, string Password,
+    bool AcceptedTerms, bool AcceptedPrivacy, bool EmailMarketingOptIn = false);
 
 public record RegisterTeamRequest(
     string Email, string? Phone, string TeamName, string AdminName, CustomerTeamKind TeamKind,
@@ -96,6 +101,97 @@ public class CustomerAccountService
             return new RegistrationResult(false, "An account with this email already exists or is pending review.", null);
 
         return new RegistrationResult(true, null, account.Id);
+    }
+
+    public async Task<CustomerLoginResult> RegisterCheckoutCustomerAsync(
+        RegisterCheckoutCustomerRequest request, string? deviceInfo, string? ipAddress, CancellationToken ct)
+    {
+        if (!request.AcceptedTerms || !request.AcceptedPrivacy)
+            return new(false, "Terms and privacy policy must be accepted.", null, null, null, false);
+        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Phone)
+            || string.IsNullOrWhiteSpace(request.FullName)
+            || string.IsNullOrEmpty(request.Password) || request.Password.Length < 8)
+            return new(false, "Enter your name, email, phone number, and a password of at least 8 characters.", null, null, null, false);
+
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        if (await _db.CustomerAccounts.AnyAsync(
+                account => account.TenantId == TenantId && account.Email == normalizedEmail, ct))
+            return new(false, "An account with this email already exists. Sign in to continue.", null, null, null, false);
+
+        var fullName = request.FullName.Trim();
+        var nameParts = fullName.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+        var now = DateTimeOffset.UtcNow;
+        var account = new CustomerAccount
+        {
+            Id = Guid.NewGuid(),
+            TenantId = TenantId,
+            EntityType = CustomerEntityType.Individual,
+            Email = normalizedEmail,
+            Phone = request.Phone.Trim(),
+            FirstName = nameParts[0],
+            LastName = nameParts.Length > 1 ? nameParts[1] : string.Empty,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, workFactor: 12),
+            MustChangePassword = false,
+            Status = CustomerAccountStatus.Approved,
+            ApprovedAt = now,
+            TermsAcceptedAt = now,
+            PrivacyAcceptedAt = now,
+            LastLoginAt = now,
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        account.EmailMarketingOptIn = request.EmailMarketingOptIn;
+        account.EmailMarketingConsentAt = request.EmailMarketingOptIn ? now : null;
+        account.EmailMarketingConsentSource = request.EmailMarketingOptIn ? "StorefrontCheckout" : null;
+
+        var (token, expiresAt) = IssueAccessToken(account);
+        var rawRefreshToken = GenerateUrlSafeToken();
+        _db.CustomerAccounts.Add(account);
+        _db.CustomerRefreshTokens.Add(new CustomerRefreshToken
+        {
+            Id = Guid.NewGuid(),
+            TenantId = TenantId,
+            CustomerAccountId = account.Id,
+            TokenHash = HashToken(rawRefreshToken),
+            DeviceInfo = deviceInfo,
+            CreatedIp = ipAddress,
+            ExpiresAt = now.AddDays(30),
+            CreatedAt = now,
+        });
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var connection = _db.Database.GetDbConnection();
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText =
+                    $"SET LOCAL app.current_tenant_id = '{TenantId:D}';\n" +
+                    $"SET LOCAL app.correlation_id = '{Guid.NewGuid():D}';\n" +
+                    $"SET LOCAL app.request_id = '{Guid.NewGuid():D}';\n";
+                await command.ExecuteNonQueryAsync(ct);
+            }
+            _interceptor.SkipPrependForNextCommand();
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+                ConstraintName: "customer_accounts_tenant_id_email_key"
+            })
+        {
+            await transaction.RollbackAsync(ct);
+            return new(false, "An account with this email already exists. Sign in to continue.", null, null, null, false);
+        }
+        catch
+        {
+            await transaction.RollbackAsync(ct);
+            throw;
+        }
+
+        return new(true, null, token, expiresAt, rawRefreshToken, false);
     }
 
     public async Task<RegistrationResult> RegisterTeamAsync(RegisterTeamRequest request, CancellationToken ct)

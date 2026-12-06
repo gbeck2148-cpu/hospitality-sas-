@@ -11,6 +11,15 @@ interface AuthContextValue {
   session: CustomerSession | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<{ mustChangePassword: boolean }>;
+  registerForCheckout: (details: {
+    email: string;
+    phone: string;
+    fullName: string;
+    password: string;
+    acceptedTerms: boolean;
+    acceptedPrivacy: boolean;
+    emailMarketingOptIn: boolean;
+  }) => Promise<void>;
   loginWithEmailCode: (email: string, code: string) => Promise<void>;
   logout: () => void;
 }
@@ -59,6 +68,31 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
     return { mustChangePassword: result.mustChangePassword };
   }, [loadMe]);
 
+  const registerForCheckout = useCallback(async (details: {
+    email: string;
+    phone: string;
+    fullName: string;
+    password: string;
+    acceptedTerms: boolean;
+    acceptedPrivacy: boolean;
+    emailMarketingOptIn: boolean;
+  }) => {
+    const result = await api.post<{
+      token: string; refreshToken: string; mustChangePassword: boolean;
+    }>('/auth/register/checkout', {
+      email: details.email,
+      phone: details.phone,
+      fullName: details.fullName,
+      password: details.password,
+      acceptedTerms: details.acceptedTerms,
+      acceptedPrivacy: details.acceptedPrivacy,
+      emailMarketingOptIn: details.emailMarketingOptIn,
+    });
+    api.setToken(result.token);
+    api.setRefreshToken(result.refreshToken);
+    setSession({ email: details.email.trim().toLowerCase(), entityType: 'Individual', mustChangePassword: false });
+  }, []);
+
   const loginWithEmailCode = useCallback(async (email: string, code: string) => {
     const result = await api.post<{
       token: string; refreshToken: string;
@@ -76,7 +110,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ session, loading, login, loginWithEmailCode, logout }}>
+    <AuthContext.Provider value={{ session, loading, login, registerForCheckout, loginWithEmailCode, logout }}>
       {children}
     </AuthContext.Provider>
   );
