@@ -4,6 +4,7 @@ using EFCore.NamingConventions;
 using HospitalitySaaS.Api.Authorization;
 using HospitalitySaaS.Api.BackgroundServices;
 using HospitalitySaaS.Api.Outbox;
+using HospitalitySaaS.Api.Payments;
 using HospitalitySaaS.Api.Security;
 using HospitalitySaaS.Api.Storefront;
 using Microsoft.AspNetCore.RateLimiting;
@@ -491,7 +492,14 @@ try
     // HttpClient (via IHttpClientFactory) rather than the SDK-managed,
     // process-global client pattern Stripe.net/Twilio use. See
     // IPaymentGatewayFactory's doc comment.
-    builder.Services.AddHttpClient("EganowGateway");
+    var eganowGatewayClient = builder.Services.AddHttpClient("EganowGateway");
+    var paymentProxyUrl = builder.Configuration["PAYMENT_PROXY_URL"];
+    if (!string.IsNullOrWhiteSpace(paymentProxyUrl))
+    {
+        using (PaymentProxyHandlerFactory.Create(paymentProxyUrl)) { }
+        eganowGatewayClient.ConfigurePrimaryHttpMessageHandler(
+            () => PaymentProxyHandlerFactory.Create(paymentProxyUrl));
+    }
     builder.Services.AddHttpClient("HubtelGateway");
     builder.Services.AddHttpClient("PaystackGateway");
     builder.Services.AddHttpClient("storefront-channel-sync")

@@ -27,4 +27,7 @@
     <ProjectReference Include="..\HospitalitySaaS.Infrastructure\HospitalitySaaS.Infrastructure.csproj" />
     <ProjectReference Include="..\HospitalitySaaS.Application\HospitalitySaaS.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="HospitalitySaaS.Tests" />
+  </ItemGroup>
 </Project>

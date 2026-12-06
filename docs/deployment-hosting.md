@@ -34,7 +34,17 @@ Set these variables on the web service:
 | `DataProtection__KeyRingPath` | Persistent-volume path, e.g. `/var/data/data-protection`. |
 | `FileStorage__Provider` | `Local` for a single-instance live test with persistent storage; `S3` for object storage. |
 | `FileStorage__LocalRootPath` | Required when using `Local`; persistent-volume path, e.g. `/var/data/uploads`. |
+| `PAYMENT_PROXY_URL` | Optional outbound proxy URL for Eganow only, e.g. `http://<username>:<password>@<proxy-host>:3128`. |
 | `PORT` | Supplied by Railway/Render; the container uses it automatically and defaults to `8080`. |
+
+Keep proxy credentials in the hosting platform's secret-variable settings and
+percent-encode reserved characters in the URL. Restrict the EC2 proxy's
+security-group ingress to the app's known static egress IPs and require proxy
+authentication; never allow `0.0.0.0/0` or `::/0` to port `3128`. An `http://`
+proxy does not encrypt proxy credentials between the app and EC2, so use a
+private network/VPN or TLS-protected proxy when that traffic crosses the public
+internet. This setting affects outbound Eganow API requests only; Eganow's
+inbound webhook still needs a separate publicly reachable HTTPS callback URL.
 
 Example connection-string shapes (replace every placeholder; do not copy the
 angle brackets literally):

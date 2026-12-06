@@ -77,6 +77,7 @@ services:
       PlatformAdmin__BootstrapToken: "${PLATFORM_ADMIN_BOOTSTRAP_TOKEN:-}"
       # Set to the public frontend's HTTPS password reset route for invitation and recovery emails.
       Auth__PasswordResetUrlBase: "${PASSWORD_RESET_URL_BASE:-}"
+      PAYMENT_PROXY_URL: "${PAYMENT_PROXY_URL:-}"
       Cors__AllowedOrigins__0: "http://localhost"
       Cors__AllowedOrigins__1: "http://localhost:80"
     ports:
