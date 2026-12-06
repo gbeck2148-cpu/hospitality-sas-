@@ -103,6 +103,7 @@ public class AppDbContext : DbContext
     public DbSet<AutomationAgentRecipient> AutomationAgentRecipients => Set<AutomationAgentRecipient>();
     public DbSet<AutomationRun> AutomationRuns => Set<AutomationRun>();
     public DbSet<AutomationTask> AutomationTasks => Set<AutomationTask>();
+    public DbSet<AutomationTaskFeedback> AutomationTaskFeedback => Set<AutomationTaskFeedback>();
     public DbSet<AutomationTaskAssignee> AutomationTaskAssignees => Set<AutomationTaskAssignee>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
@@ -370,6 +371,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AutomationTask>().Property(task => task.TaskType).HasConversion<string>();
         modelBuilder.Entity<AutomationTask>().Property(task => task.Status).HasConversion<string>();
         modelBuilder.Entity<AutomationTask>().Property(task => task.DataJson).HasColumnType("jsonb");
+        modelBuilder.Entity<AutomationTaskFeedback>().ToTable("automation_task_feedback");
+        modelBuilder.Entity<AutomationTaskFeedback>().Property(feedback => feedback.Category).HasConversion<string>();
         modelBuilder.Entity<AutomationTask>()
             .HasMany(task => task.Assignees)
             .WithOne(assignee => assignee.Task)

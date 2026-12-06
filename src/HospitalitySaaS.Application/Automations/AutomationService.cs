@@ -52,9 +52,12 @@ public sealed record AutomationTaskDto(
     string Status,
     string Title,
     string Description,
+    string DecisionReason,
     string DataJson,
     bool IsAssignedToCaller,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? FeedbackCategory,
+    string? FeedbackNotes);
 
 public sealed record AutomationRunDto(
     Guid Id,
@@ -62,10 +65,20 @@ public sealed record AutomationRunDto(
     string AgentName,
     string TriggerSource,
     string Status,
+    string DecisionReason,
     string? Summary,
     string? Error,
     DateTimeOffset StartedAt,
     DateTimeOffset? CompletedAt);
+
+public sealed record AutomationTaskFeedbackRequest(string Category, string? Notes);
+
+public sealed record AutomationImprovementSuggestionDto(
+    Guid AutomationAgentId,
+    string AgentName,
+    string FeedbackCategory,
+    int FeedbackCount,
+    string Suggestion);
 
 public sealed record AutomationOperationResult(bool Success, string? Error = null, Guid? Id = null);
 
@@ -284,7 +297,7 @@ public sealed class AutomationService
                 agent => agent.Id,
                 (run, agent) => new AutomationRunDto(
                     run.Id, agent.Id, agent.Name, run.TriggerSource, run.Status,
-                    run.Summary, run.Error, run.StartedAt, run.CompletedAt))
+                    run.DecisionReason, run.Summary, run.Error, run.StartedAt, run.CompletedAt))
             .OrderByDescending(run => run.StartedAt)
             .Take(50)
             .ToListAsync(ct);
@@ -310,14 +323,28 @@ public sealed class AutomationService
             .Take(250)
             .ToListAsync(ct);
 
-        var results = new List<AutomationTaskDto>();
+        var visibleTasks = new List<(AutomationTask Task, AutomationAgent Agent, bool IsAssignedToCaller)>();
         foreach (var item in tasks)
         {
             var canApprove = item.Task.Status == AutomationTaskStatus.AwaitingApproval
                 && await HasActionPermissionAsync(
                     userId, PermissionForTask(item.Task.TaskType), ct);
-            if (!item.IsAssignedToCaller && !canApprove)
-                continue;
+            if (item.IsAssignedToCaller || canApprove)
+                visibleTasks.Add((item.Task, item.Agent, item.IsAssignedToCaller));
+        }
+
+        var visibleTaskIds = visibleTasks.Select(item => item.Task.Id).ToArray();
+        var callerFeedback = visibleTaskIds.Length == 0
+            ? new Dictionary<Guid, AutomationTaskFeedback>()
+            : await _db.AutomationTaskFeedback.AsNoTracking()
+                .Where(feedback => visibleTaskIds.Contains(feedback.AutomationTaskId)
+                    && feedback.UserAccountId == userId)
+                .ToDictionaryAsync(feedback => feedback.AutomationTaskId, ct);
+
+        var results = new List<AutomationTaskDto>();
+        foreach (var item in visibleTasks)
+        {
+            callerFeedback.TryGetValue(item.Task.Id, out var feedback);
 
             results.Add(new AutomationTaskDto(
                 item.Task.Id,
@@ -327,12 +354,106 @@ public sealed class AutomationService
                 item.Task.Status.ToString(),
                 item.Task.Title,
                 item.Task.Description,
+                item.Task.DecisionReason,
                 item.Task.DataJson,
                 item.IsAssignedToCaller,
-                item.Task.CreatedAt));
+                item.Task.CreatedAt,
+                feedback?.Category.ToString(),
+                feedback?.Notes));
         }
 
         return results;
+    }
+
+    public async Task<IReadOnlyList<AutomationImprovementSuggestionDto>> ListImprovementSuggestionsAsync(
+        CancellationToken ct)
+    {
+        var since = DateTimeOffset.UtcNow.AddDays(-90);
+        var patterns = await _db.AutomationTaskFeedback.AsNoTracking()
+            .Where(feedback => feedback.UpdatedAt >= since
+                && feedback.Category != AutomationFeedbackCategory.Helpful
+                && feedback.Category != AutomationFeedbackCategory.Other)
+            .Join(_db.AutomationTasks,
+                feedback => feedback.AutomationTaskId,
+                task => task.Id,
+                (feedback, task) => new
+                {
+                    task.AutomationAgentId,
+                    feedback.Category,
+                    task.Id
+                })
+            .GroupBy(item => new { item.AutomationAgentId, item.Category })
+            .Select(group => new
+            {
+                group.Key.AutomationAgentId,
+                group.Key.Category,
+                FeedbackCount = group.Select(item => item.Id).Distinct().Count()
+            })
+            .Where(pattern => pattern.FeedbackCount >= 3)
+            .OrderByDescending(pattern => pattern.FeedbackCount)
+            .Take(20)
+            .ToListAsync(ct);
+
+        if (patterns.Count == 0)
+            return [];
+
+        var agentIds = patterns.Select(pattern => pattern.AutomationAgentId).Distinct().ToArray();
+        var agentNames = await _db.AutomationAgents.AsNoTracking()
+            .Where(agent => agentIds.Contains(agent.Id))
+            .ToDictionaryAsync(agent => agent.Id, agent => agent.Name, ct);
+
+        return patterns
+            .Where(pattern => agentNames.ContainsKey(pattern.AutomationAgentId))
+            .Select(pattern => new AutomationImprovementSuggestionDto(
+                pattern.AutomationAgentId,
+                agentNames[pattern.AutomationAgentId],
+                pattern.Category.ToString(),
+                pattern.FeedbackCount,
+                SuggestionForFeedback(pattern.Category)))
+            .ToArray();
+    }
+
+    public async Task<AutomationOperationResult> SubmitTaskFeedbackAsync(
+        Guid taskId, Guid userId, AutomationTaskFeedbackRequest request, CancellationToken ct)
+    {
+        if (!Enum.TryParse<AutomationFeedbackCategory>(request.Category, true, out var category)
+            || !Enum.IsDefined(category))
+            return new AutomationOperationResult(false, "Choose a supported feedback category.");
+        if (request.Notes?.Trim().Length > 500)
+            return new AutomationOperationResult(false, "Feedback notes cannot exceed 500 characters.");
+
+        var task = await _db.AutomationTasks
+            .Include(item => item.Assignees)
+            .FirstOrDefaultAsync(item => item.Id == taskId, ct);
+        if (task is null)
+            return new AutomationOperationResult(false, "Automation task not found.");
+
+        var isAssigned = task.Assignees.Any(assignee => assignee.UserAccountId == userId);
+        var canApprove = task.Status == AutomationTaskStatus.AwaitingApproval
+            && await HasActionPermissionAsync(userId, PermissionForTask(task.TaskType), ct);
+        if (!isAssigned && !canApprove)
+            return new AutomationOperationResult(false, "You are not allowed to provide feedback on this task.");
+
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return new AutomationOperationResult(false, "No tenant resolved for this request.");
+        if (!await _db.UserAccounts.AnyAsync(
+                user => user.Id == userId && user.TenantId == tenantId && user.IsActive, ct))
+            return new AutomationOperationResult(false, "Your account must be active in this tenant to submit feedback.");
+
+        var now = DateTimeOffset.UtcNow;
+        var notes = NormalizeOptionalText(request.Notes, 500);
+        await _db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO automation_task_feedback
+                (id, tenant_id, automation_task_id, user_account_id, category, notes, created_at, updated_at)
+            VALUES
+                ({Guid.NewGuid()}, {tenantId}, {task.Id}, {userId}, {category.ToString()}, {notes}, {now}, {now})
+            ON CONFLICT (automation_task_id, user_account_id)
+            DO UPDATE SET
+                category = EXCLUDED.category,
+                notes = EXCLUDED.notes,
+                updated_at = EXCLUDED.updated_at
+            """, ct);
+        return new AutomationOperationResult(true);
     }
 
     public async Task<AutomationOperationResult> CompleteTaskAsync(Guid taskId, Guid userId, CancellationToken ct)
@@ -507,7 +628,9 @@ public sealed class AutomationService
             var orderNumber = StringValue(root, "OrderNumber") ?? orderId.Value.ToString("N")[..8];
             var title = $"Check new order #{orderNumber}";
             await CreateFollowUpTaskAsync(agent, run, title,
-                $"Review the newly placed order #{orderNumber} and take any required action.", orderId,
+                $"Review the newly placed order #{orderNumber} and take any required action.",
+                $"The Order.Placed event was received for order #{orderNumber}; this agent is configured to create a follow-up for new orders.",
+                orderId,
                 JsonSerializer.Serialize(new { orderId, orderNumber }), ct);
             return;
         }
@@ -523,6 +646,7 @@ public sealed class AutomationService
         foreach (var order in orders)
             await CreateFollowUpTaskAsync(agent, run, $"Check open order #{order.OrderNumber}",
                 $"Review order #{order.OrderNumber}, which is still placed or confirmed.",
+                $"Order #{order.OrderNumber} was still in Placed or Confirmed status during this scheduled check.",
                 order.Id, JsonSerializer.Serialize(new { order.Id, order.OrderNumber, order.VenueId }), ct);
         run.Summary = $"Checked open orders; created {orders.Count} follow-up task(s) where needed.";
     }
@@ -563,6 +687,9 @@ public sealed class AutomationService
         await CreateTaskAsync(agent, run, AutomationTaskType.SupplierOrderDraft,
             AutomationTaskStatus.AwaitingApproval, "Review low-stock supplier orders",
             "Approve to create draft purchase orders for items below their reorder thresholds. Drafts are not sent to suppliers.",
+            eventPayload is null
+                ? $"The scheduled low-stock check was due for venue {venueId}. Approval rechecks current stock before preparing any purchase-order drafts."
+                : $"An Inventory.LowStock event was received for venue {venueId}. Approval rechecks current stock before preparing any purchase-order drafts.",
             null, JsonSerializer.Serialize(new { venueId }), ct);
         run.Summary = "Created a supplier-order draft approval request.";
     }
@@ -579,13 +706,14 @@ public sealed class AutomationService
         await CreateTaskAsync(agent, run, AutomationTaskType.InventoryAdjustment,
             AutomationTaskStatus.AwaitingApproval, "Review inventory adjustment",
             $"Approve to change stock by {quantityDelta}. {agent.Notes}".Trim(),
+            $"A manual run requested a stock change of {quantityDelta}. Stock remains unchanged until an authorized person approves this request.",
             inventoryItemId,
             JsonSerializer.Serialize(new { inventoryItemId, quantityDelta, notes = agent.Notes }), ct);
         run.Summary = "Created an inventory-adjustment approval request.";
     }
 
     private async Task CreateFollowUpTaskAsync(
-        AutomationAgent agent, AutomationRun run, string title, string description,
+        AutomationAgent agent, AutomationRun run, string title, string description, string decisionReason,
         Guid? sourceEntityId, string dataJson, CancellationToken ct)
     {
         if (sourceEntityId is Guid entityId && await _db.AutomationTasks.AnyAsync(task =>
@@ -605,7 +733,7 @@ public sealed class AutomationService
         }
 
         await CreateTaskAsync(agent, run, AutomationTaskType.FollowUp, AutomationTaskStatus.Open,
-            title, description, sourceEntityId, dataJson, ct);
+            title, description, decisionReason, sourceEntityId, dataJson, ct);
     }
 
     private async Task CreateAssignedTaskAsync(
@@ -614,7 +742,9 @@ public sealed class AutomationService
         if (eventPayload is null)
         {
             await CreateFollowUpTaskAsync(
-                agent, run, agent.TaskTitle, agent.TaskDescription, null, "{}", ct);
+                agent, run, agent.TaskTitle, agent.TaskDescription,
+                $"This {run.TriggerSource.ToLowerInvariant()} run reached the agent's configured conditions and created the assigned task.",
+                null, "{}", ct);
             return;
         }
 
@@ -634,12 +764,15 @@ public sealed class AutomationService
             : agent.TaskDescription;
 
         await CreateFollowUpTaskAsync(
-            agent, run, title, description, sourceEntityId, eventPayload, ct);
+            agent, run, title, description,
+            $"The {agent.EventType} event was received for {reference}; this agent is configured to assign a follow-up for that event.",
+            sourceEntityId, eventPayload, ct);
     }
 
     private async Task CreateTaskAsync(
         AutomationAgent agent, AutomationRun run, AutomationTaskType taskType, AutomationTaskStatus status,
-        string title, string description, Guid? sourceEntityId, string dataJson, CancellationToken ct)
+        string title, string description, string decisionReason,
+        Guid? sourceEntityId, string dataJson, CancellationToken ct)
     {
         var task = new AutomationTask
         {
@@ -652,6 +785,7 @@ public sealed class AutomationService
             Status = status,
             Title = title,
             Description = description,
+            DecisionReason = decisionReason,
             DataJson = dataJson,
             CreatedAt = DateTimeOffset.UtcNow
         };
@@ -802,6 +936,7 @@ public sealed class AutomationService
         TenantId = agent.TenantId,
         AutomationAgentId = agent.Id,
         TriggerSource = source,
+        DecisionReason = BuildRunReason(agent, source),
         TriggeredByUserId = userId,
         Status = "Completed",
         StartedAt = DateTimeOffset.UtcNow
@@ -838,7 +973,29 @@ public sealed class AutomationService
 
     private static AutomationRunDto ToRunDto(AutomationRun run, string agentName) => new(
         run.Id, run.AutomationAgentId, agentName, run.TriggerSource, run.Status,
-        run.Summary, run.Error, run.StartedAt, run.CompletedAt);
+        run.DecisionReason, run.Summary, run.Error, run.StartedAt, run.CompletedAt);
+
+    private static string BuildRunReason(AutomationAgent agent, string source) =>
+        source switch
+        {
+            "Event" => $"The {agent.EventType} event triggered this run, matching the agent's configured event trigger.",
+            "Scheduled" => $"The scheduled check was due at its configured {agent.ScheduleIntervalMinutes}-minute interval.",
+            _ => $"A tenant user manually started the configured {agent.ActionType} action."
+        };
+
+    private static string SuggestionForFeedback(AutomationFeedbackCategory category) =>
+        category switch
+        {
+            AutomationFeedbackCategory.IncorrectTrigger =>
+                "Review the trigger and venue conditions; staff repeatedly reported that this agent ran in the wrong situations.",
+            AutomationFeedbackCategory.Duplicate =>
+                "Review duplicate prevention and outstanding-work checks before relying on this agent again.",
+            AutomationFeedbackCategory.MissingContext =>
+                "Add the details staff need to verify the proposed work before acting.",
+            AutomationFeedbackCategory.NotUseful =>
+                "Review whether this action and its task wording still fit the team's workflow.",
+            _ => "Review recent feedback and decide whether this agent's configuration should change."
+        };
 
     private static Guid[] NormalizeRecipients(IReadOnlyCollection<Guid>? ids, Guid creatorId) =>
         ids?.Where(id => id != Guid.Empty).Distinct().ToArray() is { Length: > 0 } recipients

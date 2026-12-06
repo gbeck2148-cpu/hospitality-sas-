@@ -112,6 +112,7 @@ public static class TenantJobRolePermissions
             || IsController(controller, "Automations") && IsAnyAction(action,
                 "ListAgents", "GetAgent", "CreateAgent", "UpdateAgent", "DeleteAgent",
                 "SetEnabled", "RunAgent", "ListRuns", "ListTasks", "ListRecipients",
+                "ListImprovementSuggestions", "SubmitTaskFeedback",
                 "CompleteTask", "ApproveTask", "RejectTask"))
             return true;
         return false;

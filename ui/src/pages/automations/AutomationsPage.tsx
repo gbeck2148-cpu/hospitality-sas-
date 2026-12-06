@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
-  Bot, Check, Clock3, Pencil, Play, Power, RefreshCw, ShieldAlert,
-  Trash2, X,
+  Bot, Check, Clock3, Lightbulb, Pencil, Play, Power, RefreshCw,
+  ShieldAlert, Trash2, X,
 } from 'lucide-react';
 import {
   automationsApi,
@@ -9,6 +9,7 @@ import {
   venuesApi,
   type AutomationAgentDto,
   type AutomationAgentRequest,
+  type AutomationTaskFeedbackRequest,
   type AutomationTaskDto,
 } from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
@@ -59,6 +60,13 @@ const formatDate = (value: string) =>
 const actionLabel = (action: string) =>
   ACTION_OPTIONS.find(option => option.value === action)?.label ?? action;
 
+const feedbackLabel = (category: string) => ({
+  IncorrectTrigger: 'wrong trigger',
+  Duplicate: 'duplicate',
+  MissingContext: 'missing context',
+  NotUseful: 'not useful',
+}[category] ?? category);
+
 const triggerLabel = (agent: AutomationAgentDto) => {
   if (agent.triggerType === 'Scheduled')
     return `Every ${agent.scheduleIntervalMinutes} minutes`;
@@ -73,9 +81,85 @@ function taskKind(task: AutomationTaskDto) {
   return 'Assigned task';
 }
 
+function TaskFeedback({
+  task,
+  onSubmit,
+}: {
+  task: AutomationTaskDto;
+  onSubmit: (
+    taskId: string,
+    category: AutomationTaskFeedbackRequest['category'],
+    notes: string,
+  ) => Promise<boolean>;
+}) {
+  const [category, setCategory] = useState<AutomationTaskFeedbackRequest['category']>(
+    (task.feedbackCategory as AutomationTaskFeedbackRequest['category'] | null) ?? 'Helpful',
+  );
+  const [notes, setNotes] = useState(task.feedbackNotes ?? '');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(!!task.feedbackCategory);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    const success = await onSubmit(task.id, category, notes);
+    setSaving(false);
+    setSaved(success);
+  }
+
+  return (
+    <form onSubmit={event => void submit(event)} className="mt-4 border-t border-gray-200 pt-3">
+      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+        <label className="block text-xs font-medium text-gray-700">
+          Was this suggestion useful?
+          <select
+            value={category}
+            onChange={event => {
+              setCategory(event.target.value as AutomationTaskFeedbackRequest['category']);
+              setSaved(false);
+            }}
+            className="input-field mt-1 w-full text-sm"
+          >
+            <option value="Helpful">Helpful</option>
+            <option value="IncorrectTrigger">Wrong trigger</option>
+            <option value="Duplicate">Duplicate</option>
+            <option value="MissingContext">Needs more context</option>
+            <option value="NotUseful">Not useful</option>
+            <option value="Other">Other</option>
+          </select>
+        </label>
+        <label className="block text-xs font-medium text-gray-700">
+          Optional note
+          <input
+            value={notes}
+            maxLength={500}
+            onChange={event => {
+              setNotes(event.target.value);
+              setSaved(false);
+            }}
+            className="input-field mt-1 w-full text-sm"
+            placeholder="What should be improved?"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={saving}
+          className="inline-flex min-h-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+        >
+          {saving ? 'Saving...' : saved ? 'Update feedback' : 'Send feedback'}
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-gray-600" aria-live="polite">
+        {saved ? 'Your feedback is saved and may contribute to a review suggestion.' : 'Feedback is stored for your tenant; rules are never changed automatically.'}
+      </p>
+    </form>
+  );
+}
+
 export function AutomationsPage() {
   const agents = useApi(() => automationsApi.listAgents());
   const tasks = useApi(() => automationsApi.listTasks());
+  const suggestions = useApi(() => automationsApi.listSuggestions());
   const recipients = useApi(() => automationsApi.listRecipients());
   const venues = useApi(() => venuesApi.list());
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -278,6 +362,22 @@ export function AutomationsPage() {
     }
   }
 
+  async function submitTaskFeedback(
+    taskId: string,
+    category: AutomationTaskFeedbackRequest['category'],
+    notes: string,
+  ) {
+    try {
+      await automationsApi.submitFeedback(taskId, { category, notes });
+      setNotice('Feedback saved. Any improvement suggestion will require a human to review and edit the agent.');
+      void Promise.all([tasks.refresh(), suggestions.refresh()]);
+      return true;
+    } catch (error) {
+      showError(error instanceof Error ? error.message : 'Could not save your feedback.');
+      return false;
+    }
+  }
+
   if (agents.loading && !agents.data) return <LoadingSpinner message="Loading automations..." />;
 
   return (
@@ -373,6 +473,11 @@ export function AutomationsPage() {
                             {agent.lastRun.summary ?? agent.lastRun.error}
                           </p>
                         )}
+                        {agent.lastRun && (
+                          <p className="mt-1 max-w-prose text-xs text-gray-600">
+                            Why it ran: {agent.lastRun.decisionReason}
+                          </p>
+                        )}
                       </div>
                       <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
                         <button
@@ -438,6 +543,7 @@ export function AutomationsPage() {
                                 {(run.summary || run.error) && (
                                   <p className="mt-1 text-sm text-gray-700">{run.summary ?? run.error}</p>
                                 )}
+                                <p className="mt-1 text-sm text-gray-600">Why it ran: {run.decisionReason}</p>
                               </li>
                             ))}
                           </ul>
@@ -482,7 +588,9 @@ export function AutomationsPage() {
                             <span className="text-xs font-semibold uppercase tracking-wide text-amber-900">{taskKind(task)}</span>
                             <h4 className="mt-1 font-semibold text-gray-950">{task.title}</h4>
                             <p className="mt-1 whitespace-pre-line text-sm text-gray-700">{task.description}</p>
+                            <p className="mt-2 text-sm text-gray-700"><span className="font-medium">Why this was created:</span> {task.decisionReason}</p>
                             <p className="mt-2 text-xs text-gray-600">{task.agentName} · {formatDate(task.createdAt)}</p>
+                            <TaskFeedback task={task} onSubmit={submitTaskFeedback} />
                           </div>
                           <div className="flex shrink-0 gap-2">
                             <button
@@ -525,7 +633,9 @@ export function AutomationsPage() {
                             <span className="text-xs font-semibold uppercase tracking-wide text-gray-600">{taskKind(task)}</span>
                             <h4 className="mt-1 font-semibold text-gray-900">{task.title}</h4>
                             <p className="mt-1 whitespace-pre-line text-sm text-gray-700">{task.description}</p>
+                            <p className="mt-2 text-sm text-gray-700"><span className="font-medium">Why this was created:</span> {task.decisionReason}</p>
                             <p className="mt-2 text-xs text-gray-600">{task.agentName} · {formatDate(task.createdAt)}</p>
+                            <TaskFeedback task={task} onSubmit={submitTaskFeedback} />
                           </div>
                           <button
                             type="button"
@@ -536,6 +646,34 @@ export function AutomationsPage() {
                             <Check size={15} aria-hidden="true" /> Mark complete
                           </button>
                         </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="border-t border-gray-200 bg-indigo-50/40 px-5 py-4" aria-labelledby="suggestions-heading">
+                <h3 id="suggestions-heading" className="flex items-center gap-2 font-semibold text-gray-900">
+                  <Lightbulb size={17} className="text-indigo-700" aria-hidden="true" />
+                  Improvement suggestions
+                </h3>
+                {suggestions.error ? (
+                  <div className="mt-3"><ErrorBanner error={suggestions.error} onRetry={() => void suggestions.refresh()} /></div>
+                ) : suggestions.loading && !suggestions.data ? (
+                  <p className="mt-2 text-sm text-gray-600">Checking recent feedback...</p>
+                ) : !suggestions.data?.length ? (
+                  <p className="mt-2 text-sm text-gray-600">
+                    Suggestions appear after at least 3 reports of the same issue on different tasks within 90 days. The system will never edit an agent automatically.
+                  </p>
+                ) : (
+                  <ul className="mt-3 space-y-3">
+                    {suggestions.data.map(suggestion => (
+                      <li key={`${suggestion.automationAgentId}-${suggestion.feedbackCategory}`} className="text-sm">
+                        <p className="font-medium text-gray-900">
+                          {suggestion.agentName} · {suggestion.feedbackCount} reports of {feedbackLabel(suggestion.feedbackCategory)}
+                        </p>
+                        <p className="mt-1 text-gray-700">{suggestion.suggestion}</p>
+                        <p className="mt-1 text-xs text-gray-600">Review this suggestion and edit the agent manually if appropriate.</p>
                       </li>
                     ))}
                   </ul>

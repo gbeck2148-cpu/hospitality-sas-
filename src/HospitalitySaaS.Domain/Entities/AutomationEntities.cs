@@ -4,6 +4,7 @@ public enum AutomationTriggerType { Event, Scheduled, Manual }
 public enum AutomationActionType { MonitorOrders, DraftSupplierOrders, AdjustInventory, AssignTask }
 public enum AutomationTaskStatus { Open, AwaitingApproval, Completed, Rejected }
 public enum AutomationTaskType { FollowUp, SupplierOrderDraft, InventoryAdjustment }
+public enum AutomationFeedbackCategory { Helpful, IncorrectTrigger, Duplicate, MissingContext, NotUseful, Other }
 
 public class AutomationAgent : IMustHaveTenant
 {
@@ -48,6 +49,7 @@ public class AutomationRun : IMustHaveTenant
     public Guid? TriggeredByUserId { get; set; }
     public string TriggerSource { get; set; } = string.Empty;
     public string Status { get; set; } = "Completed";
+    public string DecisionReason { get; set; } = string.Empty;
     public string? Summary { get; set; }
     public string? Error { get; set; }
     public DateTimeOffset StartedAt { get; set; }
@@ -65,12 +67,25 @@ public class AutomationTask : IMustHaveTenant
     public AutomationTaskStatus Status { get; set; }
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
+    public string DecisionReason { get; set; } = string.Empty;
     public string DataJson { get; set; } = "{}";
     public Guid? CompletedByUserId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
 
     public ICollection<AutomationTaskAssignee> Assignees { get; set; } = new List<AutomationTaskAssignee>();
+}
+
+public class AutomationTaskFeedback : IMustHaveTenant
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid AutomationTaskId { get; set; }
+    public Guid UserAccountId { get; set; }
+    public AutomationFeedbackCategory Category { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 public class AutomationTaskAssignee : IMustHaveTenant

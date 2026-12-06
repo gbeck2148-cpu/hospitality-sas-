@@ -1,0 +1,24 @@
+- generic [ref=e3]:
+  - complementary [ref=e4]:
+    - generic [ref=e5]: HospitalityOS
+    - navigation [ref=e12]:
+      - link "Subscription & Billing" [ref=e14] [cursor=pointer]:
+        - /url: /settings/billing
+    - generic [ref=e20]:
+      - paragraph [ref=e22]: preview@example.test
+      - button "Sign out" [ref=e23] [cursor=pointer]
+  - generic [ref=e27]:
+    - banner [ref=e28]:
+      - heading "Automations" [level=1] [ref=e30]
+      - generic [ref=e31]:
+        - button "Open search" [ref=e32] [cursor=pointer]:
+          - generic [ref=e36]: Search
+          - generic [ref=e37]: ⌘K
+        - generic [ref=e38]: Sun, Dec 6
+        - button "Switch to dark mode" [ref=e43] [cursor=pointer]
+        - button "Notifications" [ref=e47] [cursor=pointer]
+        - link "Profile settings" [ref=e51] [cursor=pointer]:
+          - /url: /settings/profile
+          - text: P
+    - main [ref=e52]:
+      - status [ref=e53]: Checking workspace access...

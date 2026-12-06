@@ -156,3 +156,5 @@
 /Users/derrickbansah/Downloads/hospitality-sas /tests/HospitalitySaaS.Tests/bin/Debug/net10.0/Serilog.Extensions.Logging.dll
 /Users/derrickbansah/Downloads/hospitality-sas /tests/HospitalitySaaS.Tests/bin/Debug/net10.0/Microsoft.Extensions.DependencyModel.dll
 /Users/derrickbansah/Downloads/hospitality-sas /tests/HospitalitySaaS.Tests/bin/Debug/net10.0/HospitalitySaaS.Api.pdb
+/Users/derrickbansah/Downloads/hospitality-sas /tests/HospitalitySaaS.Tests/bin/Debug/net10.0/Serilog.Sinks.Debug.dll
+/Users/derrickbansah/Downloads/hospitality-sas /tests/HospitalitySaaS.Tests/bin/Debug/net10.0/Serilog.Sinks.File.dll

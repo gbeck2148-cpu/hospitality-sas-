@@ -87,6 +87,8 @@ public sealed class TenantJobRolePermissionTests
     {
         Assert.True(TenantJobRolePermissions.IsUniversalAllowed("Automations", "RunAgent", "POST"));
         Assert.True(TenantJobRolePermissions.IsUniversalAllowed("Automations", "ApproveTask", "POST"));
+        Assert.True(TenantJobRolePermissions.IsUniversalAllowed("Automations", "SubmitTaskFeedback", "POST"));
+        Assert.True(TenantJobRolePermissions.IsUniversalAllowed("Automations", "ListImprovementSuggestions", "GET"));
         Assert.False(TenantJobRolePermissions.IsUniversalAllowed("Suppliers", "AutoReorder", "POST"));
         Assert.False(TenantJobRolePermissions.IsUniversalAllowed("Inventory", "Adjust", "POST"));
     }

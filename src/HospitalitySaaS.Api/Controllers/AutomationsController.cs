@@ -34,6 +34,10 @@ public sealed class AutomationsController : ControllerBase
         return Ok(await _automations.ListTasksAsync(userId, ct));
     }
 
+    [HttpGet("suggestions")]
+    public async Task<IActionResult> ListImprovementSuggestions(CancellationToken ct) =>
+        Ok(await _automations.ListImprovementSuggestionsAsync(ct));
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetAgent(Guid id, CancellationToken ct)
     {
@@ -105,6 +109,15 @@ public sealed class AutomationsController : ControllerBase
         if (!TryGetCaller(out var userId))
             return Unauthorized();
         return OperationResponse(await _automations.CompleteTaskAsync(id, userId, ct));
+    }
+
+    [HttpPost("tasks/{id:guid}/feedback")]
+    public async Task<IActionResult> SubmitTaskFeedback(
+        Guid id, [FromBody] AutomationTaskFeedbackRequest request, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return OperationResponse(await _automations.SubmitTaskFeedbackAsync(id, userId, request, ct));
     }
 
     [HttpPost("tasks/{id:guid}/approve")]

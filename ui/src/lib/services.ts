@@ -481,6 +481,7 @@ export interface AutomationRunDto {
   agentName: string;
   triggerSource: string;
   status: string;
+  decisionReason: string;
   summary: string | null;
   error: string | null;
   startedAt: string;
@@ -512,9 +513,23 @@ export interface AutomationTaskDto {
   status: string;
   title: string;
   description: string;
+  decisionReason: string;
   dataJson: string;
   isAssignedToCaller: boolean;
   createdAt: string;
+  feedbackCategory: string | null;
+  feedbackNotes: string | null;
+}
+export interface AutomationImprovementSuggestionDto {
+  automationAgentId: string;
+  agentName: string;
+  feedbackCategory: string;
+  feedbackCount: number;
+  suggestion: string;
+}
+export interface AutomationTaskFeedbackRequest {
+  category: 'Helpful' | 'IncorrectTrigger' | 'Duplicate' | 'MissingContext' | 'NotUseful' | 'Other';
+  notes: string;
 }
 export interface AutomationAgentRequest {
   name: string;
@@ -534,6 +549,7 @@ export const automationsApi = {
   listAgents: () => api.get<AutomationAgentDto[]>('/automations'),
   listRecipients: () => api.get<AutomationRecipientDto[]>('/automations/recipients'),
   listTasks: () => api.get<AutomationTaskDto[]>('/automations/tasks'),
+  listSuggestions: () => api.get<AutomationImprovementSuggestionDto[]>('/automations/suggestions'),
   listRuns: (id: string) => api.get<AutomationRunDto[]>(`/automations/${id}/runs`),
   create: (data: AutomationAgentRequest) => api.post<{ id: string }>('/automations', data),
   update: (id: string, data: AutomationAgentRequest) => api.put<void>(`/automations/${id}`, data),
@@ -542,6 +558,8 @@ export const automationsApi = {
   delete: (id: string) => api.delete<void>(`/automations/${id}`),
   run: (id: string) => api.post<{ runId: string }>(`/automations/${id}/run`),
   completeTask: (id: string) => api.post<void>(`/automations/tasks/${id}/complete`),
+  submitFeedback: (id: string, data: AutomationTaskFeedbackRequest) =>
+    api.post<void>(`/automations/tasks/${id}/feedback`, { ...data, notes: data.notes.trim() || null }),
   approveTask: (id: string) => api.post<void>(`/automations/tasks/${id}/approve`),
   rejectTask: (id: string) => api.post<void>(`/automations/tasks/${id}/reject`),
 };
