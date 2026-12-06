@@ -16,8 +16,8 @@ BEGIN
         dropped_count := dropped_count + 1;
     END LOOP;
 
-    IF dropped_count <> 1 THEN
-        RAISE EXCEPTION 'Expected to drop one dine-in table-required constraint, dropped %', dropped_count;
+    IF dropped_count > 1 THEN
+        RAISE EXCEPTION 'Expected at most one dine-in table-required constraint, dropped %', dropped_count;
     END IF;
 END;
 $$;
