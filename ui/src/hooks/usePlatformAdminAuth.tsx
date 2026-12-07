@@ -40,7 +40,7 @@ export function PlatformAdminAuthProvider({ children }: { children: ReactNode })
 
     const restoreSession = async () => {
       try {
-        await api.get('/platform-admin/auth/csrf');
+        await api.initializePlatformAdminCsrf();
         const session = await api.get<PlatformAdminSessionResponse>('/platform-admin/auth/session');
         if (active) setAdmin(session.admin);
       } catch (error) {
@@ -59,7 +59,7 @@ export function PlatformAdminAuthProvider({ children }: { children: ReactNode })
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    await api.get('/platform-admin/auth/csrf');
+    await api.initializePlatformAdminCsrf();
     const session = await api.postUnauthenticated<PlatformAdminSessionResponse>(
       '/platform-admin/auth/login',
       { email, password },

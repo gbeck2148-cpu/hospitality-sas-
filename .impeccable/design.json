@@ -1,0 +1,151 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T14:28:07Z",
+  "title": "Design System: HospitalityOS",
+  "extensions": {
+    "colorMeta": {
+      "brand-indigo-600": {
+        "role": "primary",
+        "displayName": "Application Indigo",
+        "canonical": "#4968bb",
+        "tonalRamp": ["#202b49", "#29385d", "#304477", "#3b559b", "#4968bb", "#5c78ca", "#7894dc", "#edf1ff"]
+      },
+      "orders-forest": {
+        "role": "primary",
+        "displayName": "Orders Forest",
+        "canonical": "#173c32",
+        "tonalRamp": ["#102b24", "#173c32", "#285448", "#3c6b5d", "#63877b", "#93aaa3", "#c5d2cd", "#fffdf5"]
+      },
+      "dashboard-enamel": {
+        "role": "primary",
+        "displayName": "Dashboard Enamel",
+        "canonical": "#142b43",
+        "tonalRamp": ["#101e2b", "#142b43", "#263f55", "#40586b", "#607789", "#8ba0ae", "#bdcbd2", "#edf0ef"]
+      },
+      "dashboard-teal": {
+        "role": "secondary",
+        "displayName": "Dashboard Signal Teal",
+        "canonical": "#2d9a8d",
+        "tonalRamp": ["#123a35", "#17685f", "#218478", "#2d9a8d", "#59b0a5", "#8bc9c1", "#c2e2de", "#edf7f5"]
+      },
+      "dashboard-amber": {
+        "role": "tertiary",
+        "displayName": "Dashboard Attention Amber",
+        "canonical": "#e6b642",
+        "tonalRamp": ["#4c3709", "#72510b", "#a47b20", "#c8992e", "#e6b642", "#edca72", "#f4dfa5", "#fff8e4"]
+      },
+      "dashboard-coral": {
+        "role": "tertiary",
+        "displayName": "Dashboard Critical Coral",
+        "canonical": "#dc5b49",
+        "tonalRamp": ["#4b211c", "#73352d", "#a34438", "#c54d3d", "#dc5b49", "#e8897d", "#f2bcb5", "#fae9e6"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Barlow Condensed",
+        "purpose": "Large dashboard readouts and scoped operational headings."
+      },
+      "body": {
+        "displayName": "Application sans-serif",
+        "purpose": "Operational content, forms, tables, and supporting explanations."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "action-state",
+        "value": "140ms ease",
+        "purpose": "Subtle background and border feedback on dashboard actions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile",
+        "value": "640px"
+      },
+      {
+        "name": "tablet",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Application Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Shared application primary action with visible hover and keyboard-focus states.",
+      "html": "<button class=\"ds-btn-primary\">Save changes</button>",
+      "css": ".ds-btn-primary { background: var(--color-brand-600); color: #fff; border: 0; border-radius: 1rem; padding: 10px 16px; font: 600 14px/1.4 Inter, system-ui, sans-serif; transition: background-color 140ms ease; } .ds-btn-primary:hover { background: var(--color-brand-700); } .ds-btn-primary:focus-visible { outline: 3px solid color-mix(in srgb, var(--color-brand-500) 55%, transparent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Application Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Shared neutral action that remains legible beside the application primary action.",
+      "html": "<button class=\"ds-btn-secondary\">Cancel</button>",
+      "css": ".ds-btn-secondary { background: #fff; color: #202b40; border: 1px solid #dde2ec; border-radius: 1rem; padding: 10px 16px; font: 600 14px/1.4 Inter, system-ui, sans-serif; transition: background-color 140ms ease; } .ds-btn-secondary:hover { background: #f8f9fc; } .ds-btn-secondary:focus-visible { outline: 3px solid color-mix(in srgb, #4968bb 45%, transparent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Dashboard Action",
+      "kind": "button",
+      "refersTo": "dashboard-action",
+      "description": "Compact squared primary action used within the arrival-board dashboard surfaces.",
+      "html": "<button class=\"ds-dashboard-action\">View tenant directory</button>",
+      "css": ".ds-dashboard-action { background: #142b43; color: #fff; border: 1px solid #142b43; border-radius: 5px; padding: 9px 13px; font: 700 13px/1.4 Inter, system-ui, sans-serif; transition: background-color 140ms ease; } .ds-dashboard-action:hover { background: #263f55; } .ds-dashboard-action:focus-visible { outline: 3px solid color-mix(in srgb, #2d9a8d 55%, transparent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Venue Selector",
+      "kind": "input",
+      "refersTo": "venue-selector",
+      "description": "Labeled native select that scopes the tenant overview to one venue.",
+      "html": "<label class=\"ds-venue\">Venue<select><option>Select a venue</option></select></label>",
+      "css": ".ds-venue { display: grid; gap: 5px; color: #526575; font: 700 12px/1.4 Inter, system-ui, sans-serif; } .ds-venue select { min-height: 42px; padding: 8px 12px; border: 1px solid #becbce; border-radius: 6px; background: #fff; color: #142b43; font: 400 14px/1.4 Inter, system-ui, sans-serif; } .ds-venue select:focus-visible { outline: 3px solid color-mix(in srgb, #2d9a8d 45%, transparent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Dashboard Status Chip",
+      "kind": "chip",
+      "refersTo": "dashboard-status",
+      "description": "Written order or tenant status paired with a restrained, state-specific tint.",
+      "html": "<span class=\"ds-status-ready\">Ready</span>",
+      "css": ".ds-status-ready { display: inline-flex; min-height: 24px; align-items: center; padding: 3px 8px; border: 1px solid #b2d8d1; border-radius: 4px; background: #e3f2ef; color: #17685f; font: 700 11px/1.2 Inter, system-ui, sans-serif; }"
+    },
+    {
+      "name": "Dashboard Portfolio Field",
+      "kind": "custom",
+      "refersTo": "portfolio-readout",
+      "description": "Dark, tabular portfolio summary that keeps each total under a visible label.",
+      "html": "<section class=\"ds-portfolio\"><span>Total tenants</span><strong>—</strong></section>",
+      "css": ".ds-portfolio { display: grid; gap: 8px; padding: 20px; border: 1px solid #263f55; border-radius: 8px; background: #142b43; color: #fff; } .ds-portfolio span { color: #cbd7dd; font: 650 12px/1.4 Inter, system-ui, sans-serif; letter-spacing: .045em; text-transform: uppercase; } .ds-portfolio strong { color: #fff; font: 700 46px/1 Barlow Condensed, Inter, sans-serif; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "One Operating Standard, Distinct Service Scenes",
+    "overview": "HospitalityOS brings dense operational information into a consistent, task-first workspace. Navigation, familiar controls, keyboard focus, readable body typography, and explicit data states are shared foundations. Surface-specific visual worlds then help staff identify the kind of work in front of them rather than forcing every task into one generic dashboard template.\n\nThe Orders workspace uses the compact wayfinding language of Trotro Route Placards. The Platform Admin Overview and tenant Dashboard use the high-contrast status rhythm of an airport arrival board. These scoped systems keep their own palettes and signature cues; neither changes the application's navigation shell or turns status into color-only decoration.",
+    "keyCharacteristics": [
+      "Shared operational controls, shell conventions, and accessible text hierarchy.",
+      "Route-specific color and display treatments stay within their documented surfaces.",
+      "High-information layouts prioritize scan order, named states, and direct next actions."
+    ],
+    "rules": [
+      {
+        "name": "The Scope Boundary Rule",
+        "body": "Do not spread an Orders or Dashboard palette into unrelated routes. Keep surface-specific color inside its documented workspace unless the shared application theme is deliberately changed.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do keep tenant, venue, and staff counts tied to their existing API responses.",
+      "Do label loading, empty, error, and healthy zero-alert states distinctly.",
+      "Do pair every colored status with readable text and a clear next action when one exists.",
+      "Do preserve role-based routing, tenant scoping, entitlements, and controller permissions."
+    ],
+    "donts": [
+      "Don't imply a live monitor or invent trends when the API returns a directory snapshot or a bounded report.",
+      "Don't present missing or failed data as an all-clear result.",
+      "Don't use a surface's distinctive palette as a generic decoration on unrelated pages.",
+      "Don't replace standard controls, navigation, or readable table structure with a metaphor."
+    ]
+  }
+}

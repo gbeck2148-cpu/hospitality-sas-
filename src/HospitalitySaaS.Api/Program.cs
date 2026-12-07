@@ -321,24 +321,32 @@ try
             // carry a custom Authorization header, so the SignalR JS
             // client instead appends the token as a query string param
             // (?access_token=...) on the negotiate/connect request.
-            // Scoped to ONLY the /hubs path — every other endpoint
-            // still requires the token in the actual Authorization
-            // header, this doesn't loosen that anywhere else (a token
-            // in a URL query string ends up in server access logs and
-            // browser history, which is exactly why this isn't done
-            // for the REST API generally).
+            // Scoped to ONLY the /hubs path. REST API cookie auth is
+            // enabled separately only for requests explicitly marked
+            // by the first-party tenant SPA.
             options.Events = new JwtBearerEvents
             {
                 OnMessageReceived = context =>
                 {
                     var accessToken = context.Request.Query["access_token"];
                     if (!string.IsNullOrEmpty(accessToken) && context.HttpContext.Request.Path.StartsWithSegments("/hubs"))
+                    {
                         context.Token = accessToken;
+                        return Task.CompletedTask;
+                    }
+
+                    if (!context.Request.Headers.ContainsKey("Authorization")
+                        && TenantAuthCookieService.UsesCookieAuth(context.Request)
+                        && context.Request.Cookies.TryGetValue(TenantAuthDefaults.AccessCookieName, out var cookieToken))
+                    {
+                        context.Token = cookieToken;
+                    }
 
                     return Task.CompletedTask;
                 }
             };
         });
+    builder.Services.AddSingleton<TenantAuthCookieService>();
 
     // Secure by default: tenant endpoints require a valid, tenant-matching
     // identity unless explicitly marked [AllowAnonymous]. Platform-admin
@@ -823,7 +831,12 @@ try
     //  6. UseAuthorization — enforces the global "must be
     //     authenticated" fallback policy plus [Authorize(Roles=...)].
     app.UseMiddleware<GlobalExceptionHandlingMiddleware>();
-    app.UseSerilogRequestLogging();
+    // Keep request logs to non-secret metadata; never enrich them with
+    // headers, query strings, or request/response bodies.
+    app.UseSerilogRequestLogging(options =>
+    {
+        options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
+    });
     app.UseCors();
     app.Use(async (context, next) =>
     {
@@ -884,6 +897,7 @@ try
     app.UseMiddleware<CorrelationMiddleware>();
     app.UseMiddleware<TenantResolutionMiddleware>();
     app.UseMiddleware<PlatformAdminCsrfMiddleware>();
+    app.UseMiddleware<TenantCsrfMiddleware>();
     // MUST run after TenantResolutionMiddleware, not before — the
     // global limiter (configured above, in AddRateLimiter) partitions
     // by tenant, which only exists once that middleware has populated

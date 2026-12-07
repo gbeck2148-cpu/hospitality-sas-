@@ -753,6 +753,28 @@ public class OrderService
         return new OrderOperationResult(true, null, order.Id);
     }
 
+    public async Task<OrderOperationResult> SetPaymentDetailsAsync(
+        Guid orderId, string? customerPhone, string? paymentMethod, CancellationToken ct)
+    {
+        var normalizedMethod = paymentMethod?.Trim().ToLowerInvariant();
+        if (normalizedMethod is not ("cash" or "mobile_money" or "card" or "bank_transfer"))
+            return new OrderOperationResult(false, "Payment method must be cash, mobile_money, card, or bank_transfer.");
+
+        var order = await _db.Set<Order>().FirstOrDefaultAsync(o => o.Id == orderId, ct);
+        if (order is null)
+            return new OrderOperationResult(false, "Order not found.");
+        if (order.Status is OrderStatus.Completed or OrderStatus.Cancelled)
+            return new OrderOperationResult(false, $"Cannot change payment details for a {order.Status} order.");
+        if (await HasPaymentActivityAsync(orderId, ct))
+            return new OrderOperationResult(false, "Refund or reconcile the order's payment before changing its payment details.");
+
+        order.PaymentMethod = normalizedMethod;
+        order.CustomerPhone = string.IsNullOrWhiteSpace(customerPhone) ? null : customerPhone.Trim();
+
+        await _db.SaveChangesAsync(ct);
+        return new OrderOperationResult(true, null, order.Id);
+    }
+
     private static void RecomputeOrderTotals(Order order)
     {
         var activeLines = order.LineItems.Where(l => !l.IsVoided).ToList();

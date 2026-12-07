@@ -179,8 +179,7 @@ public class DeliveryRiderService
             .OrderByDescending(link => link.RequestedAt)
             .ToListAsync(ct);
         var tenantIds = links.Select(link => link.TenantId).Distinct().ToArray();
-        var tenants = await _db.Tenants.AsNoTracking()
-            .Where(tenant => tenantIds.Contains(tenant.Id))
+        var tenants = await FilterTenantsByIds(_db.Tenants.AsNoTracking(), tenantIds)
             .ToDictionaryAsync(tenant => tenant.Id, ct);
 
         var linkDtos = links
@@ -268,6 +267,10 @@ public class DeliveryRiderService
             deliveries.OrderByDescending(delivery => delivery.CreatedAt).Take(100).ToList(),
             notifications);
     }
+
+    internal static IQueryable<Tenant> FilterTenantsByIds(
+        IQueryable<Tenant> tenants, Guid[] tenantIds) =>
+        tenants.Where(tenant => Enumerable.Contains(tenantIds, tenant.Id));
 
     public async Task<IReadOnlyList<RiderTenantRequestDto>> GetTenantRequestsAsync(Guid tenantId, CancellationToken ct)
     {

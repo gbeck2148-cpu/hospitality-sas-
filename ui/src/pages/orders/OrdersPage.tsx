@@ -5,21 +5,166 @@ import { ordersApi, menuItemsApi, promotionsApi, staffApi, diningTablesApi, paym
 import { useApi } from '../../hooks/useApi';
 import { LoadingSpinner, ErrorBanner, EmptyState, VenueSelector } from '../../components/shared';
 import { Modal } from '../venues/VenuesPage';
-import { OrderSplitsPanel } from './OrderSplitsPanel';
+import {
+  isDraftItemizedSplitPlanValid,
+  OrderSplitPlanBuilder,
+  OrderSplitsPanel,
+  type DraftOrderLine,
+  type DraftOrderSplitPlan,
+} from './OrderSplitsPanel';
 
 type CollectionOrder = {
   id: string; orderNumber: number; total: number; paymentStatus: string; latestPaymentStatus: string | null;
 };
+type OrderLineDraft = { id: string; menuItemId: string; quantity: number; notes: string };
 type CollectionForm = {
   partnerCode: string; accountNumber: string; accountName: string; email: string;
   expiryMonth: string; expiryYear: string; cvv: string;
 };
 
+function createOrderLineDraft(): OrderLineDraft {
+  return { id: crypto.randomUUID(), menuItemId: '', quantity: 1, notes: '' };
+}
+
+function OrderRouteStrip({ status, fulfillmentType }: { status: string; fulfillmentType: string }) {
+  const stops = [
+    'Placed',
+    'Confirmed',
+    'Preparing',
+    'Ready',
+    ...(fulfillmentType === 'Delivery' ? ['OutForDelivery'] : []),
+    'Completed',
+  ];
+  const currentStop = stops.indexOf(status);
+
+  if (status === 'Cancelled') {
+    return <span className="whitespace-nowrap text-xs font-semibold text-[#9b3b2b]">Route stopped</span>;
+  }
+
+  return (
+    <div className="flex items-center gap-1" role="img" aria-label={`${status} on ${fulfillmentType.toLowerCase()} route`}>
+      {stops.map((stop, index) => (
+        <span key={stop} aria-hidden="true" className="flex items-center">
+          <span className={`h-2 w-2 rounded-full ${index === currentStop ? 'bg-[#f3c84b] ring-2 ring-[#f3c84b]/30' : index < currentStop ? 'bg-[#17483a]' : 'bg-[#c6cec3]'}`} />
+          {index < stops.length - 1 && (
+            <span className={`h-px w-3 ${index < currentStop ? 'bg-[#17483a]' : 'bg-[#c6cec3]'}`} />
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function PaymentDetailsStep({
+  total,
+  ready,
+  paymentMethod,
+  customerPhone,
+  locked,
+  formatMoney,
+  onPaymentMethodChange,
+  onCustomerPhoneChange,
+}: {
+  total: number;
+  ready: boolean;
+  paymentMethod: string;
+  customerPhone: string;
+  locked: boolean;
+  formatMoney: (amount: number) => string;
+  onPaymentMethodChange: (value: string) => void;
+  onCustomerPhoneChange: (value: string) => void;
+}) {
+  return (
+    <section className="space-y-4 rounded-lg border border-[#d8ded5] bg-[#f7f5eb] p-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h3 className="text-base font-semibold text-[#173c32]">Payment handoff</h3>
+          <p className="mt-1 text-sm text-[#52645c]">Choose how to collect and add contact details now.</p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs font-medium uppercase tracking-wide text-[#52645c]">{ready ? 'Confirmed total' : 'Final total pending'}</p>
+          <p className="text-xl font-semibold tabular-nums text-[#173c32]">{ready ? formatMoney(total) : 'Checking…'}</p>
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm font-medium text-[#354b40]">
+          Payment method
+          <select
+            required
+            value={paymentMethod}
+            onChange={event => onPaymentMethodChange(event.target.value)}
+            disabled={locked}
+            className="input-field mt-1"
+          >
+            <option value="">Choose method…</option>
+            <option value="cash">Cash</option>
+            <option value="mobile_money">Mobile Money</option>
+            <option value="card">Card</option>
+            <option value="bank_transfer">Bank transfer</option>
+          </select>
+        </label>
+        <label className="block text-sm font-medium text-[#354b40]">
+          Customer phone <span className="font-normal text-[#52645c]">(optional)</span>
+          <input
+            type="tel"
+            autoComplete="tel"
+            maxLength={40}
+            value={customerPhone}
+            onChange={event => onCustomerPhoneChange(event.target.value)}
+            disabled={locked}
+            className="input-field mt-1"
+            placeholder="Contact number"
+          />
+        </label>
+      </div>
+    </section>
+  );
+}
+
+function CollectionSetupNotices({
+  failures,
+  error,
+  ready,
+  busy,
+  onRetry,
+}: {
+  failures: string[];
+  error: string | null;
+  ready: boolean;
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <>
+      {failures.length > 0 && (
+        <div role="alert" className="rounded-md border border-[#ead18b] bg-[#fff7d9] p-3 text-sm text-[#574613]">
+          <p className="font-semibold">Some optional order setup did not apply.</p>
+          <ul className="mt-1 list-disc pl-5">
+            {failures.map((failure, index) => <li key={`${failure}-${index}`}>{failure}</li>)}
+          </ul>
+          <p className="mt-2">{ready ? 'Collection is available at the confirmed saved total below.' : 'Once the saved total is confirmed, collection can continue with any successful adjustments.'}</p>
+        </div>
+      )}
+      {!ready && !error && (
+        <p role="status" className="text-sm text-[#52645c]">Confirming the saved total after order adjustments…</p>
+      )}
+      {error && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[#efc5bb] bg-[#fff1ec] p-3 text-sm text-[#8b3022]">
+          <p>{error} Payment stays disabled until the total can be verified.</p>
+          <button type="button" className="btn-secondary text-sm" disabled={busy} onClick={onRetry}>
+            {busy ? 'Checking…' : 'Retry total check'}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 const statusBadge: Record<string, string> = {
-  Placed: 'bg-gray-100 text-gray-800', Confirmed: 'bg-blue-100 text-blue-800', Preparing: 'bg-yellow-100 text-yellow-800',
-  Ready: 'bg-green-100 text-green-800', OutForDelivery: 'bg-indigo-100 text-indigo-800', Completed: 'bg-gray-100 text-gray-700', Cancelled: 'bg-red-100 text-red-700',
+  Placed: 'bg-[#f8eab3] text-[#533f0c]', Confirmed: 'bg-[#dce9df] text-[#17483a]', Preparing: 'bg-[#f3c84b] text-[#33270b]',
+  Ready: 'bg-[#cbded0] text-[#173c32]', OutForDelivery: 'bg-[#dbe7e2] text-[#194e51]', Completed: 'bg-[#e6e9e1] text-[#35463a]', Cancelled: 'bg-[#f8e0d9] text-[#8b3022]',
 };
-const typeBadge: Record<string, string> = { DineIn: 'bg-blue-50 text-blue-700', Pickup: 'bg-green-50 text-green-700', Delivery: 'bg-purple-50 text-purple-700' };
+const typeBadge: Record<string, string> = { DineIn: 'bg-[#e8eee5] text-[#17483a]', Pickup: 'bg-[#f7edc6] text-[#533f0c]', Delivery: 'bg-[#e3e8e2] text-[#37493e]' };
 
 export function OrdersPage() {
   const [venueId, setVenueId] = useState('');
@@ -49,6 +194,9 @@ export function OrdersPage() {
     paymentId: string; status: string; clientSecret: string | null; redirectHtml: string | null;
   } | null>(null);
   const [collectionStatusError, setCollectionStatusError] = useState<string | null>(null);
+  const [collectionReady, setCollectionReady] = useState(false);
+  const [collectionSetupError, setCollectionSetupError] = useState<string | null>(null);
+  const [setupFailures, setSetupFailures] = useState<string[]>([]);
   const [manualPaymentReference, setManualPaymentReference] = useState('');
   const [manualPaymentMessage, setManualPaymentMessage] = useState<string | null>(null);
   const [collectionForm, setCollectionForm] = useState<CollectionForm>({
@@ -62,9 +210,7 @@ export function OrdersPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [promotionCode, setPromotionCode] = useState('');
-  const [promotionError, setPromotionError] = useState('');
-  const [promotionMessage, setPromotionMessage] = useState('');
-  const [staffMembers, setStaffMembers] = useState<{ id: string; firstName: string; lastName: string }[]>([]);
+  const [adjustmentType, setAdjustmentType] = useState<'promotion' | 'discount' | 'comp' | null>(null);
   const [tipAmount, setTipAmount] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
   const [discountReason, setDiscountReason] = useState('');
@@ -81,14 +227,20 @@ export function OrdersPage() {
     fulfillmentType: '', channel: '', customerName: '', customerPhone: '', paymentMethod: '',
     diningTableId: '',
   });
+  const { data: staffMembers, loading: staffMembersLoading, error: staffMembersError, refresh: refreshStaffMembers } = useApi(
+    () => staffApi.list(),
+    [],
+    showCreate && adjustmentType === 'comp',
+  );
   const {
     data: collectionOptions,
     loading: collectionOptionsLoading,
     error: collectionOptionsError,
+    refresh: refreshCollectionOptions,
   } = useApi(
     () => paymentsApi.collectionOptions(),
     [],
-    showCreate && orderForm.paymentMethod !== ''
+    showCreate && !!collectionOrder && orderForm.paymentMethod !== ''
       && !['cash', 'bank_transfer'].includes(orderForm.paymentMethod)
   );
   const fulfillmentType = orderForm.fulfillmentType || workflowOptions?.fulfillmentTypes[0] || '';
@@ -116,7 +268,8 @@ export function OrdersPage() {
   const [deliveryAddress, setDeliveryAddress] = useState({
     street: '', city: '', region: '', postalCode: '', country: '', notes: '',
   });
-  const [orderLines, setOrderLines] = useState<{ menuItemId: string; quantity: number; notes: string }[]>([{ menuItemId: '', quantity: 1, notes: '' }]);
+  const [orderLines, setOrderLines] = useState<OrderLineDraft[]>(() => [createOrderLineDraft()]);
+  const [splitPlan, setSplitPlan] = useState<DraftOrderSplitPlan | null>(null);
 
   useEffect(() => {
     if (!collectionOrder || !collectionResult || collectionOrder.paymentStatus === 'Paid' || collectionAttemptFailed) return;
@@ -152,6 +305,26 @@ export function OrdersPage() {
   const activeCount = filtered.filter(o => !['Completed', 'Cancelled'].includes(o.status)).length;
   const totalRevenue = filtered.filter(o => o.status !== 'Cancelled').reduce((s, o) => s + o.total, 0);
 
+  const confirmCollectionTotal = async (orderId: string) => {
+    setCollectionReady(false);
+    setCollectionSetupError(null);
+    try {
+      const savedOrder = await ordersApi.get(orderId);
+      setCollectionOrder({
+        id: savedOrder.id,
+        orderNumber: Number(savedOrder.orderNumber),
+        total: savedOrder.total,
+        paymentStatus: savedOrder.paymentStatus,
+        latestPaymentStatus: savedOrder.latestPaymentStatus,
+      });
+      setCollectionReady(true);
+    } catch (err) {
+      setCollectionSetupError(err instanceof Error
+        ? `The saved order total could not be confirmed: ${err.message}`
+        : 'The saved order total could not be confirmed. Retry before collecting payment.');
+    }
+  };
+
   const handlePlaceOrder = async () => {
     if (!venueId) return;
     if (!workflowOptions || !fulfillmentType || !channel) {
@@ -159,31 +332,53 @@ export function OrdersPage() {
       return;
     }
     const validLines = orderLines.filter(l => l.menuItemId && l.quantity > 0);
-    if (validLines.length === 0) { setFormError('Add at least one item'); return; }
-    if (!orderForm.customerName.trim() || !orderForm.customerPhone.trim() || !orderForm.paymentMethod) {
-      setFormError('Enter the customer name and phone number, then choose a payment method.');
+    if (validLines.length === 0) { setFormError('Add at least one item.'); return; }
+    if (!orderForm.customerName.trim()) {
+      setFormError('Enter the customer name.');
       return;
     }
     if (fulfillmentType === 'Delivery' && !deliveryAddress.street.trim()) {
       setFormError('Enter a delivery street address.');
       return;
     }
-    if (!isManualPaymentMethod) {
-      if (collectionOptionsLoading) {
-        setFormError('Wait for the tenant payment providers to load, then try again.');
-        return;
-      }
-      if (collectionOptionsError) {
-        setFormError(`Could not load the tenant payment providers: ${collectionOptionsError}`);
-        return;
-      }
-      if (!canCollectPaymentMethod) {
-        setFormError('This tenant has no active provider for the selected payment method. Configure a collection provider or choose cash.');
-        return;
-      }
+    const tip = tipAmount.trim() ? Number(tipAmount) : null;
+    if (tip !== null && (!Number.isFinite(tip) || tip < 0)) {
+      setFormError('Enter a valid tip amount.');
+      return;
     }
+    if (adjustmentType === 'promotion' && !promotionCode.trim()) {
+      setFormError('Enter a promotion code or choose another adjustment.');
+      return;
+    }
+    const discount = discountAmount.trim() ? Number(discountAmount) : null;
+    if (adjustmentType === 'discount'
+      && (discount === null || !Number.isFinite(discount) || discount <= 0 || !discountReason.trim())) {
+      setFormError('Enter a valid discount amount and reason.');
+      return;
+    }
+    if (adjustmentType === 'comp' && (!compStaffId || !compReason.trim())) {
+      setFormError('Select the staff member and enter a comp reason.');
+      return;
+    }
+    const draftSplitLines: DraftOrderLine[] = validLines.map(line => ({
+      id: line.id,
+      itemName: allMenuItems.find(item => item.id === line.menuItemId)?.name ?? 'Menu item',
+      quantity: line.quantity,
+    }));
+    if (splitPlan?.mode === 'itemized' && !isDraftItemizedSplitPlanValid(splitPlan, draftSplitLines)) {
+      setFormError('Complete the item assignments for every split check before creating the order.');
+      return;
+    }
+    if (adjustmentType === 'comp'
+      && !await confirmAction('Comp this order? This applies a 100% discount and records the comp reason.')) {
+      return;
+    }
+
     setActionLoading(true);
     setFormError(null);
+    setCollectionSetupError(null);
+    setSetupFailures([]);
+    let orderCreated = false;
     try {
       const placedOrder = await ordersApi.place({
         venueId,
@@ -192,10 +387,8 @@ export function OrdersPage() {
         diningTableId: fulfillmentType === 'DineIn' && orderForm.diningTableId
           ? orderForm.diningTableId
           : undefined,
-        lines: validLines.map(l => ({ menuItemId: l.menuItemId, quantity: l.quantity, notes: l.notes || undefined })),
+        lines: validLines.map(l => ({ menuItemId: l.menuItemId, quantity: l.quantity, notes: l.notes.trim() || undefined })),
         customerName: orderForm.customerName.trim(),
-        customerPhone: orderForm.customerPhone.trim(),
-        paymentMethod: orderForm.paymentMethod,
         deliveryAddress: fulfillmentType === 'Delivery'
           ? {
               street: deliveryAddress.street.trim(),
@@ -207,6 +400,7 @@ export function OrdersPage() {
             }
           : undefined,
       });
+      orderCreated = true;
       setCollectionOrder({
         id: placedOrder.id,
         orderNumber: placedOrder.orderNumber,
@@ -214,6 +408,7 @@ export function OrdersPage() {
         paymentStatus: 'Unpaid',
         latestPaymentStatus: null,
       });
+      setCollectionReady(false);
       setCollectionForm({
         partnerCode: '', accountNumber: '', accountName: '', email: '',
         expiryMonth: '', expiryYear: '', cvv: '',
@@ -221,10 +416,74 @@ export function OrdersPage() {
       setCollectionResult(null);
       setManualPaymentReference('');
       setManualPaymentMessage(null);
-      refresh();
+      setOrderForm(current => ({ ...current, customerPhone: '', paymentMethod: '' }));
+
+      const failures: string[] = [];
+      const trySetup = async (label: string, operation: () => Promise<unknown>) => {
+        try {
+          await operation();
+        } catch (err) {
+          failures.push(`${label}: ${err instanceof Error ? err.message : 'could not be applied.'}`);
+        }
+      };
+
+      if (tip !== null) {
+        await trySetup('Tip', () => ordersApi.setTip(placedOrder.id, tip));
+      }
+      if (adjustmentType === 'promotion') {
+        await trySetup('Promotion', () => promotionsApi.redeem(placedOrder.id, promotionCode.trim().toUpperCase()));
+      } else if (adjustmentType === 'discount' && discount !== null) {
+        await trySetup('Manual discount', () => ordersApi.applyDiscount(placedOrder.id, discount, discountReason.trim()));
+      } else if (adjustmentType === 'comp') {
+        await trySetup('Comp', () => ordersApi.comp(placedOrder.id, compStaffId, compReason.trim()));
+      }
+      if (splitPlan) {
+        await trySetup('Bill split', async () => {
+          if (splitPlan.mode === 'even') {
+            await ordersApi.createEvenSplits(placedOrder.id, splitPlan.count);
+            return;
+          }
+          const savedOrder = await ordersApi.get(placedOrder.id);
+          const unmatchedLines = savedOrder.lines.filter(line => !line.isVoided);
+          const mappedLines = validLines.map(line => {
+            const note = line.notes.trim();
+            const matchIndex = unmatchedLines.findIndex(savedLine =>
+              savedLine.menuItemId === line.menuItemId
+              && savedLine.quantity === line.quantity
+              && (savedLine.notes ?? '') === note);
+            if (matchIndex < 0) {
+              const itemName = allMenuItems.find(item => item.id === line.menuItemId)?.name ?? 'an item';
+              throw new Error(`Could not match "${itemName}" to its saved order line.`);
+            }
+            const savedLine = unmatchedLines[matchIndex];
+            if (!savedLine) {
+              throw new Error('A saved order line could not be matched for itemized splitting.');
+            }
+            unmatchedLines.splice(matchIndex, 1);
+            return { draftLineId: line.id, orderLineItemId: savedLine.id };
+          });
+          await ordersApi.createItemizedSplits(placedOrder.id, splitPlan.labels.map((label, index) => ({
+            label: label.trim(),
+            lineAllocations: mappedLines
+              .map(line => ({
+                orderLineItemId: line.orderLineItemId,
+                quantity: splitPlan.allocations[line.draftLineId]?.[index] ?? 0,
+              }))
+              .filter(allocation => allocation.quantity > 0),
+          })));
+        });
+      }
+      setSetupFailures(failures);
+      await confirmCollectionTotal(placedOrder.id);
       refresh();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed to place order');
+      if (orderCreated) {
+        setCollectionSetupError(err instanceof Error
+          ? `The order was saved, but collection setup could not finish: ${err.message}`
+          : 'The order was saved, but collection setup could not finish. Retry confirming the total before collecting payment.');
+      } else {
+        setFormError(err instanceof Error ? err.message : 'Failed to place order');
+      }
     } finally {
       setActionLoading(false);
     }
@@ -232,6 +491,14 @@ export function OrdersPage() {
 
   const handleInitiateCollection = async () => {
     if (!collectionOrder) return;
+    if (!collectionReady) {
+      setFormError('Confirm the saved order total before starting collection.');
+      return;
+    }
+    if (!orderForm.paymentMethod) {
+      setFormError('Choose a payment method to continue.');
+      return;
+    }
     const paymentChannel = orderForm.paymentMethod === 'card' ? 'card' : 'mobile_money';
     const selectedPartner = collectionPartners.find(partner => partner.code === collectionForm.partnerCode);
     if (orderForm.paymentMethod === 'mobile_money' && !selectedPartner) {
@@ -282,6 +549,10 @@ export function OrdersPage() {
     setCollectionResult(null);
     setCollectionOrder(current => current ? { ...current, latestPaymentStatus: null } : current);
     try {
+      await ordersApi.setPaymentDetails(collectionOrder.id, {
+        customerPhone: orderForm.customerPhone.trim() || undefined,
+        paymentMethod: orderForm.paymentMethod,
+      });
       const payment = await paymentsApi.initiate(collectionOrder.id, {
         channel: paymentChannel,
         partnerCode: selectedPartner?.code,
@@ -319,6 +590,14 @@ export function OrdersPage() {
 
   const handleRecordManualPayment = async () => {
     if (!collectionOrder) return;
+    if (!collectionReady) {
+      setFormError('Confirm the saved order total before recording payment.');
+      return;
+    }
+    if (!orderForm.paymentMethod || !isManualPaymentMethod) {
+      setFormError('Choose cash or bank transfer to record a manual payment.');
+      return;
+    }
     if (orderForm.paymentMethod === 'bank_transfer' && !manualPaymentReference.trim()) {
       setFormError('Enter the bank reference after verifying the funds were received.');
       return;
@@ -328,10 +607,14 @@ export function OrdersPage() {
     setFormError(null);
     setManualPaymentMessage(null);
     try {
+      await ordersApi.setPaymentDetails(collectionOrder.id, {
+        customerPhone: orderForm.customerPhone.trim() || undefined,
+        paymentMethod: orderForm.paymentMethod,
+      });
       const result = await paymentsApi.recordManualOrderPayment(collectionOrder.id, {
         idempotencyKey: crypto.randomUUID(),
         amount: collectionOrder.total,
-        paymentMethod: orderForm.paymentMethod as 'cash' | 'bank_transfer',
+        paymentMethod: orderForm.paymentMethod === 'bank_transfer' ? 'bank_transfer' : 'cash',
         reference: manualPaymentReference.trim() || undefined,
       });
       setCollectionOrder(current => current ? {
@@ -355,16 +638,37 @@ export function OrdersPage() {
     setCollectionOrder(null);
     setCollectionResult(null);
     setCollectionStatusError(null);
+    setCollectionReady(false);
+    setCollectionSetupError(null);
+    setSetupFailures([]);
     setFormError(null);
     setManualPaymentReference('');
     setManualPaymentMessage(null);
+    setPromotionCode('');
+    setAdjustmentType(null);
+    setTipAmount('');
+    setDiscountAmount('');
+    setDiscountReason('');
+    setCompStaffId('');
+    setCompReason('');
     setOrderForm({ fulfillmentType: '', channel: '', customerName: '', customerPhone: '', paymentMethod: '', diningTableId: '' });
     setDeliveryAddress({ street: '', city: '', region: '', postalCode: '', country: '', notes: '' });
-    setOrderLines([{ menuItemId: '', quantity: 1, notes: '' }]);
+    setOrderLines([createOrderLineDraft()]);
+    setSplitPlan(null);
     setCollectionForm({
       partnerCode: '', accountNumber: '', accountName: '', email: '',
       expiryMonth: '', expiryYear: '', cvv: '',
     });
+  };
+
+  const handleRetryCollectionTotal = async () => {
+    if (!collectionOrder) return;
+    setActionLoading(true);
+    try {
+      await confirmCollectionTotal(collectionOrder.id);
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const openNewOrder = () => {
@@ -404,92 +708,22 @@ export function OrdersPage() {
     }
   };
 
-  const handleRedeemPromotion = async () => {
-    if (!orderDetail || !promotionCode.trim()) return;
-    setActionLoading(true);
-    setPromotionError('');
-    setPromotionMessage('');
-    try {
-      const result = await promotionsApi.redeem(orderDetail.id, promotionCode.trim().toUpperCase());
-      const refreshedOrder = await ordersApi.get(orderDetail.id);
-      setOrderDetail(refreshedOrder);
-      setPromotionCode('');
-      setPromotionMessage(`Promotion applied: ${formatMoney(result.discountAmount)} discount.`);
-      refresh();
-    } catch (err) {
-      setPromotionError(err instanceof Error ? err.message : 'Could not redeem promotion.');
-    } finally {
-      setActionLoading(false);
-    }
-  };
-
   const loadOrderDetail = async (id: string) => {
     setSelectedOrder(id);
     setDetailLoading(true);
-    setPromotionCode('');
-    setPromotionError('');
-    setPromotionMessage('');
-    setTipAmount('');
-    setDiscountAmount('');
-    setDiscountReason('');
-    setCompStaffId('');
-    setCompReason('');
     setVoidLineId(null);
     setVoidReason('');
     setAddMenuItemId('');
     setAddQty('1');
     setReceipt(null);
     try {
-      const [detail, staffList] = await Promise.all([
-        ordersApi.get(id),
-        staffApi.list().catch(() => [] as any[]),
-      ]);
+      const detail = await ordersApi.get(id);
       setOrderDetail(detail);
-      setStaffMembers((staffList ?? []).map((s: any) => ({ id: s.id, firstName: s.firstName, lastName: s.lastName })));
     } catch (err) {
       setOrderDetail(null);
       setFormError(err instanceof Error ? err.message : 'Could not load order details.');
     }
     finally { setDetailLoading(false); }
-  };
-
-  const handleSetTip = async () => {
-    if (!orderDetail) return;
-    const amount = parseFloat(tipAmount);
-    if (Number.isNaN(amount) || amount < 0) { setFormError('Enter a valid tip amount'); return; }
-    setActionLoading(true); setFormError(null);
-    try {
-      await ordersApi.setTip(orderDetail.id, amount);
-      setSuccessMsg('Tip updated'); setTimeout(() => setSuccessMsg(null), 3000);
-      await loadOrderDetail(orderDetail.id); refresh();
-    } catch (err) { setFormError(err instanceof Error ? err.message : 'Failed to set tip'); }
-    finally { setActionLoading(false); }
-  };
-
-  const handleManualDiscount = async () => {
-    if (!orderDetail) return;
-    const amount = parseFloat(discountAmount);
-    if (Number.isNaN(amount) || amount <= 0 || !discountReason.trim()) { setFormError('Enter discount amount and reason'); return; }
-    setActionLoading(true); setFormError(null);
-    try {
-      await ordersApi.applyDiscount(orderDetail.id, amount, discountReason.trim());
-      setSuccessMsg('Discount applied'); setTimeout(() => setSuccessMsg(null), 3000);
-      await loadOrderDetail(orderDetail.id); refresh();
-    } catch (err) { setFormError(err instanceof Error ? err.message : 'Failed to apply discount'); }
-    finally { setActionLoading(false); }
-  };
-
-  const handleComp = async () => {
-    if (!orderDetail) return;
-    if (!compStaffId || !compReason.trim()) { setFormError('Select staff member and enter comp reason'); return; }
-    if (!await confirmAction('Comp this order? This applies a 100% discount and records the comp reason.')) return;
-    setActionLoading(true); setFormError(null);
-    try {
-      await ordersApi.comp(orderDetail.id, compStaffId, compReason.trim());
-      setSuccessMsg('Order comped'); setTimeout(() => setSuccessMsg(null), 3000);
-      await loadOrderDetail(orderDetail.id); refresh();
-    } catch (err) { setFormError(err instanceof Error ? err.message : 'Failed to comp order'); }
-    finally { setActionLoading(false); }
   };
 
   const handleViewReceipt = async () => {
@@ -527,10 +761,39 @@ export function OrdersPage() {
     finally { setActionLoading(false); }
   };
 
-  const addLine = () => setOrderLines([...orderLines, { menuItemId: '', quantity: 1, notes: '' }]);
-  const removeLine = (idx: number) => setOrderLines(orderLines.filter((_, i) => i !== idx));
-  const updateLine = (idx: number, field: string, value: string | number) =>
-    setOrderLines(orderLines.map((l, i) => i === idx ? { ...l, [field]: value } : l));
+  const addLine = () => {
+    const line = createOrderLineDraft();
+    setOrderLines(current => [...current, line]);
+    setSplitPlan(current => {
+      if (!current || current.mode !== 'itemized') return current;
+      return {
+        ...current,
+        allocations: {
+          ...current.allocations,
+          [line.id]: Array.from({ length: current.count }, (_, index) => index === 0 ? 1 : 0),
+        },
+      };
+    });
+  };
+  const removeLine = (lineId: string) => setOrderLines(current => current.filter(line => line.id !== lineId));
+  const updateLine = (lineId: string, field: 'menuItemId' | 'quantity' | 'notes', value: string | number) => {
+    setOrderLines(current => current.map(line => line.id === lineId ? { ...line, [field]: value } : line));
+    if (field === 'quantity' && typeof value === 'number') {
+      setSplitPlan(current => {
+        if (!current || current.mode !== 'itemized') return current;
+        const quantity = Math.max(1, value);
+        const each = Math.floor(quantity / current.count);
+        const remainder = quantity % current.count;
+        return {
+          ...current,
+          allocations: {
+            ...current.allocations,
+            [lineId]: Array.from({ length: current.count }, (_, index) => each + (index < remainder ? 1 : 0)),
+          },
+        };
+      });
+    }
+  };
 
   if (workflowOptionsLoading) return <LoadingSpinner message="Loading order setup..." />;
   if (workflowOptionsError) return <ErrorBanner error={workflowOptionsError} onRetry={refreshWorkflowOptions} />;
@@ -539,25 +802,36 @@ export function OrdersPage() {
   if (error) return <ErrorBanner error={error} onRetry={refresh} />;
 
   const allMenuItems = menuItems ?? [];
+  const draftSubtotal = orderLines.reduce((total, line) => {
+    const item = allMenuItems.find(menuItem => menuItem.id === line.menuItemId);
+    return total + (item?.price ?? 0) * line.quantity;
+  }, 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-        <label className="text-sm font-medium text-gray-700">Venue:</label>
-        <VenueSelector value={venueId} onChange={id => {
-          setVenueId(id);
-          setOrderForm(current => ({ ...current, diningTableId: '' }));
-          setOrderLines([{ menuItemId: '', quantity: 1, notes: '' }]);
-        }} />
-      </div>
+    <div className="orders-surface space-y-6 text-[#243a31]">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-[#173c32]">Orders</h1>
+          <p className="mt-1 max-w-[65ch] text-sm text-[#52645c]">Follow each ticket from the first service stop to handoff.</p>
+        </div>
+        <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-[#354b40]">
+          Venue
+          <VenueSelector value={venueId} onChange={id => {
+            setVenueId(id);
+            setOrderForm(current => ({ ...current, diningTableId: '' }));
+            setOrderLines([createOrderLineDraft()]);
+            setSplitPlan(null);
+          }} />
+        </label>
+      </header>
 
       {successMsg && <div className="bg-green-50 text-green-700 text-sm p-3 rounded-lg">{successMsg}</div>}
       {formError && <div role="alert" className="bg-red-50 text-red-600 text-sm p-3 rounded-lg">{formError}</div>}
 
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:gap-4">
-        <div className="stat-card"><p className="text-sm text-gray-500">Active Orders</p><p className="text-2xl font-bold mt-1">{activeCount}</p></div>
-        <div className="stat-card"><p className="text-sm text-gray-500">Total Revenue</p><p className="text-2xl font-bold mt-1">{formatMoney(totalRevenue)}</p></div>
-        <div className="stat-card"><p className="text-sm text-gray-500">Total Orders</p><p className="text-2xl font-bold mt-1">{filtered.length}</p></div>
+      <div className="grid grid-cols-1 overflow-hidden rounded-lg bg-[#173c32] text-[#fffdf5] min-[420px]:grid-cols-3">
+        <div className="px-5 py-4 min-[420px]:border-r min-[420px]:border-[#ffffff]/15"><p className="text-sm text-[#d3dfd5]">Active orders</p><p className="mt-1 text-2xl font-semibold tabular-nums">{activeCount}</p></div>
+        <div className="border-t border-[#ffffff]/15 px-5 py-4 min-[420px]:border-r min-[420px]:border-t-0"><p className="text-sm text-[#d3dfd5]">Order value in view</p><p className="mt-1 text-2xl font-semibold tabular-nums">{formatMoney(totalRevenue)}</p></div>
+        <div className="border-t border-[#ffffff]/15 px-5 py-4 min-[420px]:border-t-0"><p className="text-sm text-[#d3dfd5]">Orders in view</p><p className="mt-1 text-2xl font-semibold tabular-nums">{filtered.length}</p></div>
       </div>
 
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -571,36 +845,41 @@ export function OrdersPage() {
             {workflowOptions.statuses.map(status => <option key={status} value={status}>{status}</option>)}
           </select>
         </div>
-        <button onClick={openNewOrder} className="btn-primary self-stretch sm:self-auto"><Plus size={18} className="mr-2" /> New Order</button>
+        <button onClick={openNewOrder} className="self-stretch rounded-md bg-[#f3c84b] px-4 py-2.5 font-semibold text-[#30250b] transition-colors hover:bg-[#e8b92e] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173c32] sm:self-auto"><Plus size={18} className="mr-2 inline" /> New order</button>
       </div>
 
       {filtered.length === 0 ? (
         <EmptyState title="No orders found" description="Orders will appear here when customers place orders" />
       ) : (
-        <div className="card overflow-hidden">
-          <table className="w-full">
-            <thead><tr className="border-b border-gray-200 bg-gray-50">
-              <th className="text-left text-xs font-medium text-gray-500 uppercase px-6 py-3">Order</th>
-              <th className="text-left text-xs font-medium text-gray-500 uppercase px-6 py-3">Type</th>
-              <th className="text-left text-xs font-medium text-gray-500 uppercase px-6 py-3">Status</th>
-              <th className="text-right text-xs font-medium text-gray-500 uppercase px-6 py-3">Total</th>
-              <th className="text-right text-xs font-medium text-gray-500 uppercase px-6 py-3">Placed</th>
-              <th className="px-6 py-3"></th>
+        <div className="overflow-x-auto rounded-lg border border-[#d8ded5] bg-white">
+          <table className="w-full min-w-[820px]">
+            <thead><tr className="border-b border-[#d8ded5] bg-[#e9ede5]">
+              <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[#40564a]">Order</th>
+              <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[#40564a]">Type</th>
+              <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-[#40564a]">Service stop</th>
+              <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-[#40564a]">Total</th>
+              <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-[#40564a]">Placed</th>
+              <th className="px-5 py-3"></th>
             </tr></thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-[#e7e9e2]">
               {filtered.map(o => (
-                <tr key={o.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => loadOrderDetail(o.id)}>
-                  <td className="px-6 py-4 font-medium text-gray-900">
-                    <div>#{o.orderNumber}</div>
-                    <div className="mt-1 text-xs font-normal text-gray-500">
+                <tr key={o.id} className="cursor-pointer transition-colors hover:bg-[#f7f5eb]" onClick={() => loadOrderDetail(o.id)}>
+                  <td className="px-5 py-4 font-semibold text-[#173c32]">
+                    <div className="tabular-nums">#{o.orderNumber}</div>
+                    <div className="mt-1 text-xs font-normal text-[#52645c]">
                       {o.customerName || 'Customer'}{o.customerPhone ? ` · ${o.customerPhone}` : ''}
                     </div>
                   </td>
-                  <td className="px-6 py-4"><span className={`badge ${typeBadge[o.fulfillmentType] ?? 'bg-gray-100 text-gray-700'}`}>{o.fulfillmentType}</span></td>
-                  <td className="px-6 py-4"><span className={`badge ${statusBadge[o.status] ?? 'bg-gray-100 text-gray-700'}`}>{o.status}</span></td>
-                  <td className="px-6 py-4 text-right font-medium">{formatMoney(o.total)}</td>
-                  <td className="px-6 py-4 text-right text-sm text-gray-500">{new Date(o.placedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
-                  <td className="px-6 py-4">
+                  <td className="px-5 py-4"><span className={`badge ${typeBadge[o.fulfillmentType] ?? 'bg-[#e6e9e1] text-[#35463a]'}`}>{o.fulfillmentType}</span></td>
+                  <td className="px-5 py-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`badge ${statusBadge[o.status] ?? 'bg-[#e6e9e1] text-[#35463a]'}`}>{o.status}</span>
+                      <OrderRouteStrip status={o.status} fulfillmentType={o.fulfillmentType} />
+                    </div>
+                  </td>
+                  <td className="px-5 py-4 text-right font-semibold tabular-nums text-[#173c32]">{formatMoney(o.total)}</td>
+                  <td className="px-5 py-4 text-right text-sm tabular-nums text-[#52645c]">{new Date(o.placedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+                  <td className="px-5 py-4">
                     <div className="flex gap-1" onClick={e => e.stopPropagation()}>
                       {(statusTransitions[o.status] ?? []).filter(s => s !== 'Cancelled').map(next => (
                         <button key={next} onClick={() => handleStatusUpdate(o.id, next)} disabled={actionLoading} className="btn-ghost text-xs py-1">{next}</button>
@@ -621,25 +900,30 @@ export function OrdersPage() {
       {selectedOrder && orderDetail && (
         <Modal onClose={() => { setSelectedOrder(null); setOrderDetail(null); setReceipt(null); }} title={`Order #${orderDetail.orderNumber}`}>
           {detailLoading ? <LoadingSpinner message="Loading..." /> : (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-                  <div><span className="text-gray-500">Status:</span> <span className={`badge ${statusBadge[orderDetail.status] ?? ''}`}>{orderDetail.status}</span></div>
-                  <div><span className="text-gray-500">Type:</span> <span className={`badge ${typeBadge[orderDetail.fulfillmentType] ?? ''}`}>{orderDetail.fulfillmentType}</span></div>
-                  <div><span className="text-gray-500">Channel:</span> {orderDetail.channel}</div>
-                  <div><span className="text-gray-500">Payment:</span> {orderDetail.paymentStatus}</div>
-                  <div><span className="text-gray-500">Customer:</span> {orderDetail.customerName || '—'}</div>
-                  <div><span className="text-gray-500">Phone:</span> {orderDetail.customerPhone || '—'}</div>
-                  <div><span className="text-gray-500">Method:</span> {orderDetail.paymentMethod?.replace('_', ' ') || '—'}</div>
+            <div className="space-y-5">
+              <section className="rounded-lg border border-[#d8ded5] bg-[#f7f5eb] p-4">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`badge ${statusBadge[orderDetail.status] ?? 'bg-[#e6e9e1] text-[#35463a]'}`}>{orderDetail.status}</span>
+                      <span className={`badge ${typeBadge[orderDetail.fulfillmentType] ?? 'bg-[#e6e9e1] text-[#35463a]'}`}>{orderDetail.fulfillmentType}</span>
+                      <OrderRouteStrip status={orderDetail.status} fulfillmentType={orderDetail.fulfillmentType} />
+                    </div>
+                    <p className="mt-3 text-sm text-[#40564a]">{orderDetail.channel} · Payment {orderDetail.paymentStatus}</p>
+                    <p className="mt-1 text-sm text-[#40564a]">
+                      {orderDetail.customerName || 'Guest'}{orderDetail.customerPhone ? ` · ${orderDetail.customerPhone}` : ''}
+                      {orderDetail.paymentMethod ? ` · ${orderDetail.paymentMethod.replace('_', ' ')}` : ''}
+                    </p>
+                  </div>
+                  <button type="button" className="btn-secondary text-sm" onClick={() => void handleViewReceipt()} disabled={actionLoading}>View receipt</button>
                 </div>
-                <button type="button" className="btn-secondary text-sm" onClick={() => void handleViewReceipt()} disabled={actionLoading}>View receipt</button>
-              </div>
+              </section>
 
               <div>
-                <h4 className="text-sm font-semibold mb-2">Items</h4>
+                <h4 className="mb-2 text-base font-semibold text-[#173c32]">Items</h4>
                 <div className="space-y-2">
                   {orderDetail.lines.map((l) => (
-                    <div key={l.id} className={`text-sm border rounded-lg p-2 ${l.isVoided ? 'bg-red-50 border-red-100 opacity-80' : 'border-gray-100'}`}>
+                    <div key={l.id} className={`rounded-md border p-3 text-sm ${l.isVoided ? 'border-[#f0c6bc] bg-[#fff1ec] opacity-80' : 'border-[#e1e5dd] bg-white'}`}>
                       <div className="flex justify-between gap-2">
                         <span>{l.quantity}x {l.menuItemNameSnapshot} {l.isVoided && <span className="text-red-700 text-xs font-medium">(voided{l.voidReason ? `: ${l.voidReason}` : ''})</span>}</span>
                         <span className="font-medium">{formatMoney(l.lineTotal)}</span>
@@ -676,55 +960,13 @@ export function OrdersPage() {
                 </section>
               )}
 
-              <div className="border-t pt-3 space-y-1 text-sm">
-                <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>{formatMoney(orderDetail.subtotal)}</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">Tax</span><span>{formatMoney(orderDetail.tax)}</span></div>
-                {orderDetail.discountAmount > 0 && <div className="flex justify-between text-green-700"><span>Discount{orderDetail.discountReason ? ` — ${orderDetail.discountReason}` : ''}</span><span>−{formatMoney(orderDetail.discountAmount)}</span></div>}
-                <div className="flex justify-between"><span className="text-gray-500">Tip</span><span>{formatMoney(orderDetail.tipAmount)}</span></div>
-                <div className="flex justify-between font-semibold text-base"><span>Total</span><span>{formatMoney(orderDetail.total)}</span></div>
+              <div className="space-y-1 border-t border-[#d8ded5] pt-3 text-sm">
+                <div className="flex justify-between"><span className="text-[#52645c]">Subtotal</span><span>{formatMoney(orderDetail.subtotal)}</span></div>
+                <div className="flex justify-between"><span className="text-[#52645c]">Tax</span><span>{formatMoney(orderDetail.tax)}</span></div>
+                {orderDetail.discountAmount > 0 && <div className="flex justify-between text-[#236246]"><span>Discount{orderDetail.discountReason ? ` — ${orderDetail.discountReason}` : ''}</span><span>−{formatMoney(orderDetail.discountAmount)}</span></div>}
+                <div className="flex justify-between"><span className="text-[#52645c]">Tip</span><span>{formatMoney(orderDetail.tipAmount)}</span></div>
+                <div className="flex justify-between border-t border-[#d8ded5] pt-2 text-base font-semibold text-[#173c32]"><span>Total</span><span className="tabular-nums">{formatMoney(orderDetail.total)}</span></div>
               </div>
-
-              {orderDetail.paymentStatus !== 'Paid' && (
-                <section className="rounded-lg border border-gray-200 bg-gray-50 p-3 space-y-2">
-                  <h4 className="text-sm font-semibold text-gray-900">Tip</h4>
-                  <div className="flex gap-2">
-                    <input type="number" min={0} step="0.01" className="input-field w-32" placeholder="Amount" value={tipAmount} onChange={e => setTipAmount(e.target.value)} />
-                    <button className="btn-secondary text-sm" disabled={actionLoading} onClick={() => void handleSetTip()}>Set tip</button>
-                  </div>
-                </section>
-              )}
-
-              {orderDetail.paymentStatus !== 'Paid' && !orderDetail.discountReason && (
-                <>
-                  <section className="rounded-lg border border-gray-200 bg-gray-50 p-4">
-                    <h4 className="text-sm font-semibold text-gray-900">Redeem promotion</h4>
-                    <p className="mt-1 text-xs text-gray-500">Promo codes cannot be combined with a manual discount or another code.</p>
-                    {promotionError && <p role="alert" className="mt-2 text-sm text-red-700">{promotionError}</p>}
-                    {promotionMessage && <p role="status" className="mt-2 text-sm text-green-700">{promotionMessage}</p>}
-                    <div className="mt-3 flex gap-2">
-                      <input aria-label="Promotion code" className="input-field" value={promotionCode} onChange={event => setPromotionCode(event.target.value)} placeholder="Promo code" />
-                      <button type="button" className="btn-primary shrink-0" disabled={actionLoading || !promotionCode.trim()} onClick={() => void handleRedeemPromotion()}>{actionLoading ? 'Applying...' : 'Apply'}</button>
-                    </div>
-                  </section>
-                  <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-2">
-                    <h4 className="text-sm font-semibold text-gray-900">Manual discount / comp</h4>
-                    <p className="text-xs text-gray-600">Manager/owner actions. Manual discount and comp are mutually exclusive with promo codes.</p>
-                    <div className="flex flex-wrap gap-2">
-                      <input type="number" min={0} step="0.01" className="input-field w-28" placeholder="Discount $" value={discountAmount} onChange={e => setDiscountAmount(e.target.value)} />
-                      <input className="input-field flex-1 min-w-[160px]" placeholder="Discount reason" value={discountReason} onChange={e => setDiscountReason(e.target.value)} />
-                      <button className="btn-secondary text-sm" disabled={actionLoading} onClick={() => void handleManualDiscount()}>Apply discount</button>
-                    </div>
-                    <div className="flex flex-wrap gap-2 pt-1 border-t border-amber-200">
-                      <select className="input-field min-w-[180px]" value={compStaffId} onChange={e => setCompStaffId(e.target.value)}>
-                        <option value="">Comped by (staff)</option>
-                        {staffMembers.map(s => <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>)}
-                      </select>
-                      <input className="input-field flex-1 min-w-[160px]" placeholder="Comp reason" value={compReason} onChange={e => setCompReason(e.target.value)} />
-                      <button className="btn-secondary text-sm" disabled={actionLoading} onClick={() => void handleComp()}>Comp order</button>
-                    </div>
-                  </section>
-                </>
-              )}
               {orderDetail.paymentStatus !== 'Paid' && orderDetail.discountReason && (
                 <p className="text-xs text-gray-500">A discount is already applied to this order{orderDetail.discountReason.startsWith('Promo:') ? ' (promotion redeemed)' : ''}.</p>
               )}
@@ -760,22 +1002,64 @@ export function OrdersPage() {
       {/* New Order Modal */}
       {showCreate && (
         <Modal
-          onClose={closeNewOrder}
+          wide
+          onClose={() => { if (!actionLoading) closeNewOrder(); }}
           title={collectionOrder ? `Collect payment · #${collectionOrder.orderNumber}` : 'New Order'}
         >
-          {collectionOrder && !isManualPaymentMethod ? (
+          {collectionOrder && (
+            <div className="mb-4 space-y-3">
+              <PaymentDetailsStep
+                total={collectionOrder.total}
+                ready={collectionReady}
+                paymentMethod={orderForm.paymentMethod}
+                customerPhone={orderForm.customerPhone}
+                locked={(!!collectionResult && !collectionAttemptFailed) || collectionOrder.paymentStatus === 'Paid'}
+                formatMoney={formatMoney}
+                onPaymentMethodChange={value => {
+                  setOrderForm(current => ({ ...current, paymentMethod: value }));
+                  setCollectionResult(null);
+                  setCollectionOrder(current => current ? { ...current, latestPaymentStatus: null } : current);
+                  setCollectionForm({
+                    partnerCode: '', accountNumber: '', accountName: '', email: '',
+                    expiryMonth: '', expiryYear: '', cvv: '',
+                  });
+                  setFormError(null);
+                }}
+                onCustomerPhoneChange={value => setOrderForm(current => ({ ...current, customerPhone: value }))}
+              />
+              <CollectionSetupNotices
+                failures={setupFailures}
+                error={collectionSetupError}
+                ready={collectionReady}
+                busy={actionLoading}
+                onRetry={() => void handleRetryCollectionTotal()}
+              />
+            </div>
+          )}
+          {collectionOrder && !orderForm.paymentMethod ? (
             <div className="space-y-4">
-              <p className="text-sm text-gray-600">
+              <p className="text-sm text-[#52645c]">
+                Order #{collectionOrder.orderNumber} is saved. Choose a method above to continue to provider details or record a verified manual payment.
+              </p>
+              {formError && <p role="alert" className="rounded-md bg-[#fff1ec] p-3 text-sm text-[#8b3022]">{formError}</p>}
+              <div className="flex justify-end">
+                <button type="button" onClick={closeNewOrder} disabled={actionLoading} className="btn-secondary">Close</button>
+              </div>
+            </div>
+          ) : collectionOrder && !isManualPaymentMethod ? (
+            <div className="space-y-4">
+              <p className="text-sm text-[#52645c]">
                 Order #{collectionOrder.orderNumber} has been created. It stays unpaid until the tenant&apos;s provider confirms this collection.
               </p>
-              <label className="block text-sm font-medium text-gray-700">
-                Amount to collect
-                <input readOnly aria-readonly="true" className="input-field mt-1" value={formatMoney(collectionOrder.total)} />
-              </label>
 
               {formError && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">{formError}</p>}
               {collectionOptionsLoading && <p role="status" className="text-sm text-gray-600">Loading tenant payment providers…</p>}
-              {collectionOptionsError && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">Could not load tenant payment providers: {collectionOptionsError}</p>}
+              {collectionOptionsError && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[#fff1ec] p-3 text-sm text-[#8b3022]">
+                  <p>Could not load tenant payment providers: {collectionOptionsError}</p>
+                  <button type="button" className="btn-secondary text-sm" onClick={refreshCollectionOptions}>Retry providers</button>
+                </div>
+              )}
               {!collectionOptionsLoading && !collectionOptionsError && !canCollectPaymentMethod && (
                 <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">
                   The configured tenant provider does not support this payment method. Choose another method or configure a provider in Integrations.
@@ -885,11 +1169,11 @@ export function OrdersPage() {
                     <p className="text-xs text-gray-600">Card details are sent to the configured tenant provider to initiate payment and are not stored by this app.</p>
                   )}
                   <div className="flex justify-end gap-3 pt-2">
-                    <button type="button" onClick={closeNewOrder} className="btn-secondary">Close</button>
+                    <button type="button" onClick={closeNewOrder} disabled={actionLoading} className="btn-secondary">Close</button>
                     <button
                       type="button"
                       onClick={() => void handleInitiateCollection()}
-                      disabled={actionLoading || collectionOptionsLoading || !!collectionOptionsError || !canCollectPaymentMethod}
+                      disabled={actionLoading || !collectionReady || collectionOptionsLoading || !!collectionOptionsError || !canCollectPaymentMethod}
                       className="btn-primary"
                     >
                       {actionLoading ? 'Starting collection…' : collectionAttemptFailed ? 'Retry collection' : 'Initiate collection'}
@@ -899,7 +1183,7 @@ export function OrdersPage() {
               )}
               {collectionResult && !collectionAttemptFailed && (
                 <div className="flex justify-end pt-2">
-                  <button type="button" onClick={closeNewOrder} className="btn-secondary">Close</button>
+                  <button type="button" onClick={closeNewOrder} disabled={actionLoading} className="btn-secondary">Close</button>
                 </div>
               )}
             </div>
@@ -908,10 +1192,6 @@ export function OrdersPage() {
               <p className="text-sm text-gray-600">
                 Order #{collectionOrder.orderNumber} stays unpaid until you record cash received or verify the bank transfer.
               </p>
-              <label className="block text-sm font-medium text-gray-700">
-                Amount received
-                <input readOnly aria-readonly="true" className="input-field mt-1" value={formatMoney(collectionOrder.total)} />
-              </label>
               {orderForm.paymentMethod === 'bank_transfer' && (
                 <label className="block text-sm font-medium text-gray-700">
                   Verified bank reference
@@ -932,7 +1212,7 @@ export function OrdersPage() {
                   <button
                     type="button"
                     onClick={() => void handleRecordManualPayment()}
-                    disabled={actionLoading || (orderForm.paymentMethod === 'bank_transfer' && !manualPaymentReference.trim())}
+                    disabled={!collectionReady || actionLoading || (orderForm.paymentMethod === 'bank_transfer' && !manualPaymentReference.trim())}
                     className="btn-primary"
                   >
                     {actionLoading ? 'Recording…' : orderForm.paymentMethod === 'cash' ? 'Confirm cash received' : 'Confirm verified bank payment'}
@@ -941,59 +1221,33 @@ export function OrdersPage() {
               </div>
             </div>
           ) : (
-          <div className="space-y-4">
-            {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-5">
+            {formError && <div role="alert" className="rounded-md border border-[#efc5bb] bg-[#fff1ec] p-3 text-sm text-[#8b3022]">{formError}</div>}
+            <section className="space-y-4 rounded-lg border border-[#d8ded5] bg-[#f7f5eb] p-4">
+              <h3 className="text-base font-semibold text-[#173c32]">Build the ticket</h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Type</label>
-                <select value={fulfillmentType} onChange={e => setOrderForm({ ...orderForm, fulfillmentType: e.target.value })} className="input-field">
+                <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Fulfillment</label>
+                <select value={fulfillmentType} onChange={e => setOrderForm(current => ({ ...current, fulfillmentType: e.target.value, diningTableId: '' }))} className="input-field">
                   {workflowOptions.fulfillmentTypes.map(type => <option key={type} value={type}>{type}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Channel</label>
-                <select value={channel} onChange={e => setOrderForm({ ...orderForm, channel: e.target.value })} className="input-field">
+                <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Order channel</label>
+                <select value={channel} onChange={e => setOrderForm(current => ({ ...current, channel: e.target.value }))} className="input-field">
                   {workflowOptions.channels.map(orderChannel => <option key={orderChannel} value={orderChannel}>{orderChannel}</option>)}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Customer name</label>
-                <input required maxLength={120} value={orderForm.customerName} onChange={e => setOrderForm({ ...orderForm, customerName: e.target.value })} className="input-field" placeholder="Name" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone number</label>
-                <input required type="tel" maxLength={40} value={orderForm.customerPhone} onChange={e => setOrderForm({ ...orderForm, customerPhone: e.target.value })} className="input-field" placeholder="Contact number" />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Payment method</label>
-                <select required value={orderForm.paymentMethod} onChange={e => setOrderForm({ ...orderForm, paymentMethod: e.target.value })} className="input-field">
-                  <option value="">Choose method...</option>
-                  <option value="cash">Cash</option>
-                  <option value="mobile_money">Mobile Money</option>
-                  <option value="card">Card</option>
-                  <option value="bank_transfer">Bank transfer</option>
-                </select>
-                {orderForm.paymentMethod === 'bank_transfer' && (
-                  <p className="mt-1 text-xs text-gray-600">Confirm only after verifying the funds reached the tenant bank account.</p>
-                )}
-                {orderForm.paymentMethod !== '' && !['cash', 'bank_transfer'].includes(orderForm.paymentMethod) && (
-                  <p className="mt-1 text-xs text-gray-600">
-                    {collectionOptionsLoading
-                      ? 'Loading the tenant’s collection providers…'
-                      : collectionOptionsError
-                        ? `Provider options could not be loaded: ${collectionOptionsError}`
-                        : canCollectPaymentMethod
-                          ? `Collection will use this tenant’s ${collectionOptions?.provider} account.`
-                          : 'No active tenant provider supports this method. Configure one in Integrations or choose cash.'}
-                  </p>
-                )}
+                <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Customer name</label>
+                <input required maxLength={120} value={orderForm.customerName} onChange={e => setOrderForm(current => ({ ...current, customerName: e.target.value }))} className="input-field" placeholder="Name" />
               </div>
               {fulfillmentType === 'DineIn' && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Table (optional)</label>
+                  <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Table <span className="font-normal text-[#52645c]">(optional)</span></label>
                   <select
                     value={orderForm.diningTableId}
-                    onChange={e => setOrderForm({ ...orderForm, diningTableId: e.target.value })}
+                    onChange={e => setOrderForm(current => ({ ...current, diningTableId: e.target.value }))}
                     className="input-field"
                     disabled={tablesLoading || !!tablesError || !(diningTables ?? []).some(table => table.status === 'Available')}
                   >
@@ -1002,18 +1256,18 @@ export function OrdersPage() {
                       <option key={table.id} value={table.id}>{table.label} · {table.seatCapacity} seats</option>
                     ))}
                   </select>
-                  <p className="mt-1 text-xs text-gray-500">Leave blank to place this dine-in order without assigning a table.</p>
-                  {tablesError && <p role="alert" className="mt-1 text-xs">Could not load tables: {tablesError}. You can still place the order without a table.</p>}
+                  <p className="mt-1 text-xs text-[#52645c]">Leave blank to place without assigning a table.</p>
+                  {tablesError && <p role="alert" className="mt-1 text-xs text-[#8b3022]">Could not load tables: {tablesError}. You can still place this order without a table.</p>}
                   {!tablesLoading && !tablesError && !(diningTables ?? []).some(table => table.status === 'Available') && (
-                    <p className="mt-1 text-xs text-gray-500">No tables are available. You can still place this dine-in order without one.</p>
+                    <p className="mt-1 text-xs text-[#52645c]">No tables are available. You can still place without one.</p>
                   )}
                 </div>
               )}
-            </div>
+              </div>
 
             {fulfillmentType === 'Delivery' && (
-              <fieldset className="space-y-3">
-                <legend className="text-sm font-medium text-gray-700">Delivery address</legend>
+              <fieldset className="space-y-3 border-t border-[#d8ded5] pt-4">
+                <legend className="text-sm font-semibold text-[#354b40]">Delivery address</legend>
                 <input
                   required
                   aria-label="Street address"
@@ -1023,54 +1277,151 @@ export function OrdersPage() {
                   onChange={e => setDeliveryAddress({ ...deliveryAddress, street: e.target.value })}
                 />
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <input aria-label="City" className="input-field" placeholder="City" value={deliveryAddress.city} onChange={e => setDeliveryAddress({ ...deliveryAddress, city: e.target.value })} />
-                  <input aria-label="Region" className="input-field" placeholder="Region / state" value={deliveryAddress.region} onChange={e => setDeliveryAddress({ ...deliveryAddress, region: e.target.value })} />
-                  <input aria-label="Postal code" className="input-field" placeholder="Postal code" value={deliveryAddress.postalCode} onChange={e => setDeliveryAddress({ ...deliveryAddress, postalCode: e.target.value })} />
-                  <input aria-label="Country" className="input-field" placeholder="Country" value={deliveryAddress.country} onChange={e => setDeliveryAddress({ ...deliveryAddress, country: e.target.value })} />
+                  <input aria-label="City" className="input-field" placeholder="City" value={deliveryAddress.city} onChange={e => setDeliveryAddress(current => ({ ...current, city: e.target.value }))} />
+                  <input aria-label="Region" className="input-field" placeholder="Region / state" value={deliveryAddress.region} onChange={e => setDeliveryAddress(current => ({ ...current, region: e.target.value }))} />
+                  <input aria-label="Postal code" className="input-field" placeholder="Postal code" value={deliveryAddress.postalCode} onChange={e => setDeliveryAddress(current => ({ ...current, postalCode: e.target.value }))} />
+                  <input aria-label="Country" className="input-field" placeholder="Country" value={deliveryAddress.country} onChange={e => setDeliveryAddress(current => ({ ...current, country: e.target.value }))} />
                 </div>
-                <input aria-label="Delivery notes" className="input-field w-full" placeholder="Delivery notes (optional)" value={deliveryAddress.notes} onChange={e => setDeliveryAddress({ ...deliveryAddress, notes: e.target.value })} />
+                <input aria-label="Delivery notes" className="input-field w-full" placeholder="Delivery notes (optional)" value={deliveryAddress.notes} onChange={e => setDeliveryAddress(current => ({ ...current, notes: e.target.value }))} />
               </fieldset>
             )}
+            </section>
 
-            <div>
-              <div className="flex justify-between items-center mb-2">
-                <label className="text-sm font-medium text-gray-700">Items</label>
-                <button onClick={addLine} className="text-xs text-brand-600 hover:text-brand-800 flex items-center gap-1"><Plus size={12} /> Add item</button>
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-semibold text-[#173c32]">Order items</h3>
+                  <p className="mt-1 text-sm text-[#52645c]">Add each dish and quantity; notes stay with the kitchen ticket.</p>
+                </div>
+                <button type="button" onClick={addLine} className="inline-flex items-center gap-1 rounded-md border border-[#b8c5b8] bg-white px-3 py-2 text-sm font-medium text-[#17483a] hover:bg-[#e9ede5]"><Plus size={15} /> Add item</button>
               </div>
-              <div className="space-y-2 max-h-48 overflow-y-auto">
+              <div className="space-y-3">
                 {orderLines.map((line, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
-                    <select value={line.menuItemId} onChange={e => updateLine(idx, 'menuItemId', e.target.value)} className="input-field flex-1">
+                  <div key={line.id} className="grid gap-2 rounded-md border border-[#d8ded5] bg-white p-3 sm:grid-cols-[minmax(0,1fr)_8rem_auto]">
+                    <label className="block min-w-0 text-sm font-medium text-[#354b40]">
+                      Item {idx + 1}
+                      <select aria-label={`Item ${idx + 1}`} value={line.menuItemId} onChange={e => updateLine(line.id, 'menuItemId', e.target.value)} className="input-field mt-1 w-full">
                       <option value="">Select item...</option>
                       {allMenuItems.filter(m => m.isAvailable).map(m => <option key={m.id} value={m.id}>{m.name} — {formatMoney(m.price)}</option>)}
-                    </select>
-                    <div className="flex items-center gap-1">
-                      <button onClick={() => updateLine(idx, 'quantity', Math.max(1, line.quantity - 1))} className="p-1 text-gray-400 hover:text-gray-600"><Minus size={14} /></button>
-                      <input type="number" min="1" value={line.quantity} onChange={e => updateLine(idx, 'quantity', parseInt(e.target.value) || 1)} className="input-field w-14 text-center" />
-                      <button onClick={() => updateLine(idx, 'quantity', line.quantity + 1)} className="p-1 text-gray-400 hover:text-gray-600"><Plus size={14} /></button>
+                      </select>
+                    </label>
+                    <label className="block text-sm font-medium text-[#354b40]">
+                      Quantity
+                      <div className="mt-1 flex items-center gap-1">
+                        <button type="button" aria-label={`Decrease item ${idx + 1} quantity`} onClick={() => updateLine(line.id, 'quantity', Math.max(1, line.quantity - 1))} className="rounded-md p-2 text-[#40564a] hover:bg-[#e9ede5]"><Minus size={14} /></button>
+                        <input aria-label={`Item ${idx + 1} quantity`} type="number" min={1} value={line.quantity} onChange={e => updateLine(line.id, 'quantity', Number.parseInt(e.target.value, 10) || 1)} className="input-field w-16 text-center tabular-nums" />
+                        <button type="button" aria-label={`Increase item ${idx + 1} quantity`} onClick={() => updateLine(line.id, 'quantity', line.quantity + 1)} className="rounded-md p-2 text-[#40564a] hover:bg-[#e9ede5]"><Plus size={14} /></button>
+                      </div>
+                    </label>
+                    <div className="flex justify-end sm:pt-6">
+                      {orderLines.length > 1 && (
+                        <button type="button" aria-label={`Remove item ${idx + 1}`} onClick={() => removeLine(line.id)} className="rounded-md p-2 text-[#9b3b2b] hover:bg-[#fff1ec]"><X size={15} /></button>
+                      )}
                     </div>
-                    {orderLines.length > 1 && (
-                      <button onClick={() => removeLine(idx)} className="p-1 text-red-400 hover:text-red-600"><X size={14} /></button>
-                    )}
+                    <label className="block text-sm font-medium text-[#354b40] sm:col-span-3">
+                      Kitchen note <span className="font-normal text-[#52645c]">(optional)</span>
+                      <input value={line.notes} onChange={event => updateLine(line.id, 'notes', event.target.value)} className="input-field mt-1" maxLength={240} placeholder="No onions, sauce on the side…" />
+                    </label>
                   </div>
                 ))}
               </div>
-            </div>
+              <div className="flex justify-end border-t border-[#d8ded5] pt-3 text-sm">
+                <p className="text-[#52645c]">Items subtotal <span className="ml-3 font-semibold tabular-nums text-[#173c32]">{formatMoney(draftSubtotal)}</span></p>
+              </div>
+            </section>
 
-            <div className="flex justify-end gap-3 pt-2">
-              <button onClick={() => setShowCreate(false)} className="btn-secondary">Cancel</button>
+            <section className="space-y-4 border-t border-[#d8ded5] pt-5">
+              <div>
+                <h3 className="text-base font-semibold text-[#173c32]">Price adjustments</h3>
+                <p className="mt-1 text-sm text-[#52645c]">Set the tip and one promotion, discount, or comp before saving.</p>
+              </div>
+              <label className="block max-w-xs text-sm font-medium text-[#354b40]">
+                Tip amount
+                <input type="number" min={0} step="0.01" value={tipAmount} onChange={event => setTipAmount(event.target.value)} className="input-field mt-1" placeholder="0.00" />
+              </label>
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Order adjustment type">
+                {[
+                  { value: 'promotion', label: 'Promotion' },
+                  { value: 'discount', label: 'Manual discount' },
+                  { value: 'comp', label: 'Comp order' },
+                ].map(option => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={adjustmentType === option.value}
+                    onClick={() => setAdjustmentType(current => current === option.value ? null : option.value as typeof current)}
+                    className={`rounded-md border px-3 py-2 text-sm font-medium ${adjustmentType === option.value ? 'border-[#173c32] bg-[#173c32] text-[#fffdf5]' : 'border-[#c9d2c8] bg-white text-[#173c32] hover:bg-[#e9ede5]'}`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {adjustmentType === 'promotion' && (
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                  <label className="block text-sm font-medium text-[#354b40]">
+                    Promotion code
+                    <input aria-label="Promotion code" className="input-field mt-1" value={promotionCode} onChange={event => setPromotionCode(event.target.value)} placeholder="Enter code" />
+                  </label>
+                  <p className="self-end pb-2 text-sm text-[#52645c]">A promotion cannot be combined with a manual discount or comp.</p>
+                </div>
+              )}
+              {adjustmentType === 'discount' && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm font-medium text-[#354b40]">
+                    Discount amount
+                    <input type="number" min={0} step="0.01" className="input-field mt-1" placeholder="0.00" value={discountAmount} onChange={event => setDiscountAmount(event.target.value)} />
+                  </label>
+                  <label className="block text-sm font-medium text-[#354b40]">
+                    Reason
+                    <input className="input-field mt-1" placeholder="Reason for adjustment" value={discountReason} onChange={event => setDiscountReason(event.target.value)} />
+                  </label>
+                </div>
+              )}
+              {adjustmentType === 'comp' && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm font-medium text-[#354b40]">
+                    Comped by
+                    <select className="input-field mt-1" value={compStaffId} onChange={event => setCompStaffId(event.target.value)} disabled={staffMembersLoading || !!staffMembersError}>
+                      <option value="">Select staff member…</option>
+                      {(staffMembers ?? []).map(staff => <option key={staff.id} value={staff.id}>{staff.firstName} {staff.lastName}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-sm font-medium text-[#354b40]">
+                    Comp reason
+                    <input className="input-field mt-1" placeholder="Reason for comp" value={compReason} onChange={event => setCompReason(event.target.value)} />
+                  </label>
+                  {staffMembersLoading && <p role="status" className="text-sm text-[#52645c]">Loading staff…</p>}
+                  {staffMembersError && <div role="alert" className="flex items-center gap-3 text-sm text-[#8b3022]">Could not load staff: {staffMembersError}<button type="button" className="btn-secondary text-xs" onClick={refreshStaffMembers}>Retry</button></div>}
+                  <p className="text-sm text-[#52645c] sm:col-span-2">Manager or owner authorization is checked when the comp is applied.</p>
+                </div>
+              )}
+            </section>
+
+            <OrderSplitPlanBuilder
+              lines={orderLines
+                .filter(line => line.menuItemId && line.quantity > 0)
+                .map(line => ({
+                  id: line.id,
+                  itemName: allMenuItems.find(item => item.id === line.menuItemId)?.name ?? 'Menu item',
+                  quantity: line.quantity,
+                }))}
+              plan={splitPlan}
+              onChange={setSplitPlan}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#d8ded5] pt-4">
+              <p className="text-sm text-[#52645c]">Payment method and contact details are added after the order is saved.</p>
+              <div className="flex gap-3">
+                <button type="button" onClick={closeNewOrder} disabled={actionLoading} className="btn-secondary">Cancel</button>
               <button
-                onClick={handlePlaceOrder}
-                disabled={
-                  actionLoading
-                  || (orderForm.paymentMethod !== '' && !['cash', 'bank_transfer'].includes(orderForm.paymentMethod)
-                    && (collectionOptionsLoading || !!collectionOptionsError || !canCollectPaymentMethod))
-                  || (fulfillmentType === 'Delivery' && !deliveryAddress.street.trim())
-                }
-                className="btn-primary"
+                type="button"
+                onClick={() => void handlePlaceOrder()}
+                disabled={actionLoading || (fulfillmentType === 'Delivery' && !deliveryAddress.street.trim())}
+                className="rounded-md bg-[#173c32] px-4 py-2.5 font-semibold text-[#fffdf5] transition-colors hover:bg-[#245947] disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {actionLoading ? 'Placing...' : orderForm.paymentMethod !== '' && !isManualPaymentMethod ? 'Create order & continue to collection' : 'Create order & collect payment'}
+                {actionLoading ? 'Saving order…' : 'Save order & continue'}
               </button>
+              </div>
             </div>
           </div>
           )}

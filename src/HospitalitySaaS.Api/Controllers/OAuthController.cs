@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using HospitalitySaaS.Api.Security;
 using HospitalitySaaS.Application.Auth;
 using HospitalitySaaS.Infrastructure.Persistence;
 using HospitalitySaaS.Infrastructure.Tenancy;
@@ -35,12 +36,18 @@ public class OAuthController : ControllerBase
     private readonly OAuthLoginService _oauthService;
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
+    private readonly TenantAuthCookieService _tenantAuthCookies;
 
-    public OAuthController(OAuthLoginService oauthService, AppDbContext db, ITenantContext tenantContext)
+    public OAuthController(
+        OAuthLoginService oauthService,
+        AppDbContext db,
+        ITenantContext tenantContext,
+        TenantAuthCookieService tenantAuthCookies)
     {
         _oauthService = oauthService;
         _db = db;
         _tenantContext = tenantContext;
+        _tenantAuthCookies = tenantAuthCookies;
     }
 
     private Guid CurrentUserId =>
@@ -86,6 +93,7 @@ public class OAuthController : ControllerBase
     [EnableRateLimiting("oauth")]
     public async Task<IActionResult> Callback(string provider, [FromBody] OAuthCallbackDto dto, CancellationToken ct)
     {
+        Response.Headers["Cache-Control"] = "no-store";
         if (!await TryResolveTenantAsync(dto.Subdomain, ct))
             return BadRequest(new { error = "Invalid or missing tenant subdomain." });
 
@@ -98,6 +106,15 @@ public class OAuthController : ControllerBase
 
         if (result.MfaRequired)
             return Ok(new { mfaRequired = true, mfaChallengeToken = result.MfaChallengeToken });
+
+        if (TenantAuthCookieService.UsesCookieAuth(Request))
+        {
+            if (string.IsNullOrWhiteSpace(result.Token) || result.ExpiresAt is null || string.IsNullOrWhiteSpace(result.RefreshToken))
+                throw new InvalidOperationException("Successful OAuth authentication did not return a complete token session.");
+
+            _tenantAuthCookies.SetAuthCookies(Response, result.Token, result.ExpiresAt.Value, result.RefreshToken);
+            return Ok(new { expiresAt = result.ExpiresAt });
+        }
 
         return Ok(new { token = result.Token, expiresAt = result.ExpiresAt, refreshToken = result.RefreshToken });
     }

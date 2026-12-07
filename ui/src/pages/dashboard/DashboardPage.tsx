@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DollarSign, ShoppingCart, ChefHat, TrendingUp, TrendingDown, AlertTriangle, Store } from 'lucide-react';
+import { ArrowRight, Building2, ChefHat, CircleAlert, CircleCheck, Clock3, Package, Store } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { reportsApi, ordersApi, kitchenApi, storefrontAdminApi, venuesApi } from '../../lib/services';
@@ -9,6 +9,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { useMyPermissions } from '../../hooks/useMyPermissions';
 import { RoleDashboard } from './RoleDashboard';
+import './overview.css';
 
 interface WorkspaceLink {
   title: string;
@@ -137,7 +138,7 @@ export function DashboardPage() {
     !!venueId && !isJobRoleUser
   );
 
-  const { data: salesByItem, loading: itemsLoading } = useApi(
+  const { data: salesByItem, loading: itemsLoading, error: itemsError, refresh: refreshItems } = useApi(
     () => reportsApi.salesByItem(venueId, dates.from, dates.to),
     [venueId],
     !!venueId && !isJobRoleUser
@@ -149,19 +150,19 @@ export function DashboardPage() {
     !!venueId && !isJobRoleUser
   );
 
-  const { data: recentOrders, loading: ordersLoading } = useApi(
+  const { data: recentOrders, loading: ordersLoading, error: ordersError, refresh: refreshOrders } = useApi(
     () => ordersApi.list(venueId),
     [venueId],
     !!venueId && !isJobRoleUser
   );
 
-  const { data: lowStock, loading: stockLoading } = useApi(
+  const { data: lowStock, loading: stockLoading, error: stockError, refresh: refreshStock } = useApi(
     () => reportsApi.lowStock(venueId),
     [venueId],
     !!venueId && !isJobRoleUser
   );
 
-  const { data: tickets, loading: ticketsLoading } = useApi(
+  const { data: tickets, loading: ticketsLoading, error: ticketsError, refresh: refreshTickets } = useApi(
     () => kitchenApi.listTickets({ venueId: venueId || undefined, activeOnly: true }),
     [venueId],
     !!venueId && !isJobRoleUser
@@ -181,23 +182,53 @@ export function DashboardPage() {
 
   const loading = salesLoading || itemsLoading || ordersLoading || stockLoading || ticketsLoading || venueLoading;
   const venueSelector = (
-    <div className="flex items-center gap-4">
-      <label className="text-sm font-medium text-gray-700">Venue:</label>
-      <VenueSelector value={venueId} onChange={setVenueId} />
-    </div>
+    <label className="venue-board__venue-control">
+      <span>Venue</span>
+      <VenueSelector value={venueId} onChange={setVenueId} className="venue-board__select" />
+    </label>
   );
-  if (!venueId) return <div className="space-y-6">{venueSelector}</div>;
-  if (loading) return <div className="space-y-6">{venueSelector}<LoadingSpinner message="Loading dashboard..." /></div>;
-  if (venueError) return <div className="space-y-6">{venueSelector}<ErrorBanner error={venueError} onRetry={refreshVenue} /></div>;
-  if (!selectedVenue?.currencyCode) return <div className="space-y-6">{venueSelector}<ErrorBanner error="Configure a supported currency for the selected venue before viewing financial totals." /></div>;
-  if (salesError) return <div className="space-y-6">{venueSelector}<ErrorBanner error={salesError} onRetry={refresh} /></div>;
+  const header = (
+    <header className="venue-board__header">
+      <div>
+        <h2>Service overview</h2>
+        <p>Trading and service exceptions for the selected venue.</p>
+      </div>
+      {venueSelector}
+    </header>
+  );
+  if (!venueId) {
+    return (
+      <div className="venue-board">
+        {header}
+        <section className="venue-board__empty">
+          <Building2 size={24} aria-hidden="true" />
+          <h3>Choose a venue to see operations</h3>
+          <p>Once a venue is available, its trading summary, service queue, and stock alerts will appear here.</p>
+        </section>
+      </div>
+    );
+  }
+  if (loading) {
+    return <div className="venue-board">{header}<div className="venue-board__state" role="status"><LoadingSpinner message="Loading venue overview..." /></div></div>;
+  }
+  if (venueError) {
+    return <div className="venue-board">{header}<ErrorBanner error={venueError} onRetry={refreshVenue} /></div>;
+  }
+  if (!selectedVenue?.currencyCode) {
+    return <div className="venue-board">{header}<ErrorBanner error="Configure a supported currency for the selected venue before viewing financial totals." /></div>;
+  }
+  if (salesError) {
+    return <div className="venue-board">{header}<ErrorBanner error={salesError} onRetry={refresh} /></div>;
+  }
 
   const currencyCode = selectedVenue.currencyCode;
   const formatMoney = (amount: number) =>
     new Intl.NumberFormat(undefined, { style: 'currency', currency: currencyCode }).format(amount);
   const activeTickets = (tickets ?? []).filter(t => t.status !== 'Bumped' && t.status !== 'Voided');
   const lateTickets = activeTickets.filter(t => t.ageSeverity === 'Late').length;
-  const orders = (recentOrders ?? []).slice(0, 5);
+  const orders = [...(recentOrders ?? [])]
+    .sort((a, b) => Date.parse(b.placedAt) - Date.parse(a.placedAt))
+    .slice(0, 6);
   const stockItems = lowStock?.items ?? [];
 
   // Build pie chart data from fulfillment types
@@ -206,223 +237,282 @@ export function DashboardPage() {
     fulfillmentCounts[o.fulfillmentType] = (fulfillmentCounts[o.fulfillmentType] ?? 0) + 1;
   });
   const pieColors: Record<string, string> = {
-    DineIn: 'var(--chart-blue)',
-    Pickup: 'var(--chart-green)',
-    Delivery: 'var(--chart-amber)',
+    DineIn: '#2d9a8d',
+    Pickup: '#e6b642',
+    Delivery: '#52708b',
   };
   const pieData = Object.entries(fulfillmentCounts).map(([name, value]) => ({
     name: name === 'DineIn' ? 'Dine-in' : name,
     value,
-    color: pieColors[name] ?? 'var(--chart-muted)',
+    color: pieColors[name] ?? '#82919d',
   }));
 
   // Top 5 items for bar chart
   const topItems = (salesByItem ?? []).slice(0, 5);
 
   return (
-    <div className="space-y-6">
-      {venueSelector}
+    <div className="venue-board">
+      {header}
+
+      <section className="venue-board__trading">
+        <div className="venue-board__trading-heading">
+          <div>
+            <h2>Trading overview</h2>
+            <p>{selectedVenue.name} <span aria-hidden="true">·</span> Last 7 days</p>
+          </div>
+          {showModuleLink('pos_orders') && (
+            <button type="button" onClick={() => navigate('/orders')} className="venue-board__action venue-board__action--light">
+              New order <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        <div className="venue-board__readouts">
+          <div className="venue-board__revenue">
+            <span>Revenue</span>
+            <strong>{formatMoney(salesSummary?.revenue ?? 0)}</strong>
+          </div>
+          <dl className="venue-board__metrics">
+            <div>
+              <dt>Orders</dt>
+              <dd>{salesSummary?.orderCount ?? 0}</dd>
+            </div>
+            <div>
+              <dt>Average order</dt>
+              <dd>{formatMoney(salesSummary?.averageOrderValue ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>Kitchen active</dt>
+              <dd>{ticketsError ? '—' : activeTickets.length}</dd>
+              <small>{ticketsError ? 'Status unavailable' : `${lateTickets} late`}</small>
+            </div>
+          </dl>
+        </div>
+      </section>
 
       {canSeeStorefront && (
-        <section className="card flex flex-col justify-between gap-5 border-brand-100 bg-gradient-to-r from-brand-50 to-white p-5 sm:flex-row sm:items-center sm:p-6">
-          <div className="flex items-start gap-4">
-            <span className="rounded-xl bg-white p-3 text-brand-700 shadow-sm"><Store size={22} aria-hidden="true" /></span>
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900">Storefront subscribers</h2>
-              <p className="mt-1 text-sm text-gray-600">
-                {storefrontLoading ? 'Loading your customer account activity…' : storefrontError
-                  ? 'Subscriber activity could not be loaded.'
-                  : `${storefrontAccounts?.length ?? 0} customer accounts · ${(storefrontAccounts ?? []).filter(account => account.status === 'PendingApproval').length} awaiting review`}
-              </p>
-            </div>
+        <section className="venue-board__storefront">
+          <Store size={20} aria-hidden="true" />
+          <div className="venue-board__storefront-copy">
+            <h3>Storefront subscribers</h3>
+            <p>
+              {storefrontLoading ? 'Loading customer account activity…' : storefrontError
+                ? 'Subscriber activity could not be loaded.'
+                : `${storefrontAccounts?.length ?? 0} customer accounts · ${(storefrontAccounts ?? []).filter(account => account.status === 'PendingApproval').length} awaiting review`}
+            </p>
+            {storefrontError && <p className="venue-board__inline-error">{storefrontError}</p>}
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {storefrontError && <span className="text-sm text-red-700">{storefrontError}</span>}
-            <button type="button" onClick={() => navigate('/storefront')} className="btn-secondary inline-flex items-center gap-2">
-              Open storefront dashboard
-            </button>
-          </div>
+          <button type="button" onClick={() => navigate('/storefront')} className="venue-board__action">
+            Open storefront <ArrowRight size={15} aria-hidden="true" />
+          </button>
         </section>
       )}
 
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          icon={<DollarSign />}
-          label="Revenue (7 days)"
-          value={formatMoney(salesSummary?.revenue ?? 0)}
-          change={salesSummary ? `${salesSummary.orderCount} orders` : 'No data'}
-          up
-        />
-        <StatCard
-          icon={<ShoppingCart />}
-          label="Avg Order Value"
-          value={formatMoney(salesSummary?.averageOrderValue ?? 0)}
-          change={salesSummary ? `${formatMoney(salesSummary.tipsCollected)} tips` : ''}
-          up
-        />
-        <StatCard
-          icon={<ChefHat />}
-          label="Kitchen Tickets"
-          value={`${activeTickets.length} active`}
-          change={lateTickets > 0 ? `${lateTickets} late` : 'All on time'}
-          up={lateTickets === 0}
-        />
-        <StatCard
-          icon={<AlertTriangle />}
-          label="Low Stock Alerts"
-          value={`${stockItems.length}`}
-          change={stockItems.length > 0 ? 'Needs reorder' : 'All stocked'}
-          up={stockItems.length === 0}
-        />
+      <div className="venue-board__work-grid">
+        <section className="venue-board__panel">
+          <div className="venue-board__panel-heading">
+            <div>
+              <h2>Needs attention</h2>
+              <p>Service and stock exceptions</p>
+            </div>
+            <CircleAlert size={19} aria-hidden="true" />
+          </div>
+          <div className="venue-board__attention-list">
+            {ticketsError ? (
+              <div className="venue-board__attention-row venue-board__attention-row--error">
+                <CircleAlert size={18} aria-hidden="true" />
+                <div className="venue-board__attention-copy">
+                  <strong>Kitchen status unavailable</strong>
+                  <span>{ticketsError}</span>
+                  <button type="button" onClick={() => void refreshTickets()}>Retry kitchen status</button>
+                </div>
+              </div>
+            ) : lateTickets > 0 ? (
+              <div className="venue-board__attention-row venue-board__attention-row--urgent">
+                <Clock3 size={18} aria-hidden="true" />
+                <div className="venue-board__attention-copy">
+                  <strong>{lateTickets} kitchen ticket{lateTickets === 1 ? '' : 's'} running late</strong>
+                  <span>Review the active kitchen queue.</span>
+                </div>
+                {showModuleLink('kitchen_kds') && <button type="button" onClick={() => navigate('/kitchen')}>Open kitchen</button>}
+              </div>
+            ) : !ticketsError && (
+              <div className="venue-board__attention-row">
+                <ChefHat size={18} aria-hidden="true" />
+                <div className="venue-board__attention-copy">
+                  <strong>Kitchen tickets</strong>
+                  <span>{activeTickets.length} active · no late tickets</span>
+                </div>
+              </div>
+            )}
+
+            {stockError ? (
+              <div className="venue-board__attention-row venue-board__attention-row--error">
+                <CircleAlert size={18} aria-hidden="true" />
+                <div className="venue-board__attention-copy">
+                  <strong>Stock status unavailable</strong>
+                  <span>{stockError}</span>
+                  <button type="button" onClick={() => void refreshStock()}>Retry stock status</button>
+                </div>
+              </div>
+            ) : stockItems.length > 0 ? (
+              stockItems.slice(0, 3).map(item => (
+                <div key={item.name} className="venue-board__attention-row venue-board__attention-row--watch">
+                  <Package size={18} aria-hidden="true" />
+                  <div className="venue-board__attention-copy">
+                    <strong>{item.name}</strong>
+                    <span>{item.currentQuantity} {item.unit} remaining · reorder needed</span>
+                  </div>
+                  {showModuleLink('inventory_stock') && <button type="button" onClick={() => navigate('/inventory')}>Review stock</button>}
+                </div>
+              ))
+            ) : !stockError && (
+              <div className="venue-board__attention-row">
+                <CircleCheck size={18} aria-hidden="true" />
+                <div className="venue-board__attention-copy">
+                  <strong>Stock check</strong>
+                  <span>No low-stock items in this snapshot.</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        <section className="venue-board__panel venue-board__orders">
+          <div className="venue-board__panel-heading">
+            <div>
+              <h2>Recent orders</h2>
+              <p>Latest activity at this venue</p>
+            </div>
+            {showModuleLink('pos_orders') && (
+              <button type="button" onClick={() => navigate('/orders')} className="venue-board__text-action">
+                View orders <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {ordersError ? (
+            <div className="venue-board__data-state" role="alert">
+              <p>Orders could not be loaded: {ordersError}</p>
+              <button type="button" onClick={() => void refreshOrders()}>Retry orders</button>
+            </div>
+          ) : orders.length === 0 ? (
+            <div className="venue-board__data-state">No orders have been placed at this venue yet.</div>
+          ) : (
+            <div className="venue-board__table-scroll">
+              <table className="venue-board__table">
+                <thead>
+                  <tr><th>Order</th><th>Type</th><th>Status</th><th>Placed</th><th className="venue-board__amount">Total</th></tr>
+                </thead>
+                <tbody>
+                  {orders.map(order => (
+                    <tr key={order.id}>
+                      <td><strong>#{order.orderNumber}</strong></td>
+                      <td>{order.fulfillmentType === 'DineIn' ? 'Dine-in' : order.fulfillmentType}</td>
+                      <td><span className={`venue-board__status venue-board__status--${orderStatusTone(order.status)}`}>{orderStatusLabel(order.status)}</span></td>
+                      <td>{new Date(order.placedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+                      <td className="venue-board__amount">{formatMoney(order.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 card p-6">
-          <h3 className="text-lg font-semibold mb-4">Top Selling Items (7 days)</h3>
-          {topItems.length === 0 ? (
-            <div className="flex items-center justify-center h-[280px] text-sm text-gray-500">No sales data yet</div>
+      <div className="venue-board__charts">
+        <section className="venue-board__panel">
+          <div className="venue-board__panel-heading">
+            <div>
+              <h2>Top selling items</h2>
+              <p>Revenue · last 7 days</p>
+            </div>
+          </div>
+          {itemsError ? (
+            <div className="venue-board__data-state" role="alert">
+              <p>Product sales could not be loaded: {itemsError}</p>
+              <button type="button" onClick={() => void refreshItems()}>Retry product sales</button>
+            </div>
+          ) : topItems.length === 0 ? (
+            <div className="venue-board__chart-empty">No product sales in this period.</div>
           ) : (
-            <ResponsiveContainer width="100%" height={280}>
-              <BarChart data={topItems}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
-                <XAxis dataKey="menuItemName" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} fontSize={11} angle={-15} textAnchor="end" height={50} />
-                <YAxis stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} fontSize={12} tickFormatter={v => formatMoney(Number(v))} />
+            <ResponsiveContainer width="100%" height={260}>
+              <BarChart data={topItems} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
+                <CartesianGrid vertical={false} stroke="#dce4e5" />
+                <XAxis dataKey="menuItemName" stroke="#71808b" tick={{ fill: '#526575' }} fontSize={11} interval={0} angle={-12} textAnchor="end" height={54} />
+                <YAxis stroke="#71808b" tick={{ fill: '#526575' }} fontSize={11} tickFormatter={value => formatMoney(Number(value))} width={78} />
                 <Tooltip
-                  contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', borderRadius: '0.75rem' }}
+                  contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', borderRadius: '8px' }}
                   labelStyle={{ color: 'var(--text-primary)' }}
-                  itemStyle={{ color: 'var(--text-secondary)' }}
                   formatter={value => [typeof value === 'number' ? formatMoney(value) : String(value ?? ''), 'Revenue']}
                 />
-                <Bar dataKey="revenue" fill="var(--chart-blue)" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="revenue" fill="#2d9a8d" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
-        </div>
+        </section>
 
-        <div className="card p-6">
-          <h3 className="text-lg font-semibold mb-4">Order Types</h3>
-          {pieData.length === 0 ? (
-            <div className="flex items-center justify-center h-[200px] text-sm text-gray-500">No orders yet</div>
+        <section className="venue-board__panel">
+          <div className="venue-board__panel-heading">
+            <div>
+              <h2>Order mix</h2>
+              <p>Fulfilment type · recent orders</p>
+            </div>
+          </div>
+          {ordersError ? (
+            <div className="venue-board__data-state" role="alert">
+              <p>Order mix is unavailable because orders could not be loaded.</p>
+              <button type="button" onClick={() => void refreshOrders()}>Retry orders</button>
+            </div>
+          ) : pieData.length === 0 ? (
+            <div className="venue-board__chart-empty">Order mix appears after the first order.</div>
           ) : (
             <>
-              <ResponsiveContainer width="100%" height={200}>
+              <ResponsiveContainer width="100%" height={220}>
                 <PieChart>
-                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={50} outerRadius={80} dataKey="value" paddingAngle={4}>
-                    {pieData.map((entry, i) => (
-                      <Cell key={i} fill={entry.color} />
-                    ))}
+                  <Pie data={pieData} cx="50%" cy="50%" innerRadius={58} outerRadius={86} dataKey="value" paddingAngle={3}>
+                    {pieData.map(entry => <Cell key={entry.name} fill={entry.color} />)}
                   </Pie>
                   <Tooltip
-                    contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', borderRadius: '0.75rem' }}
+                    contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', borderRadius: '8px' }}
                     labelStyle={{ color: 'var(--text-primary)' }}
-                    itemStyle={{ color: 'var(--text-secondary)' }}
                   />
                 </PieChart>
               </ResponsiveContainer>
-              <div className="flex justify-center gap-4 mt-2">
-                {pieData.map(d => (
-                  <div key={d.name} className="flex items-center gap-1.5 text-sm">
-                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: d.color }} />
-                    <span className="text-gray-600">{d.name} ({d.value})</span>
-                  </div>
+              <div className="venue-board__legend">
+                {pieData.map(item => (
+                  <div key={item.name}><span style={{ backgroundColor: item.color }} />{item.name}<strong>{item.value}</strong></div>
                 ))}
               </div>
             </>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* Orders + Alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 card">
-          <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-            <h3 className="text-lg font-semibold">Recent Orders</h3>
-            {showModuleLink('pos_orders') && <button onClick={() => navigate('/orders')} className="text-sm text-brand-600 hover:text-brand-700 font-medium">View all</button>}
-          </div>
-          {orders.length === 0 ? (
-            <div className="p-8 text-center text-sm text-gray-500">No orders yet</div>
-          ) : (
-            <div className="divide-y divide-gray-100">
-              {orders.map(order => (
-                <div key={order.id} className="p-4 flex flex-wrap items-center justify-between gap-2 hover:bg-gray-50 transition-colors">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                      <span className="font-medium text-gray-900">#{order.orderNumber}</span>
-                      <span className={`badge ${statusColors[order.status] ?? 'bg-gray-100 text-gray-700'}`}>{order.status}</span>
-                      <span className="text-sm text-gray-500">{order.fulfillmentType}</span>
-                    </div>
-                  </div>
-                  <div className="text-right ml-4">
-                    <p className="font-medium text-gray-900">{formatMoney(order.total)}</p>
-                    <p className="text-xs text-gray-400">{new Date(order.placedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="card p-6">
-          <h3 className="text-lg font-semibold mb-4">Alerts</h3>
-          <div className="space-y-3">
-            {lateTickets > 0 && (
-              <div className="p-3 rounded-lg bg-red-50 text-red-800 flex items-start gap-3">
-                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-                <p className="text-sm">{lateTickets} kitchen ticket{lateTickets > 1 ? 's' : ''} running late</p>
-              </div>
-            )}
-            {stockItems.slice(0, 3).map((item, i) => (
-              <div key={i} className="p-3 rounded-lg bg-amber-50 text-amber-800 flex items-start gap-3">
-                <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-                <p className="text-sm">Low stock: {item.name} ({item.currentQuantity} {item.unit} left)</p>
-              </div>
-            ))}
-            {lateTickets === 0 && stockItems.length === 0 && (
-              <div className="p-3 rounded-lg bg-green-50 text-green-800 flex items-start gap-3">
-                <TrendingUp size={16} className="mt-0.5 shrink-0" />
-                <p className="text-sm">All clear — no active alerts</p>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-6">
-            <h4 className="text-sm font-medium text-gray-700 mb-3">Quick Actions</h4>
-            <div className="grid grid-cols-2 gap-2">
-              {showModuleLink('pos_orders') && <button onClick={() => navigate('/orders')} className="btn-secondary text-xs py-2">New Order</button>}
-              {showModuleLink('staff_hr_access') && <button onClick={() => navigate('/staff')} className="btn-secondary text-xs py-2">Add Staff</button>}
-              {showModuleLink('kitchen_kds') && <button onClick={() => navigate('/kitchen')} className="btn-secondary text-xs py-2">View Kitchen</button>}
-              {showModuleLink('reporting_analytics') && <button onClick={() => navigate('/reports')} className="btn-secondary text-xs py-2">Run Report</button>}
-            </div>
-          </div>
-        </div>
-      </div>
+      <nav className="venue-board__shortcuts" aria-label="Dashboard shortcuts">
+        <span>Open workspace</span>
+        {showModuleLink('kitchen_kds') && <button type="button" onClick={() => navigate('/kitchen')}>Kitchen <ArrowRight size={14} aria-hidden="true" /></button>}
+        {showModuleLink('inventory_stock') && <button type="button" onClick={() => navigate('/inventory')}>Inventory <ArrowRight size={14} aria-hidden="true" /></button>}
+        {showModuleLink('staff_hr_access') && <button type="button" onClick={() => navigate('/staff')}>Staff <ArrowRight size={14} aria-hidden="true" /></button>}
+        {showModuleLink('reporting_analytics') && <button type="button" onClick={() => navigate('/reports')}>Reports <ArrowRight size={14} aria-hidden="true" /></button>}
+      </nav>
     </div>
   );
 }
 
-const statusColors: Record<string, string> = {
-  Placed: 'bg-gray-100 text-gray-800', Confirmed: 'bg-blue-100 text-blue-800',
-  Preparing: 'bg-yellow-100 text-yellow-800', Ready: 'bg-green-100 text-green-800',
-  OutForDelivery: 'bg-indigo-100 text-indigo-800', Completed: 'bg-gray-100 text-gray-700',
-  Cancelled: 'bg-red-100 text-red-700',
-};
+function orderStatusTone(status: string) {
+  switch (status) {
+    case 'Placed': return 'placed';
+    case 'Confirmed': return 'confirmed';
+    case 'Preparing': return 'preparing';
+    case 'Ready': return 'ready';
+    case 'OutForDelivery': return 'transit';
+    case 'Completed': return 'completed';
+    case 'Cancelled': return 'cancelled';
+    default: return 'other';
+  }
+}
 
-function StatCard({ icon, label, value, change, up }: { icon: React.ReactNode; label: string; value: string; change: string; up: boolean }) {
-  return (
-    <div className="stat-card">
-      <div className="flex items-center justify-between mb-3">
-        <div className="w-10 h-10 bg-brand-50 rounded-lg flex items-center justify-center text-brand-600">
-          {icon}
-        </div>
-        <div className={`flex items-center gap-1 text-xs font-medium ${up ? 'text-green-600' : 'text-red-500'}`}>
-          {up ? <TrendingUp size={14} /> : <TrendingDown size={14} />}
-          {change}
-        </div>
-      </div>
-      <p className="text-2xl font-bold text-gray-900">{value}</p>
-      <p className="text-sm text-gray-500 mt-1">{label}</p>
-    </div>
-  );
+function orderStatusLabel(status: string) {
+  if (status === 'OutForDelivery') return 'Out for delivery';
+  return status.replace(/([a-z])([A-Z])/g, '$1 $2');
 }

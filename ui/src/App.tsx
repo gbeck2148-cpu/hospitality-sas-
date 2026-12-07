@@ -74,13 +74,15 @@ const PlatformAdminIntegrationsPage = lazy(() => import('./pages/platform-admin/
 const PlatformAdminSettingsPage = lazy(() => import('./pages/platform-admin/PlatformAdminPages').then(module => ({ default: module.PlatformAdminSettingsPage })));
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isReady } = useAuth();
+  if (!isReady) return <div role="status" className="p-6 text-center text-sm text-gray-500">Restoring session...</div>;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 
 function PublicRoute({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isReady } = useAuth();
+  if (!isReady) return <div role="status" className="p-6 text-center text-sm text-gray-500">Restoring session...</div>;
   if (isAuthenticated) return <Navigate to="/" replace />;
   return <>{children}</>;
 }

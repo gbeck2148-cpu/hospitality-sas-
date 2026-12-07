@@ -1,69 +1,171 @@
 import { confirmAction, Modal as SharedModal, showError } from '../../components/shared';
-import { useState, useEffect, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, type FormEvent } from 'react';
 import { api } from '../../lib/api';
 import type { TenantSummary, TenantDetail, TenantUsage, FeatureFlag, IntegrationConfig, PlatformAdminRole } from '../../lib/platformAdminTypes';
 import { usePlatformAdminAuth } from '../../hooks/usePlatformAdminAuth';
-import { Building2, Users, Plus, Eye, Check, AlertCircle, TrendingUp, Activity, Shield } from 'lucide-react';
+import { Building2, Plus, Eye, AlertCircle, Activity, Shield, ArrowRight, RefreshCw } from 'lucide-react';
+import '../dashboard/overview.css';
 
 export function PlatformAdminDashboardPage() {
   const [tenants, setTenants] = useState<TenantSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.get<TenantSummary[]>('/platform-admin/tenants').then(setTenants).finally(() => setLoading(false));
+  const loadTenants = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setTenants(await api.get<TenantSummary[]>('/platform-admin/tenants'));
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load tenant directory.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => { void loadTenants(); }, [loadTenants]);
 
   const totalVenues = tenants.reduce((s, t) => s + t.venueCount, 0);
   const totalStaff = tenants.reduce((s, t) => s + t.staffCount, 0);
   const activeTenants = tenants.filter(t => t.status === 'active').length;
+  const statusCounts = [
+    { key: 'active', label: 'Active', count: activeTenants },
+    { key: 'maintenance', label: 'Maintenance', count: tenants.filter(t => t.status === 'maintenance').length },
+    { key: 'suspended', label: 'Suspended', count: tenants.filter(t => t.status === 'suspended').length },
+    { key: 'offboarded', label: 'Offboarded', count: tenants.filter(t => t.status === 'offboarded').length },
+    { key: 'other', label: 'Other status', count: tenants.filter(t => !['active', 'maintenance', 'suspended', 'offboarded'].includes(t.status)).length },
+  ];
 
-  if (loading) return <div className="text-center py-12 text-slate-400">Loading...</div>;
+  if (loading) {
+    return <div className="platform-overview__state" role="status"><span className="platform-overview__spinner" />Loading tenant portfolio…</div>;
+  }
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <StatCard icon={<Building2 size={18} />} label="Total Tenants" value={tenants.length} gradient="from-indigo-500 to-indigo-600" />
-        <StatCard icon={<Check size={18} />} label="Active" value={activeTenants} gradient="from-emerald-500 to-emerald-600" />
-        <StatCard icon={<Users size={18} />} label="Total Venues" value={totalVenues} gradient="from-violet-500 to-violet-600" />
-        <StatCard icon={<TrendingUp size={18} />} label="Total Staff" value={totalStaff} gradient="from-amber-500 to-amber-600" />
-      </div>
-
-      <div className="bg-white rounded-2xl border border-slate-200/60 shadow-xs">
-        <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-slate-800">Recent Tenants</h2>
-            <p className="text-xs text-slate-400 mt-0.5">Latest organizations on the platform</p>
-          </div>
-          <a href="/admin/tenants" className="text-xs text-indigo-600 hover:text-indigo-700 font-semibold">View all &rarr;</a>
+    <div className="platform-overview">
+      <header className="platform-overview__header">
+        <div>
+          <h2>Platform health</h2>
+          <p>Tenant portfolio and account footprint.</p>
         </div>
-        <div className="divide-y divide-slate-50">
-          {tenants.slice(0, 5).map(t => (
-            <div key={t.id} className="px-6 py-3.5 flex items-center justify-between hover:bg-slate-50/50 transition-colors">
+        <div className="platform-overview__actions">
+          <a href="/admin/tenants" className="platform-overview__button">View tenant directory <ArrowRight size={15} aria-hidden="true" /></a>
+          <a href="/admin/tenants" className="platform-overview__button platform-overview__button--primary"><Plus size={15} aria-hidden="true" /> Onboard tenant</a>
+        </div>
+      </header>
+
+      {error ? (
+        <section className="platform-overview__error" role="alert">
+          <AlertCircle size={20} aria-hidden="true" />
+          <div><strong>Tenant portfolio unavailable</strong><p>{error}</p></div>
+          <button type="button" onClick={() => void loadTenants()}><RefreshCw size={15} aria-hidden="true" /> Retry</button>
+        </section>
+      ) : (
+        <>
+          <section className="platform-overview__portfolio" aria-label="Platform portfolio summary">
+            <div className="platform-overview__portfolio-heading">
               <div>
-                <p className="text-sm font-medium text-slate-800">{t.name}</p>
-                <p className="text-xs text-slate-400">{t.subdomain} &middot; {t.planTier}</p>
+                <h3>Tenant portfolio</h3>
+                <p>Directory snapshot · status and account scale</p>
               </div>
-              <div className="flex items-center gap-3">
-                <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold ${statusColor(t.status)}`}>{t.status}</span>
-                <span className="text-xs text-slate-400">{t.venueCount} venues</span>
+              <Building2 size={22} aria-hidden="true" />
+            </div>
+            <div className="platform-overview__readouts">
+              <div className="platform-overview__readout platform-overview__readout--lead">
+                <span>Total tenants</span>
+                <strong>{tenants.length}</strong>
+              </div>
+              <div className="platform-overview__readout">
+                <span>Active</span>
+                <strong>{activeTenants}</strong>
+              </div>
+              <div className="platform-overview__readout">
+                <span>Venues</span>
+                <strong>{totalVenues}</strong>
+              </div>
+              <div className="platform-overview__readout">
+                <span>Staff accounts</span>
+                <strong>{totalStaff}</strong>
               </div>
             </div>
-          ))}
-          {tenants.length === 0 && <p className="px-6 py-10 text-center text-slate-400 text-sm">No tenants yet</p>}
-        </div>
-      </div>
+          </section>
+
+          <section className="platform-overview__status" aria-label="Tenant status distribution">
+            <div className="platform-overview__section-heading">
+              <div><h3>Tenant status</h3><p>Current status from the tenant directory</p></div>
+              <span>{tenants.length} total</span>
+            </div>
+            {tenants.length > 0 ? (
+              <>
+                <div className="platform-overview__status-bar" role="img" aria-label={statusCounts.map(item => `${item.count} ${item.label.toLowerCase()}`).join(', ')}>
+                  {statusCounts.filter(item => item.count > 0).map(item => (
+                    <span key={item.key} className={`platform-overview__status-segment platform-overview__status-segment--${item.key}`} style={{ width: `${(item.count / tenants.length) * 100}%` }} />
+                  ))}
+                </div>
+                <div className="platform-overview__status-legend">
+                  {statusCounts.map(item => (
+                    <div key={item.key}><span className={`platform-overview__status-dot platform-overview__status-dot--${item.key}`} />{item.label}<strong>{item.count}</strong></div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="platform-overview__empty">No tenant statuses to report yet.</div>
+            )}
+          </section>
+
+          <section className="platform-overview__directory">
+            <div className="platform-overview__section-heading">
+              <div><h3>Recent tenants</h3><p>Newest organizations in the directory</p></div>
+              <a href="/admin/tenants" className="platform-overview__text-link">View all <ArrowRight size={15} aria-hidden="true" /></a>
+            </div>
+            {tenants.length === 0 ? (
+              <div className="platform-overview__empty platform-overview__empty--directory">
+                <Building2 size={21} aria-hidden="true" />
+                <strong>No tenants yet</strong>
+                <span>Onboard the first tenant to start building the platform portfolio.</span>
+              </div>
+            ) : (
+              <div className="platform-overview__table-scroll">
+                <table className="platform-overview__table">
+                  <thead><tr><th>Organization</th><th>Plan</th><th>Status</th><th>Venues</th><th>Staff</th><th>Created</th></tr></thead>
+                  <tbody>
+                    {tenants.slice(0, 8).map(tenant => (
+                      <tr key={tenant.id}>
+                        <td><strong>{tenant.name}</strong><span>{tenant.subdomain}</span></td>
+                        <td>{tenant.planTier}</td>
+                        <td><span className={`platform-overview__tenant-status platform-overview__tenant-status--${tenantStatusTone(tenant.status)}`}>{tenantStatusLabel(tenant.status)}</span></td>
+                        <td>{tenant.venueCount}</td>
+                        <td>{tenant.staffCount}</td>
+                        <td>{new Date(tenant.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          <p className="platform-overview__footnote">Counts reflect the directory snapshot returned for this view; they are not a live service monitor.</p>
+        </>
+      )}
     </div>
   );
 }
 
-function StatCard({ icon, label, value, gradient }: { icon: React.ReactNode; label: string; value: number; gradient: string }) {
-  return (
-    <div className="bg-white rounded-2xl border border-slate-200/60 shadow-xs p-5">
-      <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white bg-linear-to-br ${gradient} shadow-xs`}>{icon}</div>
-      <p className="mt-4 text-2xl font-bold text-slate-800">{value}</p>
-      <p className="text-xs text-slate-400 font-medium mt-0.5">{label}</p>
-    </div>
-  );
+function tenantStatusTone(status: string) {
+  switch (status) {
+    case 'active': return 'active';
+    case 'maintenance': return 'maintenance';
+    case 'suspended': return 'suspended';
+    case 'offboarded': return 'offboarded';
+    default: return 'other';
+  }
+}
+
+function tenantStatusLabel(status: string) {
+  if (status === 'offboarded') return 'Offboarded';
+  if (status === 'active') return 'Active';
+  if (status === 'maintenance') return 'Maintenance';
+  if (status === 'suspended') return 'Suspended';
+  return status ? status.replace(/([a-z])([A-Z])/g, '$1 $2') : 'Other';
 }
 
 function statusColor(status: string) {

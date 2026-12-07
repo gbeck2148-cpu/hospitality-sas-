@@ -8,5 +8,5 @@ public static class PlatformAdminSessionDefaults
     public const string CsrfHeaderName = "X-PlatformAdmin-CSRF";
     public const string SessionExpiresAtClaim = "platform_admin_session_expires_at";
     public const string SessionCookiePath = "/api/v1/platform-admin";
-    public const string CsrfCookiePath = "/";
+    public const string CsrfCookiePath = "/api/v1/platform-admin";
 }

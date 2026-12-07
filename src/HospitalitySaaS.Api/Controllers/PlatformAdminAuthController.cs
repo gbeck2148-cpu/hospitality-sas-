@@ -48,26 +48,35 @@ public class PlatformAdminAuthController : ControllerBase
     public IActionResult Csrf()
     {
         Response.Headers["Cache-Control"] = "no-store";
-        if (!Request.Cookies.ContainsKey(PlatformAdminSessionDefaults.CsrfCookieName))
-        {
-            var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        var token = Request.Cookies.TryGetValue(PlatformAdminSessionDefaults.CsrfCookieName, out var existingToken)
+            && !string.IsNullOrWhiteSpace(existingToken)
+            ? existingToken
+            : Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
                 .Replace('+', '-')
                 .Replace('/', '_')
                 .TrimEnd('=');
-            Response.Cookies.Append(
-                PlatformAdminSessionDefaults.CsrfCookieName,
-                token,
-                new CookieOptions
-                {
-                    HttpOnly = false,
-                    Secure = true,
-                    SameSite = SameSiteMode.Strict,
-                    Path = PlatformAdminSessionDefaults.CsrfCookiePath,
-                    IsEssential = true
-                });
-        }
 
-        return NoContent();
+        Response.Cookies.Delete(
+            PlatformAdminSessionDefaults.CsrfCookieName,
+            new CookieOptions
+            {
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                Path = "/"
+            });
+        Response.Cookies.Append(
+            PlatformAdminSessionDefaults.CsrfCookieName,
+            token,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                Path = PlatformAdminSessionDefaults.CsrfCookiePath,
+                IsEssential = true
+            });
+
+        return Ok(new { csrfToken = token });
     }
 
     [HttpPost("login")]
@@ -146,6 +155,22 @@ public class PlatformAdminAuthController : ControllerBase
                 Secure = true,
                 SameSite = SameSiteMode.Strict,
                 Path = PlatformAdminSessionDefaults.SessionCookiePath
+            });
+        Response.Cookies.Delete(
+            PlatformAdminSessionDefaults.CsrfCookieName,
+            new CookieOptions
+            {
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                Path = PlatformAdminSessionDefaults.CsrfCookiePath
+            });
+        Response.Cookies.Delete(
+            PlatformAdminSessionDefaults.CsrfCookieName,
+            new CookieOptions
+            {
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                Path = "/"
             });
     }
 

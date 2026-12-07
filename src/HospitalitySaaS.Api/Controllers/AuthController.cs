@@ -1,6 +1,9 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
 using System.ComponentModel.DataAnnotations;
 using HospitalitySaaS.Application.Auth;
+using HospitalitySaaS.Api.Authorization;
+using HospitalitySaaS.Api.Security;
 using HospitalitySaaS.Application.Files;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
@@ -19,8 +22,8 @@ public record CreateManualUserDto(
     Guid StaffMemberId,
     IReadOnlyCollection<string>? JobRoles);
 public record LoginDto(string Email, string Password, string? Subdomain);
-public record RefreshDto(string RefreshToken);
-public record LogoutDto(string RefreshToken);
+public record RefreshDto(string? RefreshToken);
+public record LogoutDto(string? RefreshToken);
 public record ChangePasswordDto(string CurrentPassword, string NewPassword);
 public record ForgotPasswordDto(string Email, string? Subdomain);
 public record ResetPasswordDto(
@@ -59,6 +62,7 @@ public class AuthController : ControllerBase
     private readonly TenantStorageQuotaService _storageQuota;
     private readonly ITenantContext _tenantContext;
     private readonly TenantSessionCommandInterceptor _sessionInterceptor;
+    private readonly TenantAuthCookieService _tenantAuthCookies;
 
     public AuthController(
         AuthService authService,
@@ -66,7 +70,8 @@ public class AuthController : ControllerBase
         FileUploadService fileUploadService,
         TenantStorageQuotaService storageQuota,
         ITenantContext tenantContext,
-        TenantSessionCommandInterceptor sessionInterceptor)
+        TenantSessionCommandInterceptor sessionInterceptor,
+        TenantAuthCookieService tenantAuthCookies)
     {
         _authService = authService;
         _db = db;
@@ -74,6 +79,7 @@ public class AuthController : ControllerBase
         _storageQuota = storageQuota;
         _tenantContext = tenantContext;
         _sessionInterceptor = sessionInterceptor;
+        _tenantAuthCookies = tenantAuthCookies;
     }
 
     /// <summary>
@@ -143,6 +149,7 @@ public class AuthController : ControllerBase
     [EnableRateLimiting("auth")]
     public async Task<IActionResult> Login([FromBody] LoginDto dto, CancellationToken ct)
     {
+        Response.Headers["Cache-Control"] = "no-store";
         if (!await TryResolveTenantAsync(dto.Subdomain, ct))
             return BadRequest(new { error = "Invalid or missing tenant subdomain." });
 
@@ -160,7 +167,39 @@ public class AuthController : ControllerBase
         if (result.MfaRequired)
             return Ok(new { mfaRequired = true, mfaChallengeToken = result.MfaChallengeToken });
 
+        if (TenantAuthCookieService.UsesCookieAuth(Request))
+        {
+            SetTenantAuthCookies(result.Token, result.ExpiresAt, result.RefreshToken);
+            return Ok(new { expiresAt = result.ExpiresAt });
+        }
+
         return Ok(new { token = result.Token, expiresAt = result.ExpiresAt, refreshToken = result.RefreshToken });
+    }
+
+    [HttpGet("csrf")]
+    [AllowAnonymous]
+    public IActionResult Csrf()
+    {
+        var token = Request.Cookies.TryGetValue(TenantAuthDefaults.CsrfCookieName, out var existingToken)
+            && !string.IsNullOrWhiteSpace(existingToken)
+            ? existingToken
+            : Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+                .Replace('+', '-')
+                .Replace('/', '_')
+                .TrimEnd('=');
+        Response.Cookies.Append(
+            TenantAuthDefaults.CsrfCookieName,
+            token,
+            new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
+                Path = TenantAuthDefaults.CsrfCookiePath,
+                IsEssential = true
+            });
+        Response.Headers["Cache-Control"] = "no-store";
+        return Ok(new { csrfToken = token });
     }
 
     /// <summary>
@@ -174,14 +213,36 @@ public class AuthController : ControllerBase
     [HttpPost("refresh")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
-    public async Task<IActionResult> Refresh([FromBody] RefreshDto dto, CancellationToken ct)
+    public async Task<IActionResult> Refresh([FromBody] RefreshDto? dto, CancellationToken ct)
     {
+        Response.Headers["Cache-Control"] = "no-store";
         var deviceInfo = Request.Headers.UserAgent.ToString();
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var cookieAuth = TenantAuthCookieService.UsesCookieAuth(Request);
+        var refreshToken = cookieAuth
+            ? _tenantAuthCookies.GetRefreshToken(Request)
+            : dto?.RefreshToken;
 
-        var result = await _authService.RefreshAsync(dto.RefreshToken, deviceInfo, ip, ct);
+        if (string.IsNullOrWhiteSpace(refreshToken))
+        {
+            if (cookieAuth)
+                TenantAuthCookieService.ClearAuthCookies(Response);
+            return Unauthorized(new { error = "Refresh token is missing or expired." });
+        }
+
+        var result = await _authService.RefreshAsync(refreshToken, deviceInfo, ip, ct);
         if (!result.Success)
+        {
+            if (cookieAuth)
+                TenantAuthCookieService.ClearAuthCookies(Response);
             return Unauthorized(new { error = result.Error });
+        }
+
+        if (cookieAuth)
+        {
+            SetTenantAuthCookies(result.Token, result.ExpiresAt, result.RefreshToken);
+            return Ok(new { expiresAt = result.ExpiresAt });
+        }
 
         return Ok(new { token = result.Token, expiresAt = result.ExpiresAt, refreshToken = result.RefreshToken });
     }
@@ -194,9 +255,16 @@ public class AuthController : ControllerBase
     /// </summary>
     [HttpPost("logout")]
     [AllowAnonymous]
-    public async Task<IActionResult> Logout([FromBody] LogoutDto dto, CancellationToken ct)
+    public async Task<IActionResult> Logout([FromBody] LogoutDto? dto, CancellationToken ct)
     {
-        await _authService.LogoutAsync(dto.RefreshToken, ct);
+        Response.Headers["Cache-Control"] = "no-store";
+        var refreshToken = TenantAuthCookieService.UsesCookieAuth(Request)
+            ? _tenantAuthCookies.GetRefreshToken(Request)
+            : dto?.RefreshToken;
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+            await _authService.LogoutAsync(refreshToken, ct);
+
+        TenantAuthCookieService.ClearAuthCookies(Response);
         return Ok();
     }
 
@@ -328,6 +396,8 @@ public class AuthController : ControllerBase
         return Ok(new
         {
             user.Id,
+            TenantId = _tenantContext.TenantId
+                ?? throw new InvalidOperationException("Tenant was not resolved for the authenticated profile."),
             user.Email,
             Role = user.Role.ToString(),
             user.IsActive,
@@ -338,6 +408,14 @@ public class AuthController : ControllerBase
             user.CreatedAt,
             JobRoles = user.JobRoleAssignments.Select(role => role.JobRole).OrderBy(role => role).ToArray()
         });
+    }
+
+    private void SetTenantAuthCookies(string? accessToken, DateTimeOffset? expiresAt, string? refreshToken)
+    {
+        if (string.IsNullOrWhiteSpace(accessToken) || expiresAt is null || string.IsNullOrWhiteSpace(refreshToken))
+            throw new InvalidOperationException("Successful authentication did not return a complete token session.");
+
+        _tenantAuthCookies.SetAuthCookies(Response, accessToken, expiresAt.Value, refreshToken);
     }
 
     [HttpPost("me/photo")]

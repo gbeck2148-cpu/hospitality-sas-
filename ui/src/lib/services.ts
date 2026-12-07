@@ -11,7 +11,7 @@ import type {
 // ─── Auth ──────────────────────────────────────────────────────────
 export const authApi = {
   me: () =>
-    api.get<{ id: string; email: string; role: string; jobRoles: string[]; isActive: boolean; staffMemberId: string | null; profilePhotoUrl: string | null; lastLoginAt: string | null; createdAt: string }>('/auth/me'),
+    api.get<{ id: string; tenantId: string; email: string; role: 'Owner' | 'Manager' | 'Staff'; jobRoles: string[]; isActive: boolean; staffMemberId: string | null; profilePhotoUrl: string | null; lastLoginAt: string | null; createdAt: string }>('/auth/me'),
 
   uploadProfilePhoto: (file: File) => {
     const form = new FormData();
@@ -20,7 +20,7 @@ export const authApi = {
   },
 
   login: (email: string, password: string) =>
-    api.post<{ token: string; expiresAt: string }>('/auth/login', { email, password }),
+    api.post<{ expiresAt: string }>('/auth/login', { email, password }),
 
   inviteUser: (email: string, staffMemberId?: string) =>
     api.post<{ id: string }>('/auth/users', { email, staffMemberId }),
@@ -235,21 +235,9 @@ export const staffApi = {
     api.post<void>(`/staff-members/${id}/rehire`, { rehireDate }),
 
   uploadPhoto: async (id: string, file: File) => {
-    const token = localStorage.getItem('auth_token');
-    const tenantSubdomain = localStorage.getItem('tenant_subdomain');
-    const headers: Record<string, string> = {};
-    if (token) headers['Authorization'] = `Bearer ${token}`;
-    if (tenantSubdomain && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-      headers['X-Tenant-ID'] = tenantSubdomain;
-    }
     const form = new FormData();
     form.append('file', file);
-    const res = await fetch(`/api/v1/staff-members/${id}/photo`, { method: 'POST', headers, body: form });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || err.message || `Upload failed: ${res.status}`);
-    }
-    return res.json() as Promise<{ photoUrl?: string }>;
+    return api.postFormData<{ photoUrl?: string }>(`/staff-members/${id}/photo`, form);
   },
 
   getCompensationHistory: (id: string) =>
@@ -782,7 +770,7 @@ export interface OrderDetail {
   total: number; paymentStatus: string; latestPaymentStatus: string | null; paymentMethod: string | null;
   customerName: string | null; customerPhone: string | null; placedAt: string;
   lines: {
-    id: string; menuItemNameSnapshot: string; quantity: number; unitPrice: number;
+    id: string; menuItemId: string; menuItemNameSnapshot: string; quantity: number; unitPrice: number;
     lineTotal: number; taxAmount: number; isVoided: boolean; voidReason: string | null; notes: string | null;
   }[];
 }
@@ -799,9 +787,13 @@ export interface OrderSplitDto {
 export interface PlaceOrderRequest {
   venueId: string; fulfillmentType: string; channel: string;
   lines: { menuItemId: string; quantity: number; notes?: string }[];
-  diningTableId?: string; customerName: string; customerPhone: string; paymentMethod: string;
+  diningTableId?: string; customerName: string; customerPhone?: string | null; paymentMethod?: string | null;
   deliveryAddress?: { street: string; city?: string; region?: string; postalCode?: string; country?: string; notes?: string };
   servedByStaffMemberId?: string;
+}
+export interface SetOrderPaymentDetailsRequest {
+  customerPhone?: string | null;
+  paymentMethod: string;
 }
 
 export interface PaymentCollectionOptionsDto {
@@ -837,6 +829,9 @@ export const ordersApi = {
 
   place: (data: PlaceOrderRequest) =>
     api.post<{ id: string; orderNumber: number; total: number }>('/orders', data),
+
+  setPaymentDetails: (id: string, data: SetOrderPaymentDetailsRequest) =>
+    api.post<void>(`/orders/${id}/payment-details`, data),
 
   updateStatus: (id: string, newStatus: string) =>
     api.post<void>(`/orders/${id}/status`, { newStatus }),

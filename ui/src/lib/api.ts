@@ -19,13 +19,14 @@ function isPagedResult(value: unknown): value is {
 
 class ApiClient {
   private readonly onTokenExpired: Partial<Record<AuthTokenType, TokenExpiredCallback>> = {};
+  private tenantCsrfToken: string | null = null;
+  private tenantCsrfRequest: Promise<string> | null = null;
+  private platformAdminCsrfToken: string | null = null;
+  private platformAdminCsrfRequest: Promise<string> | null = null;
+  private tenantRefreshRequest: Promise<boolean> | null = null;
 
-  setToken(token: string | null) {
-    if (token) {
-      localStorage.setItem('auth_token', token);
-    } else {
-      localStorage.removeItem('auth_token');
-    }
+  clearLegacyTenantToken() {
+    localStorage.removeItem('auth_token');
   }
 
   setRiderToken(token: string | null) {
@@ -34,8 +35,7 @@ class ApiClient {
   }
 
   getToken(type: AuthTokenType = 'tenant'): string | null {
-    if (type === 'platformAdmin') return null;
-    return localStorage.getItem(type === 'rider' ? 'rider_token' : 'auth_token');
+    return type === 'rider' ? localStorage.getItem('rider_token') : null;
   }
 
   setOnTokenExpired(cb: TokenExpiredCallback | null, type: AuthTokenType = 'tenant') {
@@ -79,12 +79,77 @@ class ApiClient {
       : {};
   }
 
-  private getCookie(name: string): string | null {
-    const cookie = document.cookie
-      .split(';')
-      .map(value => value.trim())
-      .find(value => value.startsWith(`${name}=`));
-    return cookie ? decodeURIComponent(cookie.slice(name.length + 1)) : null;
+  private async ensureTenantCsrfToken(): Promise<string> {
+    if (this.tenantCsrfToken) return this.tenantCsrfToken;
+    if (!this.tenantCsrfRequest) {
+      this.tenantCsrfRequest = (async () => {
+        const response = await this.fetchRaw(`${API_BASE}/auth/csrf`);
+        if (!response.ok) throw new Error(`Could not initialize tenant CSRF protection (HTTP ${response.status}).`);
+        const payload: unknown = await response.json();
+        if (!payload || typeof payload !== 'object' || typeof (payload as Record<string, unknown>).csrfToken !== 'string') {
+          throw new Error('Tenant CSRF endpoint returned an invalid response.');
+        }
+        this.tenantCsrfToken = (payload as { csrfToken: string }).csrfToken;
+        return this.tenantCsrfToken;
+      })().finally(() => {
+        this.tenantCsrfRequest = null;
+      });
+    }
+    return this.tenantCsrfRequest;
+  }
+
+  private async ensurePlatformAdminCsrfToken(): Promise<string> {
+    if (this.platformAdminCsrfToken) return this.platformAdminCsrfToken;
+    if (!this.platformAdminCsrfRequest) {
+      this.platformAdminCsrfRequest = (async () => {
+        const response = await this.fetchRaw(`${API_BASE}/platform-admin/auth/csrf`);
+        if (!response.ok) throw new Error(`Could not initialize platform-admin CSRF protection (HTTP ${response.status}).`);
+        const payload: unknown = await response.json();
+        if (!payload || typeof payload !== 'object' || typeof (payload as Record<string, unknown>).csrfToken !== 'string') {
+          throw new Error('Platform-admin CSRF endpoint returned an invalid response.');
+        }
+        this.platformAdminCsrfToken = (payload as { csrfToken: string }).csrfToken;
+        return this.platformAdminCsrfToken;
+      })().finally(() => {
+        this.platformAdminCsrfRequest = null;
+      });
+    }
+    return this.platformAdminCsrfRequest;
+  }
+
+  async initializePlatformAdminCsrf(): Promise<void> {
+    await this.ensurePlatformAdminCsrfToken();
+  }
+
+  private async refreshTenantSession(): Promise<boolean> {
+    if (!this.tenantRefreshRequest) {
+      if (typeof navigator === 'undefined' || !navigator.locks) return false;
+      this.tenantRefreshRequest = navigator.locks.request('hospitality-saas-tenant-refresh', async () => {
+        const csrfToken = await this.ensureTenantCsrfToken();
+        const response = await this.fetchRaw(`${API_BASE}/auth/refresh`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...this.getTenantHeader('/auth/refresh'),
+            'X-Tenant-Auth': 'cookie',
+            'X-Tenant-CSRF': csrfToken,
+          },
+          body: '{}',
+        });
+        if (response.status === 401) return false;
+        if (!response.ok) {
+          const error: unknown = await response.json().catch(() => null);
+          if (error && typeof error === 'object' && typeof (error as Record<string, unknown>).error === 'string') {
+            throw new Error((error as { error: string }).error);
+          }
+          throw new Error(`Could not refresh tenant session (HTTP ${response.status}).`);
+        }
+        return true;
+      }).finally(() => {
+        this.tenantRefreshRequest = null;
+      });
+    }
+    return this.tenantRefreshRequest;
   }
 
   async fetchRaw(input: RequestInfo | URL, options: RequestInit = {}): Promise<Response> {
@@ -98,8 +163,7 @@ class ApiClient {
       headers.delete('Authorization');
       const method = (options.method ?? 'GET').toUpperCase();
       if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) {
-        const csrfToken = this.getCookie('platform_admin_csrf');
-        if (csrfToken) headers.set('X-PlatformAdmin-CSRF', csrfToken);
+        headers.set('X-PlatformAdmin-CSRF', await this.ensurePlatformAdminCsrfToken());
       }
     }
 
@@ -130,15 +194,32 @@ class ApiClient {
       ...(options.headers as Record<string, string>),
     };
 
-    const token = publicAuthRequest || tokenType === 'platformAdmin' ? null : this.getToken(tokenType);
+    if (tokenType === 'tenant') {
+      headers['X-Tenant-Auth'] = 'cookie';
+      const method = (options.method ?? 'GET').toUpperCase();
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(method))
+        headers['X-Tenant-CSRF'] = await this.ensureTenantCsrfToken();
+    }
+
+    const token = publicAuthRequest || tokenType === 'platformAdmin' || tokenType === 'tenant'
+      ? null
+      : this.getToken(tokenType);
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await this.fetchRaw(`${API_BASE}${path}`, {
+    const requestOptions: RequestInit = {
       ...options,
       headers,
-    });
+    };
+    let response = await this.fetchRaw(`${API_BASE}${path}`, requestOptions);
+    if (response.status === 401
+      && !publicAuthRequest
+      && tokenType === 'tenant'
+      && response.headers.get('WWW-Authenticate')?.includes('Bearer')
+      && await this.refreshTenantSession()) {
+      response = await this.fetchRaw(`${API_BASE}${path}`, requestOptions);
+    }
 
     // Auto-logout on 401 (token expired or invalid)
     if (response.status === 401 && !publicAuthRequest) {
@@ -146,7 +227,7 @@ class ApiClient {
         this.setRiderToken(null);
         this.onTokenExpired[tokenType]?.();
       } else if (tokenType === 'tenant') {
-        this.setToken(null);
+        this.clearLegacyTenantToken();
         this.onTokenExpired[tokenType]?.();
       }
       throw new Error('Session expired. Please log in again.');
@@ -186,12 +267,20 @@ class ApiClient {
   async getBlob(path: string): Promise<Blob> {
     const tokenType = this.getAuthTokenType(path);
     const headers: Record<string, string> = this.getTenantHeader(path);
-    const token = tokenType === 'platformAdmin' ? null : this.getToken(tokenType);
+    if (tokenType === 'tenant') headers['X-Tenant-Auth'] = 'cookie';
+    const token = tokenType === 'platformAdmin' || tokenType === 'tenant' ? null : this.getToken(tokenType);
     if (token) headers.Authorization = `Bearer ${token}`;
-    const response = await this.fetchRaw(`${API_BASE}${path}`, { headers });
+    const requestOptions: RequestInit = { headers };
+    let response = await this.fetchRaw(`${API_BASE}${path}`, requestOptions);
+    if (response.status === 401
+      && tokenType === 'tenant'
+      && response.headers.get('WWW-Authenticate')?.includes('Bearer')
+      && await this.refreshTenantSession()) {
+      response = await this.fetchRaw(`${API_BASE}${path}`, requestOptions);
+    }
     if (response.status === 401) {
       if (tokenType !== 'platformAdmin') {
-        this.setToken(null);
+        if (tokenType === 'tenant') this.clearLegacyTenantToken();
         this.onTokenExpired[tokenType]?.();
       }
       throw new Error('Session expired. Please log in again.');

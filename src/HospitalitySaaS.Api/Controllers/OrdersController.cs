@@ -31,14 +31,17 @@ public record PlaceOrderDto(
     List<OrderLineDto> Lines,
     Guid? DiningTableId,
     [param: Required, StringLength(120)] string CustomerName,
-    [param: Required, Phone, StringLength(40)] string CustomerPhone,
-    DeliveryAddressDto? DeliveryAddress,
+    [param: Phone, StringLength(40)] string? CustomerPhone = null,
+    DeliveryAddressDto? DeliveryAddress = null,
     Guid? ServedByStaffMemberId = null,
-    [param: Required, StringLength(20)] string PaymentMethod = "cash");
+    [param: StringLength(20)] string? PaymentMethod = "cash");
 
 public record UpdateOrderStatusDto([property: JsonConverter(typeof(JsonStringEnumConverter))] OrderStatus NewStatus);
 public record CancelOrderDto(string Reason);
 public record SetTipDto(decimal TipAmount);
+public record SetOrderPaymentDetailsDto(
+    [param: Phone, StringLength(40)] string? CustomerPhone,
+    [param: Required, StringLength(20)] string PaymentMethod);
 public record UpdateOrderDto(
     string? CustomerName, string? CustomerPhone, Guid? DiningTableId,
     DeliveryAddressDto? DeliveryAddress, Guid? ServedByStaffMemberId, string? Notes);
@@ -161,7 +164,7 @@ public class OrdersController : ControllerBase
             order.PlacedAt,
             Lines = order.LineItems.Select(l => new
             {
-                l.Id, l.MenuItemNameSnapshot, l.Quantity, l.UnitPrice, l.LineTotal,
+                l.Id, l.MenuItemId, l.MenuItemNameSnapshot, l.Quantity, l.UnitPrice, l.LineTotal,
                 l.TaxAmount, l.IsVoided, l.VoidReason, l.Notes
             })
         });
@@ -297,6 +300,15 @@ public class OrdersController : ControllerBase
 
         await _db.SaveChangesAsync(ct);
         return Ok();
+    }
+
+    [HttpPost("{id:guid}/payment-details")]
+    [Authorize]
+    public async Task<IActionResult> SetPaymentDetails(
+        Guid id, [FromBody] SetOrderPaymentDetailsDto dto, CancellationToken ct)
+    {
+        var result = await _orderService.SetPaymentDetailsAsync(id, dto.CustomerPhone, dto.PaymentMethod, ct);
+        return result.Success ? Ok() : Conflict(new { error = result.Error });
     }
 
     [HttpPost("{id:guid}/lines")]

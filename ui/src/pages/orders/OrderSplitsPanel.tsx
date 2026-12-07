@@ -7,6 +7,208 @@ import { ErrorBanner, LoadingSpinner } from '../../components/shared';
 
 type SplitMode = 'list' | 'even' | 'itemized';
 
+export interface DraftOrderLine {
+  id: string;
+  itemName: string;
+  quantity: number;
+}
+
+export interface DraftOrderSplitPlan {
+  mode: 'even' | 'itemized';
+  count: number;
+  labels: string[];
+  allocations: Record<string, number[]>;
+}
+
+function distributeDraftLines(lines: DraftOrderLine[], count: number) {
+  const allocations: Record<string, number[]> = {};
+  for (const line of lines) {
+    const each = Math.floor(line.quantity / count);
+    const remainder = line.quantity % count;
+    allocations[line.id] = Array.from({ length: count }, (_, index) => each + (index < remainder ? 1 : 0));
+  }
+  return allocations;
+}
+
+export function createDraftOrderSplitPlan(
+  mode: DraftOrderSplitPlan['mode'],
+  lines: DraftOrderLine[],
+  count = 2,
+): DraftOrderSplitPlan {
+  const splitCount = Math.min(8, Math.max(2, Math.floor(count)));
+  return {
+    mode,
+    count: splitCount,
+    labels: Array.from({ length: splitCount }, (_, index) => `Check ${index + 1}`),
+    allocations: distributeDraftLines(lines, splitCount),
+  };
+}
+
+export function isDraftItemizedSplitPlanValid(plan: DraftOrderSplitPlan, lines: DraftOrderLine[]) {
+  return lines.length > 0
+    && lines.every(line => {
+      const allocations = plan.allocations[line.id] ?? [];
+      return allocations.length === plan.count
+        && allocations.every(quantity => Number.isInteger(quantity) && quantity >= 0 && quantity <= line.quantity)
+        && allocations.reduce((total, quantity) => total + quantity, 0) === line.quantity;
+    })
+    && Array.from({ length: plan.count }, (_, index) =>
+      lines.some(line => (plan.allocations[line.id]?.[index] ?? 0) > 0)
+    ).every(Boolean)
+    && plan.labels.length === plan.count
+    && plan.labels.every(label => label.trim().length > 0);
+}
+
+export function OrderSplitPlanBuilder({
+  lines,
+  plan,
+  onChange,
+}: {
+  lines: DraftOrderLine[];
+  plan: DraftOrderSplitPlan | null;
+  onChange: (plan: DraftOrderSplitPlan | null) => void;
+}) {
+  const setMode = (mode: DraftOrderSplitPlan['mode']) => {
+    onChange(createDraftOrderSplitPlan(mode, lines, plan?.count ?? 2));
+  };
+  const updateCount = (value: number) => {
+    const count = Math.min(8, Math.max(2, Math.floor(value || 2)));
+    const next = createDraftOrderSplitPlan(plan?.mode ?? 'even', lines, count);
+    next.labels = Array.from({ length: count }, (_, index) => plan?.labels[index] || `Check ${index + 1}`);
+    onChange(next);
+  };
+  const updateAllocation = (lineId: string, splitIndex: number, quantity: number) => {
+    if (!plan) return;
+    const base = plan.allocations[lineId] ?? Array.from({ length: plan.count }, () => 0);
+    onChange({
+      ...plan,
+      allocations: {
+        ...plan.allocations,
+        [lineId]: base.map((value, index) => index === splitIndex
+          ? Math.min(lines.find(line => line.id === lineId)?.quantity ?? 0, Math.max(0, Math.floor(quantity || 0)))
+          : value),
+      },
+    });
+  };
+  const valid = plan?.mode === 'itemized' && isDraftItemizedSplitPlanValid(plan, lines);
+
+  return (
+    <section className="space-y-3 border-t border-[#d8ded5] pt-5">
+      <div>
+        <h3 className="text-base font-semibold text-[#173c32]">Plan the checks</h3>
+        <p className="mt-1 text-sm text-[#52645c]">Choose how the saved order will be divided before collection.</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          aria-pressed={plan === null}
+          className={`rounded-md border px-3 py-2 text-sm font-medium ${plan === null ? 'border-[#173c32] bg-[#173c32] text-[#fffdf5]' : 'border-[#c9d2c8] bg-white text-[#173c32]'}`}
+          onClick={() => onChange(null)}
+        >
+          No split
+        </button>
+        <button
+          type="button"
+          aria-pressed={plan?.mode === 'even'}
+          className={`rounded-md border px-3 py-2 text-sm font-medium ${plan?.mode === 'even' ? 'border-[#173c32] bg-[#173c32] text-[#fffdf5]' : 'border-[#c9d2c8] bg-white text-[#173c32]'}`}
+          onClick={() => setMode('even')}
+        >
+          Split evenly
+        </button>
+        <button
+          type="button"
+          aria-pressed={plan?.mode === 'itemized'}
+          className={`rounded-md border px-3 py-2 text-sm font-medium ${plan?.mode === 'itemized' ? 'border-[#173c32] bg-[#173c32] text-[#fffdf5]' : 'border-[#c9d2c8] bg-white text-[#173c32]'}`}
+          onClick={() => setMode('itemized')}
+        >
+          Split by items
+        </button>
+      </div>
+
+      {plan && (
+        <div className="space-y-4 rounded-lg border border-[#d8ded5] bg-[#f7f5eb] p-4">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="block text-sm font-medium text-[#233c33]">
+              Number of checks
+              <input
+                type="number"
+                min={2}
+                max={8}
+                step={1}
+                value={plan.count}
+                onChange={event => updateCount(Number(event.target.value))}
+                className="input-field mt-1 w-32"
+              />
+            </label>
+            {plan.mode === 'even' && (
+              <p className="pb-2 text-sm text-[#52645c]">Even checks use the final saved total, including any applied adjustment and tip.</p>
+            )}
+          </div>
+
+          {plan.mode === 'itemized' && (
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {plan.labels.map((label, index) => (
+                  <label key={index} className="block text-sm font-medium text-[#233c33]">
+                    Check {index + 1} label
+                    <input
+                      className="input-field mt-1"
+                      maxLength={80}
+                      value={label}
+                      onChange={event => onChange({
+                        ...plan,
+                        labels: plan.labels.map((item, currentIndex) => currentIndex === index ? event.target.value : item),
+                      })}
+                    />
+                  </label>
+                ))}
+              </div>
+              <div className="overflow-x-auto rounded-md border border-[#d8ded5] bg-white">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-[#e9ede5] text-xs uppercase text-[#40564a]">
+                    <tr>
+                      <th className="px-3 py-2">Item</th>
+                      <th className="px-3 py-2">Qty</th>
+                      {plan.labels.map((label, index) => <th key={index} className="px-3 py-2">{label || `Check ${index + 1}`}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#e7e9e2]">
+                    {lines.map(line => (
+                      <tr key={line.id}>
+                        <td className="px-3 py-2 font-medium text-[#233c33]">{line.itemName}</td>
+                        <td className="px-3 py-2 tabular-nums text-[#52645c]">{line.quantity}</td>
+                        {plan.labels.map((_, index) => (
+                          <td key={index} className="px-3 py-2">
+                            <input
+                              aria-label={`${line.itemName} quantity for ${plan.labels[index] || `Check ${index + 1}`}`}
+                              type="number"
+                              min={0}
+                              max={line.quantity}
+                              step={1}
+                              value={plan.allocations[line.id]?.[index] ?? 0}
+                              onChange={event => updateAllocation(line.id, index, Number(event.target.value))}
+                              className="input-field w-20"
+                            />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {!valid && (
+                <p role="alert" className="text-sm text-[#8b3d2c]">
+                  Assign each item unit exactly once and give every check a label and at least one item.
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function distributeLines(lines: OrderDetail['lines'], count: number) {
   const allocations: Record<string, number[]> = {};
   for (const line of lines.filter(item => !item.isVoided)) {
@@ -31,7 +233,12 @@ export function OrderSplitsPanel({ order, currencyCode }: { order: OrderDetail; 
 
   const activeLines = order.lines.filter(line => !line.isVoided);
   const validItemizedSplit = activeLines.length > 0
-    && activeLines.every(line => (allocations[line.id] ?? []).reduce((total, quantity) => total + quantity, 0) === line.quantity)
+    && activeLines.every(line => {
+      const lineAllocations = allocations[line.id] ?? [];
+      return lineAllocations.length === splitCount
+        && lineAllocations.every(quantity => Number.isInteger(quantity) && quantity >= 0 && quantity <= line.quantity)
+        && lineAllocations.reduce((total, quantity) => total + quantity, 0) === line.quantity;
+    })
     && Array.from({ length: splitCount }, (_, index) =>
       activeLines.some(line => (allocations[line.id]?.[index] ?? 0) > 0)
     ).every(Boolean)
@@ -39,7 +246,7 @@ export function OrderSplitsPanel({ order, currencyCode }: { order: OrderDetail; 
     && labels.every(label => label.trim().length > 0);
 
   const updateSplitCount = (value: number) => {
-    const nextCount = Math.min(8, Math.max(2, value || 2));
+    const nextCount = Math.min(8, Math.max(2, Math.floor(value || 2)));
     setSplitCount(nextCount);
     setLabels(current => Array.from({ length: nextCount }, (_, index) => current[index] || `Check ${index + 1}`));
     setAllocations(distributeLines(order.lines, nextCount));
@@ -80,7 +287,9 @@ export function OrderSplitsPanel({ order, currencyCode }: { order: OrderDetail; 
     setAllocations(current => ({
       ...current,
       [lineId]: (current[lineId] ?? Array.from({ length: splitCount }, () => 0))
-        .map((quantity, index) => index === splitIndex ? Math.max(0, value || 0) : quantity),
+        .map((quantity, index) => index === splitIndex
+          ? Math.min(activeLines.find(line => line.id === lineId)?.quantity ?? 0, Math.max(0, Math.floor(value || 0)))
+          : quantity),
     }));
   };
 
@@ -132,7 +341,7 @@ export function OrderSplitsPanel({ order, currencyCode }: { order: OrderDetail; 
           <div className="flex flex-wrap items-end gap-3">
             <label className="text-sm font-medium text-gray-700">
               Number of checks
-              <input type="number" min={2} max={8} value={splitCount} onChange={event => updateSplitCount(Number(event.target.value))} className="input-field mt-1 w-32" />
+              <input type="number" min={2} max={8} step={1} value={splitCount} onChange={event => updateSplitCount(Number(event.target.value))} className="input-field mt-1 w-32" />
             </label>
             {mode === 'even' && <p className="pb-2 text-xs text-gray-500">Remainder cents are assigned to the first checks.</p>}
           </div>
@@ -157,7 +366,7 @@ export function OrderSplitsPanel({ order, currencyCode }: { order: OrderDetail; 
                           <td className="px-3 py-2">{line.quantity}</td>
                           {labels.map((_, index) => (
                             <td key={index} className="px-3 py-2">
-                              <input aria-label={`${line.menuItemNameSnapshot} quantity for ${labels[index] || `Check ${index + 1}`}`} type="number" min={0} max={line.quantity} value={allocations[line.id]?.[index] ?? 0} onChange={event => updateAllocation(line.id, index, Number(event.target.value))} className="input-field w-20" />
+                              <input aria-label={`${line.menuItemNameSnapshot} quantity for ${labels[index] || `Check ${index + 1}`}`} type="number" min={0} max={line.quantity} step={1} value={allocations[line.id]?.[index] ?? 0} onChange={event => updateAllocation(line.id, index, Number(event.target.value))} className="input-field w-20" />
                             </td>
                           ))}
                         </tr>

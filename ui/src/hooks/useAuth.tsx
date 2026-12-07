@@ -13,7 +13,7 @@ export interface MfaChallenge {
 
 interface AuthState {
   user: User | null;
-  token: string | null;
+  isReady: boolean;
   isAuthenticated: boolean;
   profilePhotoUrl: string | null;
   profileLoading: boolean;
@@ -27,83 +27,70 @@ interface AuthState {
   // above and the 6-digit code (or an XXXX-XXXX backup code).
   verifyMfa: (challengeToken: string, code: string) => Promise<void>;
   oauthLogin: (provider: 'google' | 'apple', code: string, state: string, subdomain: string) => Promise<MfaChallenge | undefined>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
 
-function decodeJwt(token: string): User {
-  const encodedPayload = token.split('.')[1];
-  if (!encodedPayload) throw new Error('Invalid tenant access token.');
-  const base64Payload = encodedPayload.replace(/-/g, '+').replace(/_/g, '/');
-  const payload = JSON.parse(atob(base64Payload + '='.repeat((4 - base64Payload.length % 4) % 4)));
-  const email = payload.email ?? payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'];
-  const role = payload.role ?? payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'];
-  const rawJobRoles = payload.job_role;
-  const jobRoles = Array.isArray(rawJobRoles)
-    ? rawJobRoles.filter((value: unknown): value is string => typeof value === 'string')
-    : typeof rawJobRoles === 'string' ? [rawJobRoles] : [];
-  const tenantId = payload.tenant_id;
-
-  if (typeof email !== 'string' || typeof tenantId !== 'string'
-    || (role !== 'Owner' && role !== 'Manager' && role !== 'Staff')) {
-    throw new Error('Tenant access token is missing required user claims.');
-  }
-
-  return {
-    email,
-    role,
-    jobRoles,
-    tenantId,
-    staffMemberId: payload.staff_member_id || null,
-  };
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('auth_token'));
+  const [isReady, setIsReady] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
-  const [user, setUser] = useState<User | null>(() => {
-    const t = localStorage.getItem('auth_token');
-    if (!t) return null;
-    try { return decodeJwt(t); } catch { return null; }
-  });
+  const [user, setUser] = useState<User | null>(null);
 
-  useEffect(() => {
-    if (token) {
-      api.setToken(token);
-      try { setUser(decodeJwt(token)); } catch { setUser(null); }
-    } else {
-      api.setToken(null);
-      setUser(null);
-    }
-  }, [token]);
-
-  useEffect(() => {
-    if (!token) {
-      setProfilePhotoUrl(null);
-      setProfileError(null);
-      setProfileLoading(false);
-      return;
-    }
-
-    let cancelled = false;
-    setProfileLoading(true);
+  const loadCurrentUser = useCallback(async () => {
+    const profile = await authApi.me();
+    const currentUser: User = {
+      email: profile.email,
+      role: profile.role,
+      jobRoles: profile.jobRoles,
+      tenantId: profile.tenantId,
+      staffMemberId: profile.staffMemberId,
+    };
+    setUser(currentUser);
+    setIsAuthenticated(true);
+    setProfilePhotoUrl(profile.profilePhotoUrl);
     setProfileError(null);
-    authApi.me()
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.clearLegacyTenantToken();
+    setProfileLoading(true);
+
+    void authApi.me()
       .then(profile => {
-        if (!cancelled) setProfilePhotoUrl(profile.profilePhotoUrl);
+        if (!active) return;
+        setUser({
+          email: profile.email,
+          role: profile.role,
+          jobRoles: profile.jobRoles,
+          tenantId: profile.tenantId,
+          staffMemberId: profile.staffMemberId,
+        });
+        setIsAuthenticated(true);
+        setProfilePhotoUrl(profile.profilePhotoUrl);
       })
       .catch(error => {
-        if (!cancelled) setProfileError(error instanceof Error ? error.message : 'Failed to load your profile.');
+        if (!active) return;
+        setUser(null);
+        setIsAuthenticated(false);
+        setProfilePhotoUrl(null);
+        if (!(error instanceof Error && error.message === 'Session expired. Please log in again.')) {
+          setProfileError(error instanceof Error ? error.message : 'Failed to restore your session.');
+        }
       })
       .finally(() => {
-        if (!cancelled) setProfileLoading(false);
+        if (active) {
+          setProfileLoading(false);
+          setIsReady(true);
+        }
       });
 
-    return () => { cancelled = true; };
-  }, [token]);
+    return () => { active = false; };
+  }, []);
 
   const uploadProfilePhoto = useCallback(async (file: File) => {
     const result = await authApi.uploadProfilePhoto(file);
@@ -114,14 +101,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Auto-logout when API detects a 401 response
   useEffect(() => {
     api.setOnTokenExpired(() => {
-      setToken(null);
       setUser(null);
+      setIsAuthenticated(false);
+      setProfilePhotoUrl(null);
     }, 'tenant');
     return () => api.setOnTokenExpired(null, 'tenant');
   }, []);
 
   const login = useCallback(async (email: string, password: string, subdomain: string) => {
-    const res = await api.post<{ token?: string; expiresAt?: string; mfaRequired?: boolean; mfaChallengeToken?: string }>(
+    const res = await api.post<{ expiresAt?: string; mfaRequired?: boolean; mfaChallengeToken?: string }>(
       '/auth/login', { email, password, subdomain }
     );
     if (res.mfaRequired && res.mfaChallengeToken) {
@@ -130,40 +118,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // the code-entry prompt and call verifyMfa() next.
       return { mfaChallengeToken: res.mfaChallengeToken };
     }
-    if (res.token) setToken(res.token);
+    await loadCurrentUser();
     return undefined;
-  }, []);
+  }, [loadCurrentUser]);
 
   const verifyMfa = useCallback(async (challengeToken: string, code: string) => {
-    const res = await api.post<{ token: string; expiresAt: string }>('/auth/mfa/verify-login', {
+    await api.post<{ expiresAt: string }>('/auth/mfa/verify-login', {
       challengeToken, code,
     });
-    setToken(res.token);
-  }, []);
+    await loadCurrentUser();
+  }, [loadCurrentUser]);
 
   // "Sign in with Google/Apple" — step 2 (the callback). Step 1
   // (redirecting the browser to the provider) is a plain window
   // navigation, not part of this hook — see AuthPages.tsx's
   // OAuthButtons component.
   const oauthLogin = useCallback(async (provider: 'google' | 'apple', code: string, state: string, subdomain: string) => {
-    const res = await api.post<{ token?: string; mfaRequired?: boolean; mfaChallengeToken?: string }>(
+    const res = await api.post<{ expiresAt?: string; mfaRequired?: boolean; mfaChallengeToken?: string }>(
       `/auth/oauth/${provider}/callback`, { code, state, subdomain }
     );
     if (res.mfaRequired && res.mfaChallengeToken) {
       return { mfaChallengeToken: res.mfaChallengeToken };
     }
-    if (res.token) setToken(res.token);
+    await loadCurrentUser();
     return undefined;
-  }, []);
+  }, [loadCurrentUser]);
 
-  const logout = useCallback(() => {
-    setToken(null);
-    localStorage.removeItem('auth_token');
+  const logout = useCallback(async () => {
+    setUser(null);
+    setIsAuthenticated(false);
+    setProfilePhotoUrl(null);
+    await api.post<void>('/auth/logout', {});
   }, []);
 
   return (
     <AuthContext.Provider value={{
-      user, token, isAuthenticated: !!token, profilePhotoUrl, profileLoading, profileError,
+      user, isReady, isAuthenticated, profilePhotoUrl, profileLoading, profileError,
       uploadProfilePhoto, login, verifyMfa, oauthLogin, logout,
     }}>
       {children}

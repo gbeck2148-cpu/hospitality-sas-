@@ -212,16 +212,12 @@ function Documents({ registrationId }: { registrationId: string }) {
   );
   const [dlError, setDlError] = useState<string | null>(null);
 
-  // The download endpoint needs the staff bearer token, so a plain <a href>
-  // won't work — fetch it as a blob and hand that to the browser.
+  // Fetch as a blob so the cookie-authenticated request can be downloaded.
   async function download(f: RegistrationFile) {
     setDlError(null);
     try {
-      const res = await fetch(`/api/v1/storefront/registrations/${registrationId}/files/${f.id}`, {
-        headers: { Authorization: `Bearer ${api.getToken() ?? ''}` },
-      });
-      if (!res.ok) throw new Error(`Download failed (${res.status})`);
-      const url = URL.createObjectURL(await res.blob());
+      const blob = await api.getBlob(`/storefront/registrations/${registrationId}/files/${f.id}`);
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       a.download = f.fileName;

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using HospitalitySaaS.Api.Security;
 using HospitalitySaaS.Application.Auth;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
@@ -32,13 +33,20 @@ public class MfaController : ControllerBase
     private readonly AuthService _authService;
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
+    private readonly TenantAuthCookieService _tenantAuthCookies;
 
-    public MfaController(MfaService mfaService, AuthService authService, AppDbContext db, ITenantContext tenantContext)
+    public MfaController(
+        MfaService mfaService,
+        AuthService authService,
+        AppDbContext db,
+        ITenantContext tenantContext,
+        TenantAuthCookieService tenantAuthCookies)
     {
         _mfaService = mfaService;
         _authService = authService;
         _db = db;
         _tenantContext = tenantContext;
+        _tenantAuthCookies = tenantAuthCookies;
     }
 
     private Guid CurrentUserId =>
@@ -144,12 +152,22 @@ public class MfaController : ControllerBase
     [EnableRateLimiting("mfa")]
     public async Task<IActionResult> VerifyLogin([FromBody] VerifyMfaLoginDto dto, CancellationToken ct)
     {
+        Response.Headers["Cache-Control"] = "no-store";
         var deviceInfo = Request.Headers.UserAgent.ToString();
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
 
         var result = await _authService.VerifyMfaChallengeAsync(dto.ChallengeToken, dto.Code, deviceInfo, ip, ct);
         if (!result.Success)
             return Unauthorized(new { error = result.Error });
+
+        if (TenantAuthCookieService.UsesCookieAuth(Request))
+        {
+            if (string.IsNullOrWhiteSpace(result.Token) || result.ExpiresAt is null || string.IsNullOrWhiteSpace(result.RefreshToken))
+                throw new InvalidOperationException("Successful MFA authentication did not return a complete token session.");
+
+            _tenantAuthCookies.SetAuthCookies(Response, result.Token, result.ExpiresAt.Value, result.RefreshToken);
+            return Ok(new { expiresAt = result.ExpiresAt });
+        }
 
         return Ok(new { token = result.Token, expiresAt = result.ExpiresAt, refreshToken = result.RefreshToken });
     }

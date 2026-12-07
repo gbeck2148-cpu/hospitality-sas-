@@ -19,14 +19,14 @@ interface MyPermissionsState {
 const MyPermissionsContext = createContext<MyPermissionsState | null>(null);
 
 export function MyPermissionsProvider({ children }: { children: ReactNode }) {
-  const { token, user } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [permissions, setPermissions] = useState<TenantPermission[]>([]);
-  const [loading, setLoading] = useState(!!token);
+  const [loading, setLoading] = useState(isAuthenticated);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    if (!token || !user) {
+    if (!isAuthenticated || !user) {
       setPermissions([]);
       setError(null);
       setLoading(false);
@@ -50,7 +50,7 @@ export function MyPermissionsProvider({ children }: { children: ReactNode }) {
       });
 
     return () => { active = false; };
-  }, [token, user?.tenantId]);
+  }, [isAuthenticated, user?.tenantId]);
 
   const value = useMemo<MyPermissionsState>(() => {
     const readableControllers = new Set(

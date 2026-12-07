@@ -159,7 +159,11 @@ public class TenantResolutionMiddleware
     {
         var path = context.Request.Path;
         if (path.StartsWithSegments("/api/v1/auth"))
-            return context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+        {
+            var hasTenantLookupKey = ResolveLookupKey(context) is not null;
+            return !hasTenantLookupKey
+                && context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+        }
 
         return path.StartsWithSegments("/health") ||
             path.StartsWithSegments("/favicon.ico") ||
