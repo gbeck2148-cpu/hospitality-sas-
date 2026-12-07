@@ -160,6 +160,29 @@ public class EganowPaymentGatewayTests
     }
 
     [Fact]
+    public async Task TokenTimeoutDoesNotReportCollectionAsPending()
+    {
+        var collectionSubmitted = false;
+        var gateway = CreateGateway(request =>
+        {
+            if (request.RequestUri!.AbsolutePath == "/api/auth/token")
+                throw new TaskCanceledException("Provider token request timed out.");
+            if (request.RequestUri.AbsolutePath == "/api/transactions/collection")
+                collectionSubmitted = true;
+            throw new InvalidOperationException($"Unexpected request path: {request.RequestUri.AbsolutePath}");
+        });
+
+        var result = await gateway.CreatePaymentIntentAsync(
+            10m, "GHS", Guid.NewGuid(), Guid.NewGuid(),
+            new EganowCollectionDetails("MTNGH", "0240000000", "Test User", null, TransactionId: "test-transaction"),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains("timed out before submission", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.False(collectionSubmitted);
+    }
+
+    [Fact]
     public async Task PartnerListsUseDocumentedGhanaCodesWithoutProviderRequests()
     {
         IPaymentGateway gateway = CreateGateway(

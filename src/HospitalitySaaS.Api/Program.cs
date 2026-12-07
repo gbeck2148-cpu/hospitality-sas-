@@ -492,7 +492,8 @@ try
     // HttpClient (via IHttpClientFactory) rather than the SDK-managed,
     // process-global client pattern Stripe.net/Twilio use. See
     // IPaymentGatewayFactory's doc comment.
-    var eganowGatewayClient = builder.Services.AddHttpClient("EganowGateway");
+    var eganowGatewayClient = builder.Services.AddHttpClient("EganowGateway", client =>
+        client.Timeout = TimeSpan.FromSeconds(15));
     var paymentProxyUrl = builder.Configuration["PAYMENT_PROXY_URL"];
     if (!string.IsNullOrWhiteSpace(paymentProxyUrl))
     {

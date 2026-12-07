@@ -155,7 +155,6 @@ public sealed class EganowPaymentGateway : IPaymentGateway
                     accountName = verifiedAccountName;
             }
 
-            collectionRequestStarted = true;
             using var response = await SendAuthenticatedAsync(
                 HttpMethod.Post,
                 "api/transactions/collection",
@@ -175,7 +174,8 @@ public sealed class EganowPaymentGateway : IPaymentGateway
                     languageId = "en",
                     callback = _config.WebhookUrl
                 },
-                ct);
+                ct,
+                onRequestSending: () => collectionRequestStarted = true);
 
             var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
             if (!response.IsSuccessStatusCode)
@@ -618,7 +618,8 @@ public sealed class EganowPaymentGateway : IPaymentGateway
     }
 
     private async Task<HttpResponseMessage> SendAuthenticatedAsync(
-        HttpMethod method, string path, Credentials credentials, object? body, CancellationToken ct)
+        HttpMethod method, string path, Credentials credentials, object? body,
+        CancellationToken ct, Action? onRequestSending = null)
     {
         var token = await GetBearerTokenAsync(credentials, ct);
         var request = new HttpRequestMessage(method, new Uri(_baseUri, path));
@@ -630,6 +631,7 @@ public sealed class EganowPaymentGateway : IPaymentGateway
 
         try
         {
+            onRequestSending?.Invoke();
             return await _http.SendAsync(request, ct);
         }
         finally
