@@ -167,6 +167,16 @@ public class AppDbContext : DbContext
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
+    public DbSet<ProcurementRequisition> ProcurementRequisitions => Set<ProcurementRequisition>();
+    public DbSet<ProcurementRequisitionLine> ProcurementRequisitionLines => Set<ProcurementRequisitionLine>();
+    public DbSet<ProcurementApprovalRule> ProcurementApprovalRules => Set<ProcurementApprovalRule>();
+    public DbSet<ProcurementApprovalDelegation> ProcurementApprovalDelegations => Set<ProcurementApprovalDelegation>();
+    public DbSet<ProcurementApprovalRequest> ProcurementApprovalRequests => Set<ProcurementApprovalRequest>();
+    public DbSet<ProcurementApprovalDecision> ProcurementApprovalDecisions => Set<ProcurementApprovalDecision>();
+    public DbSet<PurchaseOrderAmendment> PurchaseOrderAmendments => Set<PurchaseOrderAmendment>();
+    public DbSet<PurchaseOrderCommitment> PurchaseOrderCommitments => Set<PurchaseOrderCommitment>();
+    public DbSet<SupplierPaymentBeneficiary> SupplierPaymentBeneficiaries => Set<SupplierPaymentBeneficiary>();
+    public DbSet<SupplierBeneficiaryChangeRequest> SupplierBeneficiaryChangeRequests => Set<SupplierBeneficiaryChangeRequest>();
     public DbSet<Delivery> Deliveries => Set<Delivery>();
     public DbSet<DeliveryRiderAccount> DeliveryRiderAccounts => Set<DeliveryRiderAccount>();
     public DbSet<DeliveryRiderTenantLink> DeliveryRiderTenantLinks => Set<DeliveryRiderTenantLink>();
@@ -256,8 +266,23 @@ public class AppDbContext : DbContext
     public DbSet<TenantExchangeRate> TenantExchangeRates => Set<TenantExchangeRate>();
     public DbSet<ArInvoice> ArInvoices => Set<ArInvoice>();
     public DbSet<ApInvoice> ApInvoices => Set<ApInvoice>();
+    public DbSet<ApInvoiceLine> ApInvoiceLines => Set<ApInvoiceLine>();
+    public DbSet<ApInvoiceMatchException> ApInvoiceMatchExceptions => Set<ApInvoiceMatchException>();
+    public DbSet<PurchaseOrderReceipt> PurchaseOrderReceipts => Set<PurchaseOrderReceipt>();
+    public DbSet<PurchaseOrderReceiptLine> PurchaseOrderReceiptLines => Set<PurchaseOrderReceiptLine>();
+    public DbSet<ProcurementAccountMapping> ProcurementAccountMappings => Set<ProcurementAccountMapping>();
     public DbSet<ArReceipt> ArReceipts => Set<ArReceipt>();
     public DbSet<ApPayment> ApPayments => Set<ApPayment>();
+    public DbSet<ApSubledgerMovement> ApSubledgerMovements => Set<ApSubledgerMovement>();
+    public DbSet<SupplierPaymentRun> SupplierPaymentRuns => Set<SupplierPaymentRun>();
+    public DbSet<SupplierPaymentRunItem> SupplierPaymentRunItems => Set<SupplierPaymentRunItem>();
+    public DbSet<SupplierPaymentAttempt> SupplierPaymentAttempts => Set<SupplierPaymentAttempt>();
+    public DbSet<SupplierPaymentAttemptEvent> SupplierPaymentAttemptEvents => Set<SupplierPaymentAttemptEvent>();
+    public DbSet<SupplierAdvance> SupplierAdvances => Set<SupplierAdvance>();
+    public DbSet<SupplierAdvanceApplication> SupplierAdvanceApplications => Set<SupplierAdvanceApplication>();
+    public DbSet<ApControlReconciliation> ApControlReconciliations => Set<ApControlReconciliation>();
+    public DbSet<ApControlReconciliationLine> ApControlReconciliationLines => Set<ApControlReconciliationLine>();
+    public DbSet<ApControlReconciliationEvent> ApControlReconciliationEvents => Set<ApControlReconciliationEvent>();
     public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
     public DbSet<BankReconciliation> BankReconciliations => Set<BankReconciliation>();
@@ -456,10 +481,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<WaitlistEntry>().ToTable("waitlist_entries");
         modelBuilder.Entity<InventoryItem>().ToTable("inventory_items")
             .Property(item => item.Sku).HasColumnName("sku");
+        modelBuilder.Entity<InventoryItem>().Property(item => item.CurrentQuantity).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryCategory>().ToTable("inventory_categories");
         modelBuilder.Entity<InventoryCount>().ToTable("inventory_counts");
         modelBuilder.Entity<InventoryCountLine>().ToTable("inventory_count_lines");
-        modelBuilder.Entity<StockMovement>().ToTable("stock_movements");
+        modelBuilder.Entity<StockMovement>().ToTable("stock_movements")
+            .Property(movement => movement.QuantityDelta).HasPrecision(18, 4);
         modelBuilder.Entity<MenuItem>().ToTable("menu_items")
             .Property(item => item.Sku).HasColumnName("sku");
         modelBuilder.Entity<MenuCategory>().ToTable("menu_categories");
@@ -531,8 +558,43 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<GiftCard>().ToTable("gift_cards");
         modelBuilder.Entity<GiftCardTransaction>().ToTable("gift_card_transactions");
         modelBuilder.Entity<Supplier>().ToTable("suppliers");
+        modelBuilder.Entity<Supplier>().Property(item => item.DefaultTaxRate).HasPrecision(9, 6);
+        modelBuilder.Entity<Supplier>().Property(item => item.WithholdingTaxRate).HasPrecision(9, 6);
         modelBuilder.Entity<PurchaseOrder>().ToTable("purchase_orders");
+        modelBuilder.Entity<PurchaseOrder>().Property(item => item.TotalCost).HasPrecision(18, 4);
         modelBuilder.Entity<PurchaseOrderLine>().ToTable("purchase_order_lines");
+        modelBuilder.Entity<PurchaseOrderLine>().Property(item => item.QuantityOrdered).HasPrecision(12, 4);
+        modelBuilder.Entity<PurchaseOrderLine>().Property(item => item.QuantityReceived).HasPrecision(12, 4);
+        modelBuilder.Entity<PurchaseOrderLine>().Property(item => item.UnitCost).HasPrecision(10, 4);
+        modelBuilder.Entity<PurchaseOrderLine>().Property(item => item.LineTotal).HasPrecision(18, 4);
+        modelBuilder.Entity<ProcurementRequisition>().ToTable("procurement_requisitions");
+        modelBuilder.Entity<ProcurementRequisition>().Property(item => item.EstimatedTotal).HasPrecision(18, 4);
+        modelBuilder.Entity<ProcurementRequisition>()
+            .HasMany(item => item.Lines)
+            .WithOne(line => line.Requisition)
+            .HasForeignKey(line => line.RequisitionId)
+            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<ProcurementRequisitionLine>().ToTable("procurement_requisition_lines");
+        modelBuilder.Entity<ProcurementRequisitionLine>().Property(item => item.Quantity).HasPrecision(18, 4);
+        modelBuilder.Entity<ProcurementRequisitionLine>().Property(item => item.EstimatedUnitCost).HasPrecision(18, 4);
+        modelBuilder.Entity<ProcurementRequisitionLine>().Property(item => item.EstimatedLineTotal).HasPrecision(18, 4);
+        modelBuilder.Entity<ProcurementApprovalRule>().ToTable("procurement_approval_rules");
+        modelBuilder.Entity<ProcurementApprovalRule>().Property(item => item.MinimumAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<ProcurementApprovalRule>().Property(item => item.MaximumAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<ProcurementApprovalDelegation>().ToTable("procurement_approval_delegations");
+        modelBuilder.Entity<ProcurementApprovalRequest>().ToTable("procurement_approval_requests");
+        modelBuilder.Entity<ProcurementApprovalDecision>().ToTable("procurement_approval_decisions");
+        modelBuilder.Entity<PurchaseOrderAmendment>().ToTable("purchase_order_amendments")
+            .Property(item => item.Snapshot).HasColumnType("jsonb");
+        modelBuilder.Entity<PurchaseOrderCommitment>().ToTable("purchase_order_commitments");
+        modelBuilder.Entity<PurchaseOrderCommitment>().Property(item => item.Amount).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierPaymentBeneficiary>().ToTable("supplier_payment_beneficiaries");
+        modelBuilder.Entity<SupplierBeneficiaryChangeRequest>().ToTable("supplier_beneficiary_change_requests");
+        modelBuilder.Entity<PurchaseOrder>()
+            .HasOne<ProcurementRequisition>()
+            .WithMany()
+            .HasForeignKey(order => order.RequisitionId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<Delivery>().ToTable("deliveries");
         modelBuilder.Entity<Delivery>().HasOne(d => d.AssignedRider).WithMany()
             .HasForeignKey(d => d.AssignedRiderId).OnDelete(DeleteBehavior.SetNull);
@@ -629,6 +691,48 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ApInvoice>()
             .HasOne<PurchaseOrder>().WithMany().HasForeignKey(invoice => invoice.PurchaseOrderId)
             .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ApInvoiceLine>().ToTable("ap_invoice_lines")
+            .Property(line => line.Quantity).HasPrecision(18, 4);
+        modelBuilder.Entity<ApInvoiceLine>().Property(line => line.UnitPrice).HasPrecision(18, 4);
+        modelBuilder.Entity<ApInvoiceLine>().Property(line => line.LineTotal).HasPrecision(18, 4);
+        modelBuilder.Entity<ApInvoiceLine>().HasOne<ApInvoice>().WithMany()
+            .HasForeignKey(line => line.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ApInvoiceLine>().HasOne<PurchaseOrderLine>().WithMany()
+            .HasForeignKey(line => line.PurchaseOrderLineId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ApInvoiceLine>().HasOne<PurchaseOrderReceiptLine>().WithMany()
+            .HasForeignKey(line => line.ReceiptLineId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ApInvoiceMatchException>().ToTable("ap_invoice_match_exceptions")
+            .HasOne<ApInvoice>().WithMany()
+            .HasForeignKey(exception => exception.InvoiceId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PurchaseOrderReceipt>().ToTable("purchase_order_receipts")
+            .HasOne<PurchaseOrder>().WithMany()
+            .HasForeignKey(receipt => receipt.PurchaseOrderId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PurchaseOrderReceipt>().HasOne<JournalEntry>().WithMany()
+            .HasForeignKey(receipt => receipt.JournalEntryId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PurchaseOrderReceiptLine>().ToTable("purchase_order_receipt_lines")
+            .Property(line => line.QuantityReceived).HasPrecision(18, 4);
+        modelBuilder.Entity<PurchaseOrderReceiptLine>().Property(line => line.QuantityAccepted).HasPrecision(18, 4);
+        modelBuilder.Entity<PurchaseOrderReceiptLine>().Property(line => line.QuantityRejected).HasPrecision(18, 4);
+        modelBuilder.Entity<PurchaseOrderReceiptLine>().Property(line => line.UnitCost).HasPrecision(18, 4);
+        modelBuilder.Entity<PurchaseOrderReceiptLine>().Property(line => line.ExtendedCost).HasPrecision(18, 4);
+        modelBuilder.Entity<PurchaseOrderReceiptLine>().HasOne<PurchaseOrderReceipt>().WithMany()
+            .HasForeignKey(line => line.ReceiptId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<PurchaseOrderReceiptLine>().HasOne<PurchaseOrderLine>().WithMany()
+            .HasForeignKey(line => line.PurchaseOrderLineId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ProcurementAccountMapping>().ToTable("procurement_account_mappings")
+            .Property(mapping => mapping.QuantityOverTolerancePercent).HasPrecision(7, 4);
+        modelBuilder.Entity<ProcurementAccountMapping>().Property(mapping => mapping.QuantityUnderTolerancePercent).HasPrecision(7, 4);
+        modelBuilder.Entity<ProcurementAccountMapping>().Property(mapping => mapping.PriceTolerancePercent).HasPrecision(7, 4);
+        modelBuilder.Entity<ProcurementAccountMapping>().HasOne<ChartOfAccount>().WithMany()
+            .HasForeignKey(mapping => mapping.InventoryAssetAccountId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ProcurementAccountMapping>().HasOne<ChartOfAccount>().WithMany()
+            .HasForeignKey(mapping => mapping.GrniAccountId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ProcurementAccountMapping>().HasOne<ChartOfAccount>().WithMany()
+            .HasForeignKey(mapping => mapping.PriceVarianceAccountId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ProcurementAccountMapping>().HasOne<ChartOfAccount>().WithMany()
+            .HasForeignKey(mapping => mapping.WithholdingLiabilityAccountId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ProcurementAccountMapping>().HasOne<ChartOfAccount>().WithMany()
+            .HasForeignKey(mapping => mapping.SupplierAdvanceAccountId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<ArReceipt>().ToTable("ar_receipts")
             .HasOne<JournalEntry>().WithMany().HasForeignKey(receipt => receipt.JournalEntryId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -641,12 +745,38 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ApPayment>().ToTable("ap_payments")
             .HasOne<JournalEntry>().WithMany().HasForeignKey(payment => payment.JournalEntryId)
             .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ApPayment>().Property(payment => payment.WithholdingAmount).HasPrecision(18, 4);
         modelBuilder.Entity<ApPayment>()
             .HasOne<ApInvoice>().WithMany().HasForeignKey(payment => payment.InvoiceId)
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<ApPayment>()
             .HasOne<BankAccount>().WithMany().HasForeignKey(payment => payment.BankAccountId)
             .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<ApSubledgerMovement>().ToTable("ap_subledger_movements")
+            .Property(item => item.SignedDocumentAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<ApSubledgerMovement>().Property(item => item.SignedBaseAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierPaymentRun>().ToTable("supplier_payment_runs");
+        modelBuilder.Entity<SupplierPaymentRunItem>().ToTable("supplier_payment_run_items")
+            .Property(item => item.InvoiceAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierPaymentRunItem>().Property(item => item.WithholdingAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierPaymentRunItem>().Property(item => item.NetAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierPaymentAttempt>().ToTable("supplier_payment_attempts")
+            .Property(item => item.Amount).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierPaymentAttemptEvent>().ToTable("supplier_payment_attempt_events");
+        modelBuilder.Entity<SupplierAdvance>().ToTable("supplier_advances")
+            .Property(item => item.OriginalAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierAdvance>().Property(item => item.Balance).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierAdvance>().Property(item => item.OriginalBaseAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierAdvance>().Property(item => item.BaseBalance).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierAdvanceApplication>().ToTable("supplier_advance_applications")
+            .Property(item => item.Amount).HasPrecision(18, 4);
+        modelBuilder.Entity<SupplierAdvanceApplication>().Property(item => item.BaseAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<ApControlReconciliation>().ToTable("ap_control_reconciliations");
+        modelBuilder.Entity<ApControlReconciliationLine>().ToTable("ap_control_reconciliation_lines")
+            .Property(item => item.SubledgerBalance).HasPrecision(18, 4);
+        modelBuilder.Entity<ApControlReconciliationLine>().Property(item => item.GeneralLedgerBalance).HasPrecision(18, 4);
+        modelBuilder.Entity<ApControlReconciliationLine>().Property(item => item.Variance).HasPrecision(18, 4);
+        modelBuilder.Entity<ApControlReconciliationEvent>().ToTable("ap_control_reconciliation_events");
         modelBuilder.Entity<BankAccount>().ToTable("bank_accounts")
             .HasOne<ChartOfAccount>().WithMany().HasForeignKey(account => account.GlAccountId)
             .OnDelete(DeleteBehavior.Restrict);

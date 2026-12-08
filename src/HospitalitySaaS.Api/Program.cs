@@ -457,7 +457,15 @@ try
     builder.Services.AddScoped<LoyaltyService>();
     builder.Services.AddScoped<GiftCardService>();
     builder.Services.AddScoped<SupplierService>();
+    builder.Services.AddScoped<GoodsReceiptService>();
+    builder.Services.AddScoped<SupplierBeneficiaryService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Suppliers.ProcurementWorkflowService>();
     builder.Services.AddScoped<FinanceService>();
+    builder.Services.AddScoped<SupplierPaymentRunService>();
+    builder.Services.AddScoped<ApSubledgerService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Payments.ISupplierPayoutGateway,
+        HospitalitySaaS.Application.Payments.TenantSupplierPayoutGateway>();
+    builder.Services.AddScoped<IPostingService>(sp => sp.GetRequiredService<FinanceService>());
     builder.Services.AddScoped<HotelLedgerService>();
     builder.Services.AddScoped<HotelFolioService>();
     builder.Services.AddScoped<HotelDepositAccountingService>();

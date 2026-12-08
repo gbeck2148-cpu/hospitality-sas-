@@ -7,15 +7,79 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using HospitalitySaaS.Api.Security;
+using System.Security.Claims;
 
 namespace HospitalitySaaS.Api.Controllers;
 
-public record CreateSupplierDto(string Name, string? ContactName, string? Email, string? Phone, string? Address, string? Notes);
+public record CreateSupplierDto(
+    string Name,
+    string? ContactName,
+    string? Email,
+    string? Phone,
+    string? Address,
+    string? Notes,
+    short PaymentTermsDays = 0,
+    string? TaxRegistrationNumber = null,
+    string? DefaultTaxCode = null,
+    decimal DefaultTaxRate = 0,
+    decimal WithholdingTaxRate = 0,
+    string Status = "Active");
+public record SetSupplierStatusDto(string Status);
+public record SubmitSupplierBeneficiaryChangeDto(
+    string? Action,
+    Guid? BeneficiaryId,
+    string? Label,
+    string? Provider,
+    string? PartnerCode,
+    string? AccountType,
+    string? AccountName,
+    string? AccountNumber,
+    string? CurrencyCode,
+    bool IsActive = true);
+public record DecideSupplierBeneficiaryChangeDto(string Decision, string? Reason);
 
 public record CreatePurchaseOrderDto(
     Guid VenueId, Guid SupplierId, DateTimeOffset ExpectedDeliveryDate, string? Notes,
-    List<PurchaseOrderLineDto> Lines);
+    List<PurchaseOrderLineDto> Lines,
+    Guid? RequisitionId = null);
 public record PurchaseOrderLineDto(Guid InventoryItemId, decimal QuantityOrdered, decimal UnitCost);
+public record CreateRequisitionDto(
+    Guid VenueId,
+    string CurrencyCode,
+    string Title,
+    string? Notes,
+    string? DepartmentCode,
+    string? CostCenterCode,
+    List<RequisitionLineDto> Lines);
+public record RequisitionLineDto(
+    Guid InventoryItemId,
+    string Description,
+    decimal Quantity,
+    string? Unit,
+    decimal EstimatedUnitCost,
+    string? BudgetCode,
+    string? CostCenterCode);
+public record CreateProcurementApprovalRuleDto(
+    Guid? VenueId,
+    string? DepartmentCode,
+    string CurrencyCode,
+    decimal MinimumAmount,
+    decimal? MaximumAmount,
+    int Priority,
+    int ApprovalStep,
+    string ApproverRole);
+public record DecideRequisitionDto(string Decision, string? Reason);
+public record SubmitRequisitionDto(Guid IdempotencyKey);
+public record ReceivePurchaseOrderDto(
+    Guid IdempotencyKey,
+    DateOnly ReceiptDate,
+    List<PurchaseOrderReceiptLineDto> Lines,
+    bool CloseWithShortage = false);
+public record PurchaseOrderReceiptLineDto(
+    Guid PurchaseOrderLineId,
+    decimal QuantityReceived,
+    decimal QuantityAccepted,
+    string? RejectionNotes = null);
 
 [ApiController]
 [Route("api/v1/suppliers")]
@@ -25,12 +89,24 @@ public class SuppliersController : ControllerBase
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
     private readonly SupplierService _service;
+    private readonly SupplierBeneficiaryService _beneficiaryService;
+    private readonly ProcurementWorkflowService _procurementWorkflow;
+    private readonly GoodsReceiptService _goodsReceiptService;
 
-    public SuppliersController(AppDbContext db, ITenantContext tenantContext, SupplierService service)
+    public SuppliersController(
+        AppDbContext db,
+        ITenantContext tenantContext,
+        SupplierService service,
+        SupplierBeneficiaryService beneficiaryService,
+        ProcurementWorkflowService procurementWorkflow,
+        GoodsReceiptService goodsReceiptService)
     {
         _db = db;
         _tenantContext = tenantContext;
         _service = service;
+        _beneficiaryService = beneficiaryService;
+        _procurementWorkflow = procurementWorkflow;
+        _goodsReceiptService = goodsReceiptService;
     }
 
     // ─── Suppliers ──────────────────────────────────────────────────
@@ -47,11 +123,23 @@ public class SuppliersController : ControllerBase
             .OrderBy(s => s.Name)
             .Select(s => new
             {
-                s.Id, s.Name, s.ContactName, s.Email, s.Phone, s.Address, s.Notes, s.IsActive
+                s.Id, s.Name, s.ContactName, s.Email, s.Phone, s.Address, s.Notes, s.IsActive,
+                s.Status, s.PaymentTermsDays, s.TaxRegistrationNumber, s.DefaultTaxCode,
+                s.DefaultTaxRate, s.WithholdingTaxRate
             })
             .ToPagedResultAsync(page, ct);
 
         return Ok(result);
+    }
+
+    [HttpGet("currencies")]
+    public async Task<IActionResult> ListSupportedCurrencies(CancellationToken ct)
+    {
+        var currencies = await _db.IsoCurrencies.AsNoTracking()
+            .OrderBy(item => item.Code)
+            .Select(item => new { item.Code, item.Name, item.MinorUnits })
+            .ToListAsync(ct);
+        return Ok(currencies);
     }
 
     [HttpGet("{id:guid}")]
@@ -64,8 +152,33 @@ public class SuppliersController : ControllerBase
         return Ok(new
         {
             supplier.Id, supplier.Name, supplier.ContactName, supplier.Email,
-            supplier.Phone, supplier.Address, supplier.Notes, supplier.IsActive, supplier.CreatedAt
+            supplier.Phone, supplier.Address, supplier.Notes, supplier.IsActive, supplier.Status,
+            supplier.PaymentTermsDays, supplier.TaxRegistrationNumber, supplier.DefaultTaxCode,
+            supplier.DefaultTaxRate, supplier.WithholdingTaxRate, supplier.CreatedAt
         });
+    }
+
+    [HttpGet("beneficiaries")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> ListSupplierBeneficiaries(CancellationToken ct)
+    {
+        var beneficiaries = await _db.SupplierPaymentBeneficiaries.AsNoTracking()
+            .Where(item => item.IsActive)
+            .OrderBy(item => item.SupplierId)
+            .ThenBy(item => item.Label)
+            .Select(item => new
+            {
+                item.Id,
+                item.SupplierId,
+                item.Label,
+                item.Provider,
+                item.PartnerCode,
+                item.CurrencyCode,
+                item.AccountNumberMasked,
+                item.IsActive
+            })
+            .ToListAsync(ct);
+        return Ok(beneficiaries);
     }
 
     [HttpPost]
@@ -73,11 +186,293 @@ public class SuppliersController : ControllerBase
     public async Task<IActionResult> CreateSupplier([FromBody] CreateSupplierDto dto, CancellationToken ct)
     {
         var result = await _service.CreateSupplierAsync(
-            new CreateSupplierRequest(dto.Name, dto.ContactName, dto.Email, dto.Phone, dto.Address, dto.Notes), ct);
+            new CreateSupplierRequest(dto.Name, dto.ContactName, dto.Email, dto.Phone, dto.Address, dto.Notes,
+                dto.PaymentTermsDays, dto.TaxRegistrationNumber, dto.DefaultTaxCode, dto.DefaultTaxRate,
+                dto.WithholdingTaxRate, dto.Status), ct);
         return result.Success ? Ok(new { id = result.Id }) : Conflict(new { error = result.Error });
     }
 
+    [HttpPatch("{id:guid}/status")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> SetSupplierStatus(Guid id, [FromBody] SetSupplierStatusDto dto, CancellationToken ct)
+    {
+        var result = await _service.SetSupplierStatusAsync(id, dto.Status, ct);
+        return result.Success
+            ? Ok(new { id = result.Id, alreadyApplied = result.AlreadyApplied })
+            : result.Error == "Supplier not found." ? NotFound(new { error = result.Error }) : Conflict(new { error = result.Error });
+    }
+
+    [HttpPost("{supplierId:guid}/beneficiary-changes")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> SubmitBeneficiaryChange(
+        Guid supplierId,
+        [FromBody] SubmitSupplierBeneficiaryChangeDto dto,
+        [FromHeader(Name = "Idempotency-Key")] Guid idempotencyKey,
+        CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated user ID is required." });
+
+        var result = await _beneficiaryService.SubmitChangeAsync(
+            supplierId,
+            new SubmitSupplierBeneficiaryChangeRequest(
+                dto.Action, dto.BeneficiaryId, dto.Label, dto.Provider, dto.PartnerCode,
+                dto.AccountType, dto.AccountName, dto.AccountNumber, dto.CurrencyCode, dto.IsActive),
+            actorId.Value,
+            idempotencyKey,
+            ct);
+        return result.Success
+            ? Ok(new { id = result.Id, alreadyApplied = result.AlreadyApplied })
+            : result.Error is "Supplier not found." or "Supplier beneficiary not found."
+                ? NotFound(new { error = result.Error })
+                : Conflict(new { error = result.Error });
+    }
+
+    [HttpPost("beneficiary-changes/{id:guid}/decision")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> DecideBeneficiaryChange(
+        Guid id,
+        [FromBody] DecideSupplierBeneficiaryChangeDto dto,
+        CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated user ID is required." });
+
+        var result = await _beneficiaryService.DecideChangeAsync(
+            id, actorId.Value, dto.Decision, dto.Reason, ct);
+        return result.Success
+            ? Ok(new { id = result.Id, alreadyApplied = result.AlreadyApplied })
+            : result.Error == "Beneficiary change request not found."
+                ? NotFound(new { error = result.Error })
+                : Conflict(new { error = result.Error });
+    }
+
     // ─── Purchase Orders ────────────────────────────────────────────
+
+    [HttpGet("requisitions")]
+    public async Task<IActionResult> ListRequisitions(
+        [FromQuery] Guid? venueId,
+        [FromQuery] string? status,
+        CancellationToken ct)
+    {
+        var query = _db.ProcurementRequisitions.AsNoTracking().AsQueryable();
+        if (venueId is not null)
+            query = query.Where(item => item.VenueId == venueId);
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(item => item.Status == status);
+        var requisitions = await query
+            .OrderByDescending(item => item.CreatedAt)
+            .Select(item => new
+            {
+                item.Id,
+                item.VenueId,
+                item.RequestedByUserId,
+                item.DepartmentCode,
+                item.CostCenterCode,
+                item.CurrencyCode,
+                item.EstimatedTotal,
+                item.Title,
+                item.Status,
+                item.SubmittedAt,
+                item.CreatedAt
+            })
+            .ToListAsync(ct);
+        return Ok(requisitions);
+    }
+
+    [HttpGet("requisitions/{id:guid}")]
+    public async Task<IActionResult> GetRequisition(Guid id, CancellationToken ct)
+    {
+        var requisition = await _db.ProcurementRequisitions.AsNoTracking()
+            .Where(item => item.Id == id)
+            .Select(item => new
+            {
+                item.Id,
+                item.VenueId,
+                item.RequestedByUserId,
+                item.DepartmentCode,
+                item.CostCenterCode,
+                item.CurrencyCode,
+                item.EstimatedTotal,
+                item.Title,
+                item.Notes,
+                item.Status,
+                item.SubmittedAt,
+                item.CreatedAt,
+                Lines = _db.ProcurementRequisitionLines
+                    .Where(line => line.RequisitionId == item.Id)
+                    .OrderBy(line => line.CreatedAt)
+                    .Select(line => new
+                    {
+                        line.Id,
+                        line.InventoryItemId,
+                        line.Description,
+                        line.Quantity,
+                        line.Unit,
+                        line.EstimatedUnitCost,
+                        line.EstimatedLineTotal,
+                        line.BudgetCode,
+                        line.CostCenterCode
+                    }).ToList()
+            })
+            .FirstOrDefaultAsync(ct);
+        return requisition is null ? NotFound() : Ok(requisition);
+    }
+
+    [HttpPost("requisitions")]
+    [Authorize(Roles = "Owner,Manager,Staff")]
+    public async Task<IActionResult> CreateRequisition(
+        [FromBody] CreateRequisitionDto dto,
+        CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated user ID is required." });
+        var result = await _procurementWorkflow.CreateRequisitionAsync(
+            new CreateProcurementRequisitionRequest(
+                dto.VenueId,
+                dto.CurrencyCode,
+                dto.Title,
+                dto.Notes,
+                dto.DepartmentCode,
+                dto.CostCenterCode,
+                dto.Lines.Select(line => new ProcurementRequisitionLineRequest(
+                    line.InventoryItemId,
+                    line.Description,
+                    line.Quantity,
+                    line.Unit,
+                    line.EstimatedUnitCost,
+                    line.BudgetCode,
+                    line.CostCenterCode)).ToArray()),
+            actorId.Value,
+            ct);
+        return result.Success
+            ? CreatedAtAction(nameof(GetRequisition), new { id = result.Id }, new { id = result.Id })
+            : Conflict(new { error = result.Error });
+    }
+
+    [HttpPost("requisitions/{id:guid}/submit")]
+    [Authorize(Roles = "Owner,Manager,Staff")]
+    public async Task<IActionResult> SubmitRequisition(
+        Guid id,
+        [FromBody] SubmitRequisitionDto dto,
+        CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated user ID is required." });
+        var result = await _procurementWorkflow.SubmitRequisitionAsync(
+            id, dto.IdempotencyKey, actorId.Value, ct);
+        return result.Success
+            ? Ok(new { id = result.Id, alreadyApplied = result.AlreadyApplied })
+            : result.Error == "Requisition not found."
+                ? NotFound(new { error = result.Error })
+                : Conflict(new { error = result.Error });
+    }
+
+    [HttpGet("approval-inbox")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> GetApprovalInbox(CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated user ID is required." });
+        var roles = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToArray();
+        return Ok(await _procurementWorkflow.GetApprovalInboxAsync(actorId.Value, roles, ct));
+    }
+
+    [HttpPost("requisitions/{id:guid}/decision")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> DecideRequisition(
+        Guid id,
+        [FromBody] DecideRequisitionDto dto,
+        CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated user ID is required." });
+        var roles = User.FindAll(ClaimTypes.Role).Select(claim => claim.Value).ToArray();
+        var result = await _procurementWorkflow.DecideRequisitionAsync(
+            id, actorId.Value, roles, dto.Decision, dto.Reason, ct);
+        return result.Success
+            ? Ok(new { id = result.Id, alreadyApplied = result.AlreadyApplied })
+            : result.Error == "Requisition not found."
+                ? NotFound(new { error = result.Error })
+                : Conflict(new { error = result.Error });
+    }
+
+    [HttpGet("approval-rules")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> ListApprovalRules(CancellationToken ct)
+    {
+        var rules = await _db.ProcurementApprovalRules.AsNoTracking()
+            .OrderBy(item => item.Priority)
+            .ThenBy(item => item.ApprovalStep)
+            .Select(item => new
+            {
+                item.Id,
+                item.VenueId,
+                item.DepartmentCode,
+                item.CurrencyCode,
+                item.MinimumAmount,
+                item.MaximumAmount,
+                item.Priority,
+                item.ApprovalStep,
+                item.ApproverRole,
+                item.IsActive,
+                item.CreatedAt
+            })
+            .ToListAsync(ct);
+        return Ok(rules);
+    }
+
+    [HttpGet("approval-rules/{id:guid}")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> GetApprovalRule(Guid id, CancellationToken ct)
+    {
+        var rule = await _db.ProcurementApprovalRules.AsNoTracking()
+            .Where(item => item.Id == id)
+            .Select(item => new
+            {
+                item.Id,
+                item.VenueId,
+                item.DepartmentCode,
+                item.CurrencyCode,
+                item.MinimumAmount,
+                item.MaximumAmount,
+                item.Priority,
+                item.ApprovalStep,
+                item.ApproverRole,
+                item.IsActive,
+                item.CreatedAt
+            })
+            .FirstOrDefaultAsync(ct);
+        return rule is null ? NotFound() : Ok(rule);
+    }
+
+    [HttpPost("approval-rules")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> CreateApprovalRule(
+        [FromBody] CreateProcurementApprovalRuleDto dto,
+        CancellationToken ct)
+    {
+        var result = await _procurementWorkflow.CreateApprovalRuleAsync(
+            new CreateProcurementApprovalRuleRequest(
+                dto.VenueId,
+                dto.DepartmentCode,
+                dto.CurrencyCode,
+                dto.MinimumAmount,
+                dto.MaximumAmount,
+                dto.Priority,
+                dto.ApprovalStep,
+                dto.ApproverRole),
+            ct);
+        return result.Success
+            ? CreatedAtAction(nameof(GetApprovalRule), new { id = result.Id }, new { id = result.Id })
+            : Conflict(new { error = result.Error });
+    }
 
     [HttpGet("purchase-orders")]
     public async Task<IActionResult> ListPurchaseOrders(
@@ -100,6 +495,7 @@ public class SuppliersController : ControllerBase
             .Select(p => new
             {
                 p.Id, p.VenueId, p.SupplierId,
+                p.RequisitionId, p.CurrencyCode, p.CurrentVersion,
                 SupplierName = p.Supplier!.Name,
                 Status = p.Status.ToString(),
                 p.TotalCost, p.ExpectedDeliveryDate, p.ReceivedAt, p.CreatedAt
@@ -120,7 +516,7 @@ public class SuppliersController : ControllerBase
 
         return Ok(new
         {
-            po.Id, po.VenueId, po.SupplierId,
+            po.Id, po.VenueId, po.SupplierId, po.RequisitionId, po.CurrencyCode, po.CurrentVersion,
             SupplierName = po.Supplier!.Name,
             Status = po.Status.ToString(),
             po.TotalCost, po.Notes, po.ExpectedDeliveryDate,
@@ -140,7 +536,9 @@ public class SuppliersController : ControllerBase
     {
         var result = await _service.CreatePurchaseOrderAsync(
             new CreatePurchaseOrderRequest(dto.VenueId, dto.SupplierId, dto.ExpectedDeliveryDate, dto.Notes,
-                dto.Lines.Select(l => new PurchaseOrderLineRequest(l.InventoryItemId, l.QuantityOrdered, l.UnitCost)).ToList()), ct);
+                dto.Lines.Select(l => new PurchaseOrderLineRequest(l.InventoryItemId, l.QuantityOrdered, l.UnitCost)).ToList(),
+                dto.RequisitionId),
+            CurrentActorId(), ct);
         return result.Success ? Ok(new { id = result.Id }) : Conflict(new { error = result.Error });
     }
 
@@ -148,8 +546,47 @@ public class SuppliersController : ControllerBase
     [Authorize(Roles = "Owner,Manager")]
     public async Task<IActionResult> ReceivePurchaseOrder(Guid id, CancellationToken ct)
     {
-        var result = await _service.ReceivePurchaseOrderAsync(id, ct);
-        return result.Success ? Ok() : Conflict(new { error = result.Error });
+        var result = await _goodsReceiptService.ReceiveRemainingAsync(id, ct);
+        return result.Success
+            ? Ok(new { id = result.Id, journalEntryId = result.JournalEntryId, alreadyApplied = result.AlreadyApplied })
+            : result.Error == "Purchase order not found."
+                ? NotFound(new { error = result.Error })
+                : Conflict(new { error = result.Error });
+    }
+
+    [HttpPost("purchase-orders/{id:guid}/receipts")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> ReceivePurchaseOrderLines(
+        Guid id,
+        [FromBody] ReceivePurchaseOrderDto dto,
+        CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated user ID is required." });
+        var result = await _goodsReceiptService.ReceiveAsync(
+            id,
+            new ReceivePurchaseOrderRequest(
+                dto.IdempotencyKey,
+                dto.ReceiptDate,
+                dto.Lines.Select(line => new ReceivePurchaseOrderLineRequest(
+                    line.PurchaseOrderLineId,
+                    line.QuantityReceived,
+                    line.QuantityAccepted,
+                    line.RejectionNotes)).ToArray(),
+                dto.CloseWithShortage,
+                actorId.Value),
+            ct);
+        return result.Success
+            ? Ok(new
+            {
+                id = result.Id,
+                journalEntryId = result.JournalEntryId,
+                alreadyApplied = result.AlreadyApplied
+            })
+            : result.Error == "Purchase order not found."
+                ? NotFound(new { error = result.Error })
+                : Conflict(new { error = result.Error });
     }
 
     /// <summary>
@@ -162,17 +599,12 @@ public class SuppliersController : ControllerBase
     [Authorize(Roles = "Owner,Manager")]
     public async Task<IActionResult> SubmitPurchaseOrder(Guid id, CancellationToken ct)
     {
-        var rowsAffected = await _db.PurchaseOrders
-            .Where(p => p.Id == id && p.Status == PurchaseOrderStatus.Draft)
-            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PurchaseOrderStatus.Submitted), ct);
-
-        if (rowsAffected > 0)
-            return Ok();
-
-        var exists = await _db.PurchaseOrders.AsNoTracking().AnyAsync(p => p.Id == id, ct);
-        return exists
-            ? Conflict(new { error = "Only a Draft purchase order can be submitted." })
-            : NotFound();
+        var result = await _service.SubmitPurchaseOrderAsync(id, ct);
+        return result.Success
+            ? Ok(new { id = result.Id, alreadyApplied = result.AlreadyApplied })
+            : result.Error == "Purchase order not found."
+                ? NotFound(new { error = result.Error })
+                : Conflict(new { error = result.Error });
     }
 
     [HttpPost("purchase-orders/{id:guid}/cancel")]
@@ -189,6 +621,14 @@ public class SuppliersController : ControllerBase
     public async Task<IActionResult> AutoReorder([FromQuery] Guid venueId, [FromServices] Application.Inventory.InventoryService inventoryService, CancellationToken ct)
     {
         var result = await inventoryService.GenerateAutoReorderAsync(venueId, ct);
-        return Ok(result);
+        return result.Error is null
+            ? Ok(result)
+            : Conflict(new { error = result.Error, result.SkippedItems });
+    }
+
+    private Guid? CurrentActorId()
+    {
+        var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return Guid.TryParse(value, out var userId) ? userId : null;
     }
 }

@@ -1,0 +1,22 @@
+# Procurement foundation decisions
+
+- Approval rules choose the highest priority, then the most venue/department-specific matching scope; equal-priority ties at the same specificity form the approval chain.
+- Existing purchase-order statuses remain unchanged; submission, receipt, and cancellation retain their current API lifecycle.
+- Supplier `Status` is the procurement-facing source of truth and is synchronized with legacy `is_active` to preserve existing consumers.
+- Purchase orders use the tenant finance base currency (falling back to the tenant currency used by the migration backfill when finance settings are absent) and round each line total to that ISO currency's minor units using midpoint-away-from-zero.
+- Existing PO total columns are widened to four fractional digits so currencies with three or four minor units are not truncated; the down migration refuses to narrow if newer values cannot fit the old precision.
+- Commitment movements retain the purchase-order currency and rounded document total; immutable movement rows record commitment, receipt, and release events.
+- `IPostingService` is a DI alias to the existing scoped `FinanceService`, avoiding a parallel journal implementation.
+- Supplier beneficiary changes require an Owner decision; sensitive request snapshots and account numbers are protected with tenant-specific data-protection purposes.
+- Delegations can only have their end time changed after creation; identity/start fields are immutable and every expiry change is captured by the audit trigger.
+- Migration rollback drops the additive procurement tables and columns; operators must back up any data created after migration 167 before applying its down script.
+- Partial receipts keep the existing PO status as `Submitted`; full receipts or explicitly closed shortages within the configured under-tolerance become `Received`.
+- Each receipt posts accepted quantity to inventory and credits GRNI in the same transaction; inventory, GRNI, and variance accounts plus venue-level tolerances must be configured before receiving.
+- Invoice matching clears only the accepted receipt quantity at its accrued unit cost; beyond-tolerance differences remain draft exceptions until a different user approves with a reason.
+- The AP immutability trigger permits only a first journal link when that journal is posted and source-linked to the invoice; invoice terms and established journal links remain immutable.
+- Credit/debit notes against PO-linked invoices retain the source invoice link and may credit the inventory account; they do not reuse the PO link, which is unique to the original supplier invoice.
+- Migration 168 rollback is refused while mappings, receiving/matching/note data, stock source links, or precision-dependent values exist.
+- A payment run contains invoices from one venue and currency and records one item per invoice, keeping bank-account currency and posting dimensions unambiguous.
+- Partial-payment withholding is calculated pro rata from the invoice subtotal against the paid amount and rounded to the currency's minor unit; tax policy owners should confirm this default before production use.
+- Supplier advances are restricted to the tenant base currency until explicit FX valuation and realized/unrealized gain-loss handling is available.
+- Approved requisitions populate PO lines from their approved quantities and costs; those line values remain fixed so the PO cannot diverge from its approval record.

@@ -10,8 +10,14 @@ import {
   type FinanceBankReconciliationDto,
   type FinanceInvoiceDto,
   type FinanceSettingsDto,
+  type ApAgingLineDto,
+  type ApControlBalanceDto,
+  type ApControlReconciliationDto,
+  type ApMatchExceptionDto,
   type PurchaseOrderDto,
   type SupplierDto,
+  type SupplierBeneficiaryDto,
+  type SupplierPaymentRunDto,
   type VenueDto,
 } from '../../lib/services';
 import { EmptyState, LoadingSpinner } from '../../components/shared';
@@ -93,12 +99,29 @@ const emptySettlement = (): SettlementForm => ({
 export function FinanceWorkflows({ accounts, currencies, settings, venues, selectedVenueId }: Props) {
   const defaultCurrencyCode = settings?.baseCurrencyCode ?? '';
   const [section, setSection] = useState<'ar' | 'ap' | 'bank'>('ar');
+  const [apPanel, setApPanel] = useState<'invoices' | 'payments' | 'reconciliation' | 'exceptions'>('invoices');
   const [customers, setCustomers] = useState<CustomerDto[]>([]);
   const [suppliers, setSuppliers] = useState<SupplierDto[]>([]);
+  const [supplierBeneficiaries, setSupplierBeneficiaries] = useState<SupplierBeneficiaryDto[]>([]);
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderDto[]>([]);
   const [selectedApPurchaseOrderId, setSelectedApPurchaseOrderId] = useState('');
   const [arInvoices, setArInvoices] = useState<FinanceInvoiceDto[]>([]);
   const [apInvoices, setApInvoices] = useState<FinanceInvoiceDto[]>([]);
+  const [apAgeing, setApAgeing] = useState<ApAgingLineDto[]>([]);
+  const [apControlBalances, setApControlBalances] = useState<ApControlBalanceDto[]>([]);
+  const [apMatchExceptions, setApMatchExceptions] = useState<ApMatchExceptionDto[]>([]);
+  const [paymentRuns, setPaymentRuns] = useState<SupplierPaymentRunDto[]>([]);
+  const [selectedApReconciliationId, setSelectedApReconciliationId] = useState<string | null>(null);
+  const [selectedApReconciliation, setSelectedApReconciliation] = useState<ApControlReconciliationDto | null>(null);
+  const [apStatementSupplierId, setApStatementSupplierId] = useState('');
+  const [apStatement, setApStatement] = useState<Awaited<ReturnType<typeof financeApi.apSupplierStatement>> | null>(null);
+  const [matchExceptionReasons, setMatchExceptionReasons] = useState<Record<string, string>>({});
+  const [reconcileTransactionIds, setReconcileTransactionIds] = useState<Record<string, string>>({});
+  const [paymentRunForm, setPaymentRunForm] = useState({
+    lines: [{ invoiceId: '', amount: '', beneficiaryId: '' }],
+    bankAccountId: '', paymentDate: localDate(),
+  });
+  const [apReconciliationDate, setApReconciliationDate] = useState(localDate());
   const [bankAccounts, setBankAccounts] = useState<FinanceBankAccountDto[]>([]);
   const [reconciliations, setReconciliations] = useState<FinanceBankReconciliationDto[]>([]);
   const [selectedReconciliation, setSelectedReconciliation] = useState<FinanceBankReconciliationDto | null>(null);
@@ -132,7 +155,10 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
   const load = useCallback(async () => {
     setError(null);
     try {
-      const [customerPage, supplierPage, purchaseOrderPage, arRows, apRows, bankRows, reconciliationRows] = await Promise.all([
+      const [
+        customerPage, supplierPage, purchaseOrderPage, arRows, apRows, bankRows, reconciliationRows,
+        beneficiaryRows, ageingResult, controlBalanceResult, exceptionRows, runRows,
+      ] = await Promise.all([
         customersApi.list({ page: 1, pageSize: 100 }),
         suppliersApi.listSuppliers(true, { page: 1, pageSize: 100 }),
         suppliersApi.listPurchaseOrders({ status: 'Received', page: 1, pageSize: 100 }),
@@ -140,12 +166,22 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
         financeApi.apInvoices(),
         financeApi.bankAccounts(),
         financeApi.bankReconciliations(),
+        suppliersApi.beneficiaries(),
+        financeApi.apAgeing(localDate()),
+        financeApi.apControlBalances(localDate()),
+        financeApi.apMatchExceptions('Open'),
+        financeApi.supplierPaymentRuns(),
       ]);
       setCustomers(customerPage.items);
       setSuppliers(supplierPage.items);
       setPurchaseOrders(purchaseOrderPage.items);
+      setSupplierBeneficiaries(beneficiaryRows);
       setArInvoices(arRows);
       setApInvoices(apRows);
+      setApAgeing(ageingResult.suppliers);
+      setApControlBalances(controlBalanceResult.accounts);
+      setApMatchExceptions(exceptionRows);
+      setPaymentRuns(runRows);
       setBankAccounts(bankRows);
       setReconciliations(reconciliationRows);
       if (selectedReconciliationId) {
@@ -158,6 +194,26 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
       setLoading(false);
     }
   }, [selectedReconciliationId]);
+
+  useEffect(() => {
+    if (!selectedApReconciliationId) {
+      setSelectedApReconciliation(null);
+      return;
+    }
+    void financeApi.apReconciliation(selectedApReconciliationId)
+      .then(setSelectedApReconciliation)
+      .catch(caught => setError(caught instanceof Error ? caught.message : 'AP reconciliation could not be loaded.'));
+  }, [selectedApReconciliationId]);
+
+  useEffect(() => {
+    if (!apStatementSupplierId) {
+      setApStatement(null);
+      return;
+    }
+    void financeApi.apSupplierStatement(apStatementSupplierId)
+      .then(setApStatement)
+      .catch(caught => setError(caught instanceof Error ? caught.message : 'Supplier statement could not be loaded.'));
+  }, [apStatementSupplierId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -300,6 +356,70 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
     }, settlementType === 'ar' ? 'Customer receipt posted.' : 'Supplier payment posted.');
   };
 
+  const createSupplierPaymentRun = () => runAction(async () => {
+    const items = paymentRunForm.lines.map(line => {
+      const invoice = apInvoices.find(item => item.id === line.invoiceId);
+      const supplierId = invoice?.supplierId;
+      if (!invoice || !supplierId || !invoice.venueId)
+        throw new Error('Choose an open supplier invoice with a venue for each payment.');
+      const amount = Number(line.amount);
+      if (!Number.isFinite(amount) || amount <= 0 || amount > invoice.balance)
+        throw new Error('Each payment must be positive and no greater than its invoice balance.');
+      const beneficiary = supplierBeneficiaries.find(item =>
+        item.id === line.beneficiaryId &&
+        item.supplierId === supplierId &&
+        item.currencyCode === invoice.currencyCode);
+      if (!beneficiary)
+        throw new Error('Choose an approved beneficiary for each supplier and invoice currency.');
+      return { invoice, supplierId, beneficiary, amount };
+    });
+    if (items.length === 0 || paymentRunForm.lines.some(line => !line.invoiceId))
+      throw new Error('Choose at least one open supplier invoice.');
+    if (new Set(items.map(item => item.invoice.id)).size !== items.length)
+      throw new Error('An invoice can only appear once in a payment run.');
+    const firstItem = items[0];
+    if (!firstItem) throw new Error('Choose at least one open supplier invoice.');
+    const invoice = firstItem.invoice;
+    const venueId = invoice.venueId;
+    if (!venueId || items.some(item => item.invoice.venueId !== venueId || item.invoice.currencyCode !== invoice.currencyCode))
+      throw new Error('All invoices in a payment run must share the same venue and currency.');
+    const bank = activeBankAccounts.find(item => item.id === paymentRunForm.bankAccountId);
+    if (!bank || bank.currencyCode !== invoice.currencyCode)
+      throw new Error('Choose an active bank account in the invoice currency.');
+    await financeApi.createSupplierPaymentRun({
+      idempotencyKey: crypto.randomUUID(),
+      bankAccountId: bank.id,
+      venueId,
+      currencyCode: invoice.currencyCode,
+      paymentDate: paymentRunForm.paymentDate,
+      items: items.map(({ invoice: selectedInvoice, supplierId, beneficiary, amount }) => ({
+        supplierId,
+        beneficiaryId: beneficiary.id,
+        amount,
+        invoiceId: selectedInvoice.id,
+        isAdvance: false,
+      })),
+    });
+    setPaymentRunForm({
+      lines: [{ invoiceId: '', amount: '', beneficiaryId: '' }],
+      bankAccountId: '', paymentDate: localDate(),
+    });
+  }, 'Supplier payment run created. A different user must approve and release it.');
+
+  const createApReconciliation = () => runAction(async () => {
+    const result = await financeApi.createApReconciliation(apReconciliationDate);
+    setSelectedApReconciliationId(result.id);
+  }, 'AP control-account reconciliation prepared.');
+
+  const resolveMatchException = (id: string) => {
+    const reason = matchExceptionReasons[id]?.trim();
+    if (!reason) {
+      setError('Enter an approval reason before resolving the match exception.');
+      return;
+    }
+    return runAction(() => financeApi.resolveApMatchException(id, reason), 'Match exception resolved.');
+  };
+
   const createBankAccount = () => runAction(async () => {
     if (!bankAccountForm.currencyCode) throw new Error('Select a supported currency before creating the bank account.');
     await financeApi.createBankAccount({
@@ -427,6 +547,21 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
 
       {section === 'ap' && (
         <div className="space-y-5">
+          <nav className="flex flex-wrap gap-2" aria-label="Accounts payable workflows">
+            {([
+              ['invoices', 'Invoices'],
+              ['payments', 'Payment runs'],
+              ['reconciliation', 'Ageing & reconciliation'],
+              ['exceptions', 'Match exceptions'],
+            ] as const).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={apPanel === id} onClick={() => setApPanel(id)}
+                className={`rounded-lg px-3 py-2 text-sm font-medium ${apPanel === id ? 'bg-gray-900 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          {apPanel === 'invoices' && <div className="space-y-5">
           {editingApDraftId && (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
               Editing draft AP invoice. Assign GL accounts, review totals, then save draft or post it from the table.
@@ -467,18 +602,266 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
           <InvoiceTable
             type="ap" invoices={apInvoices}
             parties={suppliers.map(supplier => ({ id: supplier.id, name: supplier.name }))}
-            saving={saving} onSettle={invoice => {
-              setSettlementInvoiceId(invoice.id);
-              setSettlementType('ap');
-              setSettlementForm({ ...emptySettlement(), invoiceAmount: String(invoice.balance) });
-            }}
+            saving={saving}
             onEditDraft={invoice => { void editApDraft(invoice); }}
             onPostDraft={invoice => { void postApDraft(invoice); }}
           />
-          {settlementType === 'ap' && settlementInvoiceId && (
-            <SettlementEditor invoice={apInvoices.find(item => item.id === settlementInvoiceId)!}
-              bankAccounts={activeBankAccounts} form={settlementForm} onChange={setSettlementForm}
-              onSubmit={settleInvoice} saving={saving} />
+          </div>}
+
+          {apPanel === 'payments' && <div className="space-y-5">
+            <div className="card space-y-4 p-5">
+              <div>
+                <h2 className="font-semibold">Create supplier payment run</h2>
+                <p className="text-sm text-gray-500">Combine due invoices for one venue and currency. Payouts use the tenant’s configured provider; the creator cannot approve, release, or reconcile this run.</p>
+              </div>
+              <div className="space-y-3">
+                {paymentRunForm.lines.map((line, index) => {
+                  const firstInvoice = apInvoices.find(item => item.id === paymentRunForm.lines[0]?.invoiceId);
+                  const invoice = apInvoices.find(item => item.id === line.invoiceId);
+                  const openInvoices = apInvoices.filter(candidate =>
+                    candidate.balance > 0 &&
+                    ['Open', 'Partial'].includes(candidate.status) &&
+                    candidate.supplierId &&
+                    (!firstInvoice || (candidate.venueId === firstInvoice.venueId && candidate.currencyCode === firstInvoice.currencyCode)) &&
+                    !paymentRunForm.lines.some((other, otherIndex) => otherIndex !== index && other.invoiceId === candidate.id));
+                  return (
+                    <div className="grid gap-3 md:grid-cols-4" key={index}>
+                      <select className="input-field" aria-label={`Invoice to pay ${index + 1}`} value={line.invoiceId}
+                        onChange={event => {
+                          const selectedInvoice = apInvoices.find(item => item.id === event.target.value);
+                          setPaymentRunForm(form => ({
+                            ...form,
+                            bankAccountId: index === 0 ? '' : form.bankAccountId,
+                            lines: form.lines.map((current, currentIndex) => currentIndex === index
+                              ? { invoiceId: event.target.value, amount: selectedInvoice ? String(selectedInvoice.balance) : '', beneficiaryId: '' }
+                              : current),
+                          }));
+                        }}>
+                        <option value="">Select open AP invoice</option>
+                        {openInvoices.map(candidate => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.invoiceNumber ?? candidate.id.slice(0, 8)} · {suppliers.find(item => item.id === candidate.supplierId)?.name ?? 'Supplier'} · {candidate.balance.toFixed(2)} {candidate.currencyCode}
+                          </option>
+                        ))}
+                      </select>
+                      <input className="input-field" type="number" min="0.0001" step="0.0001" aria-label={`Payment amount ${index + 1}`}
+                        placeholder="Payment amount" value={line.amount}
+                        onChange={event => setPaymentRunForm(form => ({
+                          ...form,
+                          lines: form.lines.map((current, currentIndex) => currentIndex === index ? { ...current, amount: event.target.value } : current),
+                        }))} />
+                      <select className="input-field" aria-label={`Approved supplier beneficiary ${index + 1}`} value={line.beneficiaryId}
+                        onChange={event => setPaymentRunForm(form => ({
+                          ...form,
+                          lines: form.lines.map((current, currentIndex) => currentIndex === index ? { ...current, beneficiaryId: event.target.value } : current),
+                        }))}>
+                        <option value="">Approved beneficiary</option>
+                        {supplierBeneficiaries.filter(beneficiary =>
+                          invoice && beneficiary.supplierId === invoice.supplierId && beneficiary.currencyCode === invoice.currencyCode)
+                          .map(beneficiary => <option key={beneficiary.id} value={beneficiary.id}>{beneficiary.label} · {beneficiary.accountNumberMasked}</option>)}
+                      </select>
+                      {paymentRunForm.lines.length > 1 && <button className="btn-secondary" type="button" onClick={() => setPaymentRunForm(form => ({
+                        ...form,
+                        lines: form.lines.filter((_, currentIndex) => currentIndex !== index),
+                      }))}>Remove</button>}
+                    </div>
+                  );
+                })}
+                <button className="text-sm text-brand-700 hover:text-brand-800" type="button" onClick={() => setPaymentRunForm(form => ({
+                  ...form,
+                  lines: [...form.lines, { invoiceId: '', amount: '', beneficiaryId: '' }],
+                }))}>+ Add invoice</button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <select className="input-field" aria-label="Payout bank account" value={paymentRunForm.bankAccountId}
+                  onChange={event => setPaymentRunForm(form => ({ ...form, bankAccountId: event.target.value }))}>
+                  <option value="">Bank account</option>
+                  {activeBankAccounts.filter(account => {
+                    const invoice = apInvoices.find(item => item.id === paymentRunForm.lines[0]?.invoiceId);
+                    return !invoice || account.currencyCode === invoice.currencyCode;
+                  }).map(account => <option key={account.id} value={account.id}>{account.name} · {account.currencyCode}</option>)}
+                </select>
+                <input className="input-field" type="date" aria-label="Payment date" value={paymentRunForm.paymentDate}
+                  onChange={event => setPaymentRunForm(form => ({ ...form, paymentDate: event.target.value }))} />
+              </div>
+              <button className="btn-primary" disabled={saving || !paymentRunForm.bankAccountId || paymentRunForm.lines.some(line => !line.invoiceId || !line.beneficiaryId || Number(line.amount) <= 0)}
+                onClick={createSupplierPaymentRun}>Create payment run</button>
+            </div>
+
+            <div className="space-y-3">
+              <h2 className="font-semibold">Payment runs</h2>
+              {paymentRuns.length === 0 ? <EmptyState title="No payment runs" description="Create a run after selecting an open supplier invoice." /> :
+                paymentRuns.map(run => (
+                  <div key={run.id} className="card space-y-3 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-medium">Run {run.id.slice(0, 8)} · {run.paymentDate}</h3>
+                        <p className="text-sm text-gray-500">{run.status} · {run.items.length} payment(s) · {run.currencyCode}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        {run.status === 'Draft' && <button className="btn-secondary" disabled={saving} onClick={() => void runAction(
+                          () => financeApi.approveSupplierPaymentRun(run.id), 'Payment run approved.',
+                        )}>Approve</button>}
+                        {run.status === 'Approved' && <button className="btn-primary" disabled={saving} onClick={() => void runAction(
+                          () => financeApi.releaseSupplierPaymentRun(run.id), 'Payment run released to the tenant provider.',
+                        )}>Release payouts</button>}
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="text-xs uppercase text-gray-500"><tr>
+                          <th className="py-2">Supplier</th><th className="py-2">Invoice</th><th className="py-2">Amount</th><th className="py-2">Withholding</th><th className="py-2">Net payout</th><th className="py-2">Status</th><th className="py-2">Action</th>
+                        </tr></thead>
+                        <tbody className="divide-y divide-gray-100">{run.items.map(item => (
+                          <tr key={item.id}>
+                            <td className="py-2">{item.supplierName ?? suppliers.find(supplier => supplier.id === item.supplierId)?.name ?? 'Supplier'}</td>
+                            <td className="py-2">{item.invoiceNumber ?? 'Advance'}</td>
+                            <td className="py-2 tabular-nums">{item.invoiceAmount.toFixed(2)} {item.currencyCode}</td>
+                            <td className="py-2 tabular-nums">{item.withholdingAmount.toFixed(2)}</td>
+                            <td className="py-2 tabular-nums">{item.netAmount.toFixed(2)}</td>
+                            <td className="py-2">{item.status}{item.error && <p className="text-xs text-red-700">{item.error}</p>}</td>
+                            <td className="py-2">
+                              {item.status === 'Failed' && <button className="text-sm font-medium text-brand-700 hover:underline" disabled={saving}
+                                onClick={() => void runAction(() => financeApi.retrySupplierPayment(run.id, item.id), 'Failed payout retry submitted.')}>Retry</button>}
+                              {item.status === 'Submitted' && <button className="text-sm font-medium text-brand-700 hover:underline" disabled={saving}
+                                onClick={() => void runAction(() => financeApi.refreshSupplierPayment(run.id, item.id), 'Provider status refreshed.')}>Check status</button>}
+                              {item.status === 'Confirmed' && selectedReconciliation?.transactions?.some(transaction =>
+                                transaction.matchedJournalLineId && transaction.reconciledAt &&
+                                selectedReconciliation.bankAccountId === run.bankAccountId) && (
+                                <div className="flex min-w-56 gap-2">
+                                  <select className="input-field" aria-label={`Matched bank transaction for payment ${item.id}`}
+                                    value={reconcileTransactionIds[item.id] ?? ''}
+                                    onChange={event => setReconcileTransactionIds(current => ({ ...current, [item.id]: event.target.value }))}>
+                                    <option value="">Select matched statement entry</option>
+                                    {selectedReconciliation.transactions?.filter(transaction => transaction.matchedJournalLineId && transaction.reconciledAt)
+                                      .map(transaction => <option key={transaction.id} value={transaction.id}>{transaction.transactionDate} · {transaction.amount.toFixed(2)} · {transaction.externalReference ?? transaction.description ?? transaction.id.slice(0, 8)}</option>)}
+                                  </select>
+                                  <button className="text-xs font-medium text-brand-700 disabled:opacity-50" disabled={saving || !reconcileTransactionIds[item.id]}
+                                    onClick={() => void runAction(
+                                      () => financeApi.reconcileSupplierPayment(run.id, item.id, reconcileTransactionIds[item.id] ?? ''),
+                                      'Supplier payment reconciled.',
+                                    )}>Reconcile</button>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        ))}</tbody>
+                      </table>
+                    </div>
+                    {run.approvedByUserId && <p className="text-xs text-gray-500">Approved by {run.approvedByUserId} · released by {run.releasedByUserId ?? '—'}</p>}
+                  </div>
+                ))}
+            </div>
+          </div>}
+
+          {apPanel === 'reconciliation' && <div className="space-y-5">
+            <div className="card space-y-4 p-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold">Accounts payable ageing</h2>
+                  <p className="text-sm text-gray-500">Open supplier balances grouped by days past due.</p>
+                </div>
+                <select className="input-field" aria-label="Supplier statement" value={apStatementSupplierId}
+                  onChange={event => setApStatementSupplierId(event.target.value)}>
+                  <option value="">Select supplier statement</option>
+                  {suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+                </select>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="text-xs uppercase text-gray-500"><tr>
+                    <th className="py-2">Supplier</th><th className="py-2">Currency</th><th className="py-2">Current</th><th className="py-2">1–30</th><th className="py-2">31–60</th><th className="py-2">61–90</th><th className="py-2">Over 90</th><th className="py-2">Total</th>
+                  </tr></thead>
+                  <tbody className="divide-y divide-gray-100">{apAgeing.map(line => (
+                    <tr key={`${line.supplierId}-${line.currencyCode}`}>
+                      <td className="py-2">{line.supplierName}</td><td className="py-2">{line.currencyCode}</td>
+                      <td className="py-2 tabular-nums">{line.current.toFixed(2)}</td><td className="py-2 tabular-nums">{line.days1To30.toFixed(2)}</td>
+                      <td className="py-2 tabular-nums">{line.days31To60.toFixed(2)}</td><td className="py-2 tabular-nums">{line.days61To90.toFixed(2)}</td>
+                      <td className="py-2 tabular-nums">{line.over90.toFixed(2)}</td><td className="py-2 tabular-nums font-medium">{line.total.toFixed(2)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+                {apAgeing.length === 0 && <p className="py-3 text-sm text-gray-500">No open AP balances as of today.</p>}
+              </div>
+            </div>
+
+            {apStatement && (
+              <div className="card space-y-3 p-5">
+                <h2 className="font-semibold">Supplier statement · {suppliers.find(item => item.id === apStatementSupplierId)?.name}</h2>
+                {apStatement.entries.length === 0 ? <p className="text-sm text-gray-500">No posted movements found for this supplier.</p> : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="text-xs uppercase text-gray-500"><tr><th className="py-2">Date</th><th className="py-2">Source</th><th className="py-2">Journal</th><th className="py-2">Document amount</th><th className="py-2">Base amount</th></tr></thead>
+                      <tbody className="divide-y divide-gray-100">{apStatement.entries.map(entry => (
+                        <tr key={entry.id}><td className="py-2">{entry.postingDate}</td><td className="py-2">{entry.sourceType} · {entry.sourceId.slice(0, 8)}</td>
+                          <td className="py-2">{entry.journalEntryId.slice(0, 8)}</td>
+                          <td className="py-2 tabular-nums">{entry.signedDocumentAmount.toFixed(2)} {entry.currencyCode}</td>
+                          <td className="py-2 tabular-nums">{entry.signedBaseAmount.toFixed(2)}</td></tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="card space-y-4 p-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div><h2 className="font-semibold">AP control-account reconciliation</h2><p className="text-sm text-gray-500">Compare posted supplier subledger movements to GL AP control balances.</p></div>
+                <div className="flex gap-2">
+                  <input className="input-field" type="date" aria-label="AP reconciliation date" value={apReconciliationDate}
+                    onChange={event => setApReconciliationDate(event.target.value)} />
+                  <button className="btn-primary" disabled={saving || !apReconciliationDate} onClick={createApReconciliation}>Prepare reconciliation</button>
+                </div>
+              </div>
+              {apControlBalances.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="text-xs uppercase text-gray-500"><tr><th className="py-2">Account</th><th className="py-2">Subledger</th><th className="py-2">GL</th><th className="py-2">Variance</th></tr></thead>
+                    <tbody className="divide-y divide-gray-100">{apControlBalances.map(line => (
+                      <tr key={line.accountId}><td className="py-2">{line.accountCode} · {line.accountName}</td>
+                        <td className="py-2 tabular-nums">{line.subledgerBalance.toFixed(2)}</td>
+                        <td className="py-2 tabular-nums">{line.generalLedgerBalance.toFixed(2)}</td>
+                        <td className={`py-2 tabular-nums ${line.variance === 0 ? 'text-green-700' : 'text-red-700'}`}>{line.variance.toFixed(2)}</td></tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              )}
+              {selectedApReconciliation && (
+                <div className="space-y-3 border-t border-gray-200 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div><h3 className="font-medium">Reconciliation {selectedApReconciliation.asOfDate}</h3>
+                      <p className="text-sm text-gray-500">{selectedApReconciliation.status} · prepared by {selectedApReconciliation.createdByUserId}</p></div>
+                    {selectedApReconciliation.status === 'Open' && <button className="btn-secondary" disabled={saving}
+                      onClick={() => void runAction(() => financeApi.signOffApReconciliation(selectedApReconciliation.id, null), 'AP reconciliation signed off.')}>Sign off</button>}
+                  </div>
+                  {selectedApReconciliation.lines.map(line => (
+                    <p key={line.accountId} className="text-sm">{line.accountCode} · {line.accountName}: subledger {line.subledgerBalance.toFixed(2)}, GL {line.generalLedgerBalance.toFixed(2)}, variance {line.variance.toFixed(2)}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>}
+
+          {apPanel === 'exceptions' && (
+            <div className="space-y-3">
+              <div><h2 className="font-semibold">Three-way match exceptions</h2><p className="text-sm text-gray-500">Review mismatches before approving the linked AP invoice.</p></div>
+              {apMatchExceptions.length === 0 ? <EmptyState title="No open match exceptions" description="Invoice quantity or price variances will appear here for review." /> :
+                apMatchExceptions.map(exception => (
+                  <div key={exception.id} className="card space-y-3 p-4">
+                    <div className="flex flex-wrap justify-between gap-3">
+                      <div><h3 className="font-medium">{exception.supplierName} · {exception.invoiceNumber ?? exception.invoiceId.slice(0, 8)}</h3>
+                        <p className="text-sm text-gray-600">{exception.exceptionType}: {exception.details}</p></div>
+                      <span className="text-xs text-amber-800">{exception.status}</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <input className="input-field flex-1" aria-label={`Resolution reason for ${exception.invoiceNumber ?? exception.id}`}
+                        placeholder="Approval reason" value={matchExceptionReasons[exception.id] ?? ''}
+                        onChange={event => setMatchExceptionReasons(current => ({ ...current, [exception.id]: event.target.value }))} />
+                      <button className="btn-secondary" disabled={saving} onClick={() => void resolveMatchException(exception.id)}>Resolve</button>
+                    </div>
+                  </div>
+                ))}
+            </div>
           )}
         </div>
       )}
@@ -679,7 +1062,7 @@ function InvoiceTable({
   invoices: FinanceInvoiceDto[];
   parties: { id: string; name: string }[];
   saving: boolean;
-  onSettle: (invoice: FinanceInvoiceDto) => void;
+  onSettle?: (invoice: FinanceInvoiceDto) => void;
   onEditDraft?: (invoice: FinanceInvoiceDto) => void;
   onPostDraft?: (invoice: FinanceInvoiceDto) => void;
 }) {
@@ -699,7 +1082,7 @@ function InvoiceTable({
           <td className="px-4 py-3">{invoice.status}</td>
           <td className="px-4 py-3">
             <div className="flex gap-3">
-              {invoice.balance > 0 && invoice.status !== 'Draft' && <button className="text-xs font-medium text-brand-700" disabled={saving} onClick={() => onSettle(invoice)}>{type === 'ar' ? 'Receive' : 'Pay'}</button>}
+              {invoice.balance > 0 && invoice.status !== 'Draft' && onSettle && <button className="text-xs font-medium text-brand-700" disabled={saving} onClick={() => onSettle(invoice)}>{type === 'ar' ? 'Receive' : 'Pay'}</button>}
               {type === 'ap' && invoice.status === 'Draft' && onEditDraft && <button className="text-xs font-medium text-brand-700" disabled={saving} onClick={() => onEditDraft(invoice)}>Edit</button>}
               {type === 'ap' && invoice.status === 'Draft' && onPostDraft && <button className="text-xs font-medium text-green-700" disabled={saving} onClick={() => onPostDraft(invoice)}>Post</button>}
             </div>

@@ -153,9 +153,89 @@ public class ApInvoice : IMustHaveTenant
     public Guid? TaxAccountId { get; set; }
     public Guid? JournalEntryId { get; set; }
     public Guid? PurchaseOrderId { get; set; }
+    public string DocumentType { get; set; } = "Invoice";
+    public Guid? OriginalInvoiceId { get; set; }
+    public Guid? CreatedByUserId { get; set; }
     public Guid? IdempotencyKey { get; set; }
     public string? RequestHash { get; set; }
     public string? Memo { get; set; }
+}
+
+public class PurchaseOrderReceipt : IMustHaveTenant
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid VenueId { get; set; }
+    public Guid PurchaseOrderId { get; set; }
+    public DateOnly ReceiptDate { get; set; }
+    public string CurrencyCode { get; set; } = string.Empty;
+    public string Status { get; set; } = "Posted";
+    public Guid IdempotencyKey { get; set; }
+    public string RequestHash { get; set; } = string.Empty;
+    public Guid? JournalEntryId { get; set; }
+    public Guid? ReceivedByUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public class PurchaseOrderReceiptLine : IMustHaveTenant
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ReceiptId { get; set; }
+    public Guid PurchaseOrderLineId { get; set; }
+    public decimal QuantityReceived { get; set; }
+    public decimal QuantityAccepted { get; set; }
+    public decimal QuantityRejected { get; set; }
+    public decimal UnitCost { get; set; }
+    public decimal ExtendedCost { get; set; }
+    public string QualityStatus { get; set; } = "Accepted";
+    public string? RejectionNotes { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public class ProcurementAccountMapping : IMustHaveTenant
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid? VenueId { get; set; }
+    public Guid InventoryAssetAccountId { get; set; }
+    public Guid GrniAccountId { get; set; }
+    public Guid PriceVarianceAccountId { get; set; }
+    public Guid? WithholdingLiabilityAccountId { get; set; }
+    public Guid? SupplierAdvanceAccountId { get; set; }
+    public decimal QuantityOverTolerancePercent { get; set; }
+    public decimal QuantityUnderTolerancePercent { get; set; }
+    public decimal PriceTolerancePercent { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public class ApInvoiceLine : IMustHaveTenant
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid InvoiceId { get; set; }
+    public int LineNumber { get; set; }
+    public Guid PurchaseOrderLineId { get; set; }
+    public Guid ReceiptLineId { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal LineTotal { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public class ApInvoiceMatchException : IMustHaveTenant
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid InvoiceId { get; set; }
+    public string ExceptionType { get; set; } = string.Empty;
+    public string Details { get; set; } = string.Empty;
+    public string Status { get; set; } = "Open";
+    public string? ResolutionReason { get; set; }
+    public Guid? ResolvedByUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ResolvedAt { get; set; }
 }
 
 public class ArReceipt : IMustHaveTenant
@@ -197,6 +277,8 @@ public class ApPayment : IMustHaveTenant
     public decimal? InvoiceSettlementFxRate { get; set; }
     public decimal? BaseAmount { get; set; }
     public decimal? CarryingBaseAmount { get; set; }
+    public decimal WithholdingAmount { get; set; }
+    public Guid? WithholdingAccountId { get; set; }
     public Guid? JournalEntryId { get; set; }
     public Guid? IdempotencyKey { get; set; }
     public string? RequestHash { get; set; }

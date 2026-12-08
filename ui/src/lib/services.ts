@@ -1624,8 +1624,69 @@ export interface PurchaseOrderDetailDto extends PurchaseOrderDto {
   notes: string | null;
   lines: { id: string; inventoryItemId: string; itemName: string; quantityOrdered: number; quantityReceived: number; unitCost: number; lineTotal: number }[];
 }
+export interface SupplierBeneficiaryDto {
+  id: string;
+  supplierId: string;
+  label: string;
+  provider: string;
+  partnerCode: string;
+  currencyCode: string;
+  accountNumberMasked: string;
+  isActive: boolean;
+}
+export interface ProcurementRequisitionDto {
+  id: string;
+  venueId: string;
+  requestedByUserId: string;
+  departmentCode: string | null;
+  costCenterCode: string | null;
+  currencyCode: string;
+  estimatedTotal: number;
+  title: string;
+  notes?: string | null;
+  status: string;
+  submittedAt: string | null;
+  createdAt: string;
+  lines?: {
+    id: string;
+    inventoryItemId: string | null;
+    description: string;
+    quantity: number;
+    unit: string | null;
+    estimatedUnitCost: number;
+    estimatedLineTotal: number;
+    budgetCode: string | null;
+    costCenterCode: string | null;
+  }[];
+}
+export interface ProcurementApprovalRuleDto {
+  id: string;
+  venueId: string | null;
+  departmentCode: string | null;
+  currencyCode: string;
+  minimumAmount: number;
+  maximumAmount: number | null;
+  priority: number;
+  approvalStep: number;
+  approverRole: string;
+  isActive: boolean;
+  createdAt: string;
+}
+export interface GoodsReceiptRequest {
+  idempotencyKey: string;
+  receiptDate: string;
+  closeWithShortage: boolean;
+  lines: {
+    purchaseOrderLineId: string;
+    quantityReceived: number;
+    quantityAccepted: number;
+    rejectionNotes: string | null;
+  }[];
+}
 
 export const suppliersApi = {
+  currencies: () =>
+    api.get<{ code: string; name: string; minorUnits: string }[]>('/suppliers/currencies'),
   listSuppliers: (activeOnly = true, params?: { page?: number; pageSize?: number }) =>
     api.getPaged<PagedResponse<SupplierDto>>('/suppliers', stripUndefined({ activeOnly, ...params })),
 
@@ -1634,6 +1695,33 @@ export const suppliersApi = {
 
   createSupplier: (data: { name: string; contactName?: string; email?: string; phone?: string; address?: string; notes?: string }) =>
     api.post<{ id: string }>('/suppliers', data),
+  beneficiaries: () =>
+    api.get<SupplierBeneficiaryDto[]>('/suppliers/beneficiaries'),
+  listRequisitions: (params?: { venueId?: string; status?: string }) =>
+    api.get<ProcurementRequisitionDto[]>('/suppliers/requisitions', stripUndefined(params)),
+  getRequisition: (id: string) =>
+    api.get<ProcurementRequisitionDto>(`/suppliers/requisitions/${id}`),
+  createRequisition: (data: {
+    venueId: string; currencyCode: string; title: string; notes: string | null;
+    departmentCode: string | null; costCenterCode: string | null;
+    lines: {
+      inventoryItemId: string; description: string; quantity: number; unit: string | null;
+      estimatedUnitCost: number; budgetCode: string | null; costCenterCode: string | null;
+    }[];
+  }) => api.post<{ id: string }>('/suppliers/requisitions', data),
+  submitRequisition: (id: string, idempotencyKey: string) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(`/suppliers/requisitions/${id}/submit`, { idempotencyKey }),
+  approvalInbox: () =>
+    api.get<{
+      id: string; documentType: string; documentId: string; approvalStep: number; approverRole: string;
+      requisition: ProcurementRequisitionDto;
+    }[]>('/suppliers/approval-inbox'),
+  decideRequisition: (id: string, decision: 'Approved' | 'Rejected', reason: string | null) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(`/suppliers/requisitions/${id}/decision`, { decision, reason }),
+  approvalRules: () =>
+    api.get<ProcurementApprovalRuleDto[]>('/suppliers/approval-rules'),
+  createApprovalRule: (data: Omit<ProcurementApprovalRuleDto, 'id' | 'isActive' | 'createdAt'>) =>
+    api.post<{ id: string }>('/suppliers/approval-rules', data),
 
   listPurchaseOrders: (params?: { venueId?: string; supplierId?: string; status?: string; page?: number; pageSize?: number }) =>
     api.getPaged<PagedResponse<PurchaseOrderDto>>('/suppliers/purchase-orders', stripUndefined(params)),
@@ -1641,14 +1729,16 @@ export const suppliersApi = {
   getPurchaseOrder: (id: string) =>
     api.get<PurchaseOrderDetailDto>(`/suppliers/purchase-orders/${id}`),
 
-  createPurchaseOrder: (data: { venueId: string; supplierId: string; expectedDeliveryDate: string; notes?: string; lines: { inventoryItemId: string; quantityOrdered: number; unitCost: number }[] }) =>
+  createPurchaseOrder: (data: { venueId: string; supplierId: string; expectedDeliveryDate: string; notes?: string; requisitionId?: string | null; lines: { inventoryItemId: string; quantityOrdered: number; unitCost: number }[] }) =>
     api.post<{ id: string }>('/suppliers/purchase-orders', data),
 
   submitPurchaseOrder: (id: string) =>
     api.post<void>(`/suppliers/purchase-orders/${id}/submit`),
 
   receivePurchaseOrder: (id: string) =>
-    api.post<void>(`/suppliers/purchase-orders/${id}/receive`),
+    api.post<{ id: string; journalEntryId: string | null; alreadyApplied: boolean }>(`/suppliers/purchase-orders/${id}/receive`),
+  receivePurchaseOrderLines: (id: string, data: GoodsReceiptRequest) =>
+    api.post<{ id: string; journalEntryId: string | null; alreadyApplied: boolean }>(`/suppliers/purchase-orders/${id}/receipts`, data),
 
   cancelPurchaseOrder: (id: string) =>
     api.post<void>(`/suppliers/purchase-orders/${id}/cancel`),
@@ -2433,6 +2523,107 @@ export interface FinanceExchangeRateDto {
   createdAt: string;
 }
 
+export interface ApAgingLineDto {
+  supplierId: string;
+  supplierName: string;
+  currencyCode: string;
+  current: number;
+  days1To30: number;
+  days31To60: number;
+  days61To90: number;
+  over90: number;
+  total: number;
+}
+
+export interface ApControlBalanceDto {
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  subledgerBalance: number;
+  generalLedgerBalance: number;
+  variance: number;
+}
+
+export interface ApMatchExceptionDto {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string | null;
+  supplierId: string;
+  supplierName: string;
+  venueId: string | null;
+  exceptionType: string;
+  details: string;
+  status: string;
+  resolutionReason: string | null;
+  resolvedByUserId: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+  createdByUserId: string | null;
+}
+
+export interface SupplierPaymentRunItemDto {
+  id: string;
+  supplierId: string;
+  supplierName: string | null;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  beneficiaryId: string;
+  beneficiaryLabel?: string | null;
+  isAdvance: boolean;
+  invoiceAmount: number;
+  withholdingAmount: number;
+  netAmount: number;
+  currencyCode: string;
+  status: string;
+  error: string | null;
+  advanceId?: string | null;
+  journalEntryId: string | null;
+  bankTransactionId?: string | null;
+  attempts?: {
+    id: string;
+    attemptNumber: number;
+    provider: string;
+    transactionId: string;
+    providerReference: string | null;
+    amount: number;
+    currencyCode: string;
+    status: string;
+    error: string | null;
+    createdAt: string;
+    updatedAt: string;
+    events: { status: string; detail: string | null; actorUserId: string; createdAt: string }[];
+  }[];
+}
+
+export interface SupplierPaymentRunDto {
+  id: string;
+  venueId: string | null;
+  bankAccountId: string;
+  currencyCode: string;
+  paymentDate: string;
+  status: string;
+  createdByUserId: string;
+  approvedByUserId: string | null;
+  releasedByUserId: string | null;
+  createdAt: string;
+  approvedAt: string | null;
+  releasedAt: string | null;
+  items: SupplierPaymentRunItemDto[];
+}
+
+export interface ApControlReconciliationDto {
+  id: string;
+  asOfDate: string;
+  status: string;
+  createdByUserId: string;
+  createdAt: string;
+  signedOffByUserId: string | null;
+  signedOffAt: string | null;
+  signoffNote: string | null;
+  lines: (ApControlBalanceDto & { accountId: string })[];
+  events: { eventType: string; actorUserId: string; note: string | null; createdAt: string }[];
+}
+
 export const financeApi = {
   settings: () => api.get<FinanceSettingsDto>('/finance/settings'),
   updateSettings: (data: FinanceSettingsDto) => api.put<{ id: string; alreadyApplied: boolean }>('/finance/settings', data),
@@ -2516,8 +2707,52 @@ export const financeApi = {
   postDraftApInvoice: (id: string) => api.post<{ id: string }>(`/finance/ap/invoices/${id}/post`, {}),
   payApInvoice: (id: string, data: {
     idempotencyKey: string; bankAccountId: string; invoiceAmount: number; amount: number; transactionDate: string;
-    paymentMethod: string | null; reference: string | null;
+    paymentMethod: string | null; reference: string | null; withholdingAmount?: number; withholdingAccountId?: string | null;
   }) => api.post<{ id: string; alreadyApplied: boolean }>(`/finance/ap/invoices/${id}/payments`, data),
+  apAgeing: (asOf?: string) =>
+    api.get<{ asOf: string; suppliers: ApAgingLineDto[] }>('/finance/ap/ageing', stripUndefined({ asOf })),
+  apSupplierStatement: (supplierId: string, from?: string, to?: string) =>
+    api.get<{
+      supplierId: string; from: string | null; to: string | null;
+      entries: {
+        id: string; sourceType: string; sourceId: string; journalEntryId: string; accountId: string;
+        currencyCode: string; signedDocumentAmount: number; signedBaseAmount: number; postingDate: string;
+      }[];
+    }>(`/finance/ap/suppliers/${supplierId}/statement`, stripUndefined({ from, to })),
+  apControlBalances: (asOf?: string) =>
+    api.get<{ asOf: string; accounts: ApControlBalanceDto[] }>('/finance/ap/control-balances', stripUndefined({ asOf })),
+  createApReconciliation: (asOf: string) =>
+    api.post<{ id: string; alreadyApplied?: boolean }>(`/finance/ap/reconciliations?asOf=${encodeURIComponent(asOf)}`),
+  apReconciliation: (id: string) =>
+    api.get<ApControlReconciliationDto>(`/finance/ap/reconciliations/${id}`),
+  signOffApReconciliation: (id: string, note: string | null) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(`/finance/ap/reconciliations/${id}/sign-off`, { note }),
+  apMatchExceptions: (status?: string) =>
+    api.get<ApMatchExceptionDto[]>('/finance/ap/match-exceptions', stripUndefined({ status })),
+  resolveApMatchException: (id: string, reason: string) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(`/finance/ap/match-exceptions/${id}/resolve`, { reason }),
+  supplierPaymentRuns: () =>
+    api.get<SupplierPaymentRunDto[]>('/finance/ap/payment-runs'),
+  supplierPaymentRun: (id: string) =>
+    api.get<SupplierPaymentRunDto>(`/finance/ap/payment-runs/${id}`),
+  createSupplierPaymentRun: (data: {
+    idempotencyKey: string; bankAccountId: string; venueId: string; currencyCode: string;
+    paymentDate: string; items: {
+      supplierId: string; beneficiaryId: string; amount: number; invoiceId: string | null; isAdvance: boolean;
+    }[];
+  }) => api.post<{ id: string; alreadyApplied?: boolean }>('/finance/ap/payment-runs', data),
+  approveSupplierPaymentRun: (id: string) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(`/finance/ap/payment-runs/${id}/approve`),
+  releaseSupplierPaymentRun: (id: string) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(`/finance/ap/payment-runs/${id}/release`),
+  retrySupplierPayment: (runId: string, itemId: string) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(`/finance/ap/payment-runs/${runId}/items/${itemId}/retry`),
+  refreshSupplierPayment: (runId: string, itemId: string) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(`/finance/ap/payment-runs/${runId}/items/${itemId}/refresh`),
+  reconcileSupplierPayment: (runId: string, itemId: string, bankTransactionId: string) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(
+      `/finance/ap/payment-runs/${runId}/items/${itemId}/reconcile`, { bankTransactionId },
+    ),
   bankAccounts: () => api.get<FinanceBankAccountDto[]>('/finance/bank-accounts'),
   createBankAccount: (data: {
     venueId: string | null; glAccountId: string; name: string; accountNumberMask: string | null;

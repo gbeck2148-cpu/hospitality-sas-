@@ -50,7 +50,26 @@ public sealed record CreateApInvoiceRequest(
     Guid? TaxAccountId,
     DateOnly? DueDate,
     string? Memo,
-    Guid? PurchaseOrderId = null);
+    Guid? PurchaseOrderId = null,
+    IReadOnlyList<CreateApInvoiceLineRequest>? Lines = null,
+    Guid? CreatedByUserId = null);
+
+public sealed record CreateApInvoiceLineRequest(
+    Guid PurchaseOrderLineId,
+    Guid ReceiptLineId,
+    decimal Quantity,
+    decimal UnitPrice);
+
+public sealed record CreateApAdjustmentRequest(
+    Guid IdempotencyKey,
+    Guid OriginalInvoiceId,
+    string InvoiceNumber,
+    string DocumentType,
+    DateOnly InvoiceDate,
+    decimal Subtotal,
+    decimal Tax,
+    string? Memo,
+    Guid? CreatedByUserId = null);
 
 public sealed record SettleInvoiceRequest(
     Guid IdempotencyKey,
@@ -59,7 +78,9 @@ public sealed record SettleInvoiceRequest(
     decimal Amount,
     DateOnly TransactionDate,
     string? PaymentMethod,
-    string? Reference);
+    string? Reference,
+    decimal WithholdingAmount = 0m,
+    Guid? WithholdingAccountId = null);
 
 public sealed record CreateBankAccountRequest(
     Guid? VenueId,
@@ -360,6 +381,9 @@ public sealed partial class FinanceService
     {
         if (_tenantContext.TenantId is not Guid tenantId)
             return Failure("No tenant resolved for this request.");
+        if (request.PurchaseOrderId is not null)
+            return await CreateProcurementApInvoiceAsync(request, ct);
+
         var validation = await ValidateInvoiceRequestAsync(
             request.IdempotencyKey,
             request.InvoiceNumber,
@@ -554,6 +578,10 @@ public sealed partial class FinanceService
         if (invoice is null) return Failure("AP invoice not found.", notFound: true);
         if (!string.Equals(invoice.Status, "Draft", StringComparison.OrdinalIgnoreCase))
             return Failure("Only draft AP invoices can be edited.");
+        if (invoice.PurchaseOrderId is not null &&
+            (await _db.ApInvoiceLines.AnyAsync(line => line.InvoiceId == invoiceId, ct) ||
+             await _db.ApInvoiceMatchExceptions.AnyAsync(item => item.InvoiceId == invoiceId, ct)))
+            return Failure("PO-linked AP invoices with matching history can only be corrected through the matching exception workflow.");
 
         var validation = await ValidateInvoiceRequestAsync(
             request.IdempotencyKey, request.InvoiceNumber, request.CurrencyCode, request.InvoiceDate,
@@ -618,6 +646,18 @@ public sealed partial class FinanceService
         {
             await transaction.RollbackAsync(ct);
             return invoice.Status == "Open" ? Success(invoice.Id, alreadyApplied: true) : Failure("Only draft AP invoices can be posted.");
+        }
+        if (invoice.PurchaseOrderId is not null)
+        {
+            var matchingResult = await MatchExistingProcurementDraftInvoiceAsync(invoice, ct);
+            if (!matchingResult.Success)
+            {
+                await transaction.RollbackAsync(ct);
+                _db.ChangeTracker.Clear();
+                return matchingResult;
+            }
+            await transaction.CommitAsync(ct);
+            return matchingResult;
         }
 
         var settings = await _db.TenantFinanceSettings.AsNoTracking().FirstOrDefaultAsync(ct);
@@ -707,8 +747,16 @@ public sealed partial class FinanceService
     public async Task<FinanceOperationResult> PayApInvoiceAsync(
         Guid invoiceId,
         SettleInvoiceRequest request,
-        CancellationToken ct) =>
-        await SettleInvoiceAsync(invoiceId, request, isPayable: true, ct);
+        CancellationToken ct)
+    {
+        var documentType = await _db.ApInvoices.AsNoTracking()
+            .Where(invoice => invoice.Id == invoiceId)
+            .Select(invoice => invoice.DocumentType)
+            .FirstOrDefaultAsync(ct);
+        if (documentType == "CreditNote")
+            return Failure("Supplier credit notes cannot be paid; apply them against a payable invoice.");
+        return await SettleInvoiceAsync(invoiceId, request, isPayable: true, ct);
+    }
 
     public async Task<FinanceOperationResult> CreateBankAccountAsync(
         CreateBankAccountRequest request,
@@ -1096,8 +1144,12 @@ public sealed partial class FinanceService
         if (request.IdempotencyKey == Guid.Empty || request.BankAccountId == Guid.Empty ||
             request.Amount <= 0 || request.Amount > MaximumJournalLineAmount ||
             decimal.Round(request.Amount, 4) != request.Amount ||
+            request.WithholdingAmount < 0 ||
+            decimal.Round(request.WithholdingAmount, 4) != request.WithholdingAmount ||
             request.PaymentMethod?.Length > 80 || request.Reference?.Length > 120)
             return Failure("Settlement requires a non-zero idempotency key, bank account, positive amount, and valid references.");
+        if (!isPayable && request.WithholdingAmount != 0)
+            return Failure("Withholding can only be applied to supplier settlements.");
 
         var requestHash = HashText(JsonSerializer.Serialize(new
         {
@@ -1108,6 +1160,8 @@ public sealed partial class FinanceService
             request.TransactionDate,
             PaymentMethod = request.PaymentMethod?.Trim(),
             Reference = request.Reference?.Trim(),
+            request.WithholdingAmount,
+            request.WithholdingAccountId,
             Type = isPayable ? "AP" : "AR"
         }));
         var existingReceipt = isPayable
@@ -1205,14 +1259,23 @@ public sealed partial class FinanceService
         var baseAmount = ConvertToBase(request.Amount, bankRate.Value, baseScale.Value);
         if (baseAmount <= 0 || baseAmount > MaximumJournalLineAmount)
             return Failure("Settlement amount is outside the tenant base-currency ledger range.");
+        if (request.WithholdingAmount > request.InvoiceAmount)
+            return Failure("Withholding cannot exceed the invoice amount being settled.");
         var invoiceSettlementRate = await GetApprovedRateAsync(
             invoiceCurrency, settings.BaseCurrencyCode, request.TransactionDate, ct);
         if (invoiceSettlementRate is null)
             return Failure($"No approved {invoiceCurrency} to {settings.BaseCurrencyCode} rate is effective on the settlement date.");
-        var expectedBaseAmount = ConvertToBase(
+        var grossSettlementBaseAmount = ConvertToBase(
             request.InvoiceAmount, invoiceSettlementRate.Value, baseScale.Value);
-        if (expectedBaseAmount != baseAmount)
-            return Failure("Bank settlement amount must equal the applied invoice amount at the approved settlement-date rate; post fees or discounts separately.");
+        var withholdingBaseAmount = request.WithholdingAmount == 0
+            ? 0
+            : ConvertToBase(request.WithholdingAmount, invoiceSettlementRate.Value, baseScale.Value);
+        if (grossSettlementBaseAmount != baseAmount + withholdingBaseAmount)
+            return Failure("The bank payout plus withholding must equal the applied invoice amount at the approved settlement-date rate.");
+        if (request.WithholdingAmount > 0 &&
+            (request.WithholdingAccountId is not Guid withholdingAccountId ||
+             !await AccountMatchesAsync(withholdingAccountId, "Liability", "Credit", venueId, ct)))
+            return Failure("Withholding requires an active credit-balance liability account available to the invoice venue.");
         var appliedAmount = request.InvoiceAmount;
         var closesInvoice = appliedAmount == invoiceBalance;
         var remainingBalance = closesInvoice
@@ -1247,7 +1310,7 @@ public sealed partial class FinanceService
                     MidpointRounding.AwayFromZero);
             if (carryBase < 0)
                 return Failure("Invoice base-currency carrying balance is invalid.");
-            var fxDifference = baseAmount - carryBase;
+            var fxDifference = grossSettlementBaseAmount - carryBase;
             var invoiceAccountId = isPayable
                 ? apInvoice!.PayableAccountId
                 : arInvoice!.ReceivableAccountId;
@@ -1267,6 +1330,9 @@ public sealed partial class FinanceService
                     carryBase, 0, "Accounts payable settlement", invoiceCurrency, appliedAmount));
                 journalLines.Add(NewJournalLine(tenantId, journal.Id, bankGlAccountId,
                     0, baseAmount, request.Reference, bankAccount.CurrencyCode, -request.Amount));
+                if (withholdingBaseAmount > 0)
+                    journalLines.Add(NewJournalLine(tenantId, journal.Id, request.WithholdingAccountId!.Value,
+                        0, withholdingBaseAmount, "Withholding tax", invoiceCurrency, -request.WithholdingAmount));
                 if (fxDifference > 0)
                     journalLines.Add(NewJournalLine(tenantId, journal.Id, gainLossAccountId!.Value,
                         fxDifference, 0, "Realized FX loss", settings.BaseCurrencyCode, fxDifference));
@@ -1298,10 +1364,11 @@ public sealed partial class FinanceService
                 : decimal.Round(invoiceTax * (previousApplied + appliedAmount) / invoiceTotal, invoiceScale.Value,
                     MidpointRounding.AwayFromZero);
             var taxApplied = taxAfter - taxBefore;
+            var cashRecognitionBase = isPayable ? grossSettlementBaseAmount : baseAmount;
             var taxBase = taxApplied > 0
-                ? decimal.Round(baseAmount * taxApplied / appliedAmount, baseScale.Value, MidpointRounding.AwayFromZero)
+                ? decimal.Round(cashRecognitionBase * taxApplied / appliedAmount, baseScale.Value, MidpointRounding.AwayFromZero)
                 : 0;
-            var revenueBase = baseAmount - taxBase;
+            var revenueBase = cashRecognitionBase - taxBase;
             if (taxBase > 0)
             {
                 var taxAccountId = isPayable ? apInvoice!.TaxAccountId : arInvoice!.TaxAccountId;
@@ -1324,6 +1391,9 @@ public sealed partial class FinanceService
                         revenueBase, 0, "Expense recognized on payment", invoiceCurrency, appliedAmount - taxApplied));
                 journalLines.Add(NewJournalLine(tenantId, journal.Id, bankGlAccountId,
                     0, baseAmount, request.Reference, bankAccount.CurrencyCode, -request.Amount));
+                if (withholdingBaseAmount > 0)
+                    journalLines.Add(NewJournalLine(tenantId, journal.Id, request.WithholdingAccountId!.Value,
+                        0, withholdingBaseAmount, "Withholding tax", invoiceCurrency, -request.WithholdingAmount));
             }
             else
             {
@@ -1363,6 +1433,8 @@ public sealed partial class FinanceService
                 InvoiceSettlementFxRate = invoiceSettlementRate.Value,
                 BaseAmount = baseAmount,
                 CarryingBaseAmount = carryBase,
+                WithholdingAmount = request.WithholdingAmount,
+                WithholdingAccountId = request.WithholdingAccountId,
                 JournalEntryId = journal.Id,
                 IdempotencyKey = request.IdempotencyKey,
                 RequestHash = requestHash

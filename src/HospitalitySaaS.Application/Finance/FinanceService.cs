@@ -41,7 +41,8 @@ public sealed record CreateJournalDraftRequest(
     Guid? VenueId,
     string? Description,
     IReadOnlyList<JournalLineRequest> Lines,
-    Guid? SourceId = null);
+    Guid? SourceId = null,
+    string SourceType = "manual");
 
 public sealed record FinanceSettingsView(
     string BaseCurrencyCode,
@@ -78,7 +79,7 @@ public sealed record TrialBalanceLine(
     decimal Debit,
     decimal Credit);
 
-public sealed partial class FinanceService
+public sealed partial class FinanceService : IPostingService
 {
     private static readonly string[] AccountTypes = ["Asset", "Liability", "Equity", "Revenue", "Expense"];
     private static readonly string[] NormalBalances = ["Debit", "Credit"];
@@ -499,7 +500,7 @@ public sealed partial class FinanceService
     public Task<FinanceOperationResult> CreateJournalDraftAsync(
         CreateJournalDraftRequest request,
         CancellationToken ct) =>
-        CreateJournalDraftAsync(request, "manual", ct);
+        CreateJournalDraftAsync(request, request.SourceType, ct);
 
     public Task<FinanceOperationResult> CreatePayrollJournalDraftAsync(
         CreateJournalDraftRequest request,
@@ -578,7 +579,10 @@ public sealed partial class FinanceService
             return Failure("Finance settings were not initialized for this tenant.");
         var currencyCode = settings.BaseCurrencyCode;
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        var ownsTransaction = _db.Database.CurrentTransaction is null;
+        await using var transaction = ownsTransaction
+            ? await _db.Database.BeginTransactionAsync(ct)
+            : null;
         var openPeriod = await LockOpenPeriodAsync(request.JournalDate, ct);
         if (openPeriod is null)
             return Failure("No open accounting period covers this journal date.");
@@ -617,13 +621,16 @@ public sealed partial class FinanceService
         try
         {
             await _db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
+            if (ownsTransaction)
+                await transaction!.CommitAsync(ct);
             return Success(journal.Id);
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            await transaction.RollbackAsync(ct);
+            if (!ownsTransaction)
+                throw;
+            await transaction!.RollbackAsync(ct);
             _db.Entry(journal).State = EntityState.Detached;
             foreach (var line in lines)
                 _db.Entry(line).State = EntityState.Detached;
@@ -643,7 +650,10 @@ public sealed partial class FinanceService
         if (_tenantContext.TenantId is null)
             return Failure("No tenant resolved for this request.");
 
-        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        var ownsTransaction = _db.Database.CurrentTransaction is null;
+        await using var transaction = ownsTransaction
+            ? await _db.Database.BeginTransactionAsync(ct)
+            : null;
         var journal = await _db.JournalEntries
             .FromSqlInterpolated($"SELECT * FROM journal_entries WHERE id = {journalId} FOR UPDATE")
             .FirstOrDefaultAsync(ct);
@@ -676,7 +686,8 @@ public sealed partial class FinanceService
         journal.Status = "Posted";
         journal.PostedAt = DateTimeOffset.UtcNow;
         await _db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        if (ownsTransaction)
+            await transaction!.CommitAsync(ct);
         return Success(journal.Id);
     }
 

@@ -72,7 +72,13 @@ public sealed record CreateApInvoiceDto(
     Guid? TaxAccountId,
     DateOnly? DueDate,
     string? Memo,
-    Guid? PurchaseOrderId = null);
+    Guid? PurchaseOrderId = null,
+    IReadOnlyList<CreateApInvoiceLineDto>? Lines = null);
+public sealed record CreateApInvoiceLineDto(
+    Guid PurchaseOrderLineId,
+    Guid ReceiptLineId,
+    decimal Quantity,
+    decimal UnitPrice);
 public sealed record UpdateDraftApInvoiceDto(
     Guid SupplierId,
     Guid? VenueId,
@@ -94,7 +100,31 @@ public sealed record SettleInvoiceDto(
     decimal Amount,
     DateOnly TransactionDate,
     string? PaymentMethod,
-    string? Reference);
+    string? Reference,
+    decimal WithholdingAmount = 0,
+    Guid? WithholdingAccountId = null);
+public sealed record CreateSupplierPaymentRunItemDto(
+    Guid SupplierId,
+    Guid BeneficiaryId,
+    decimal Amount,
+    Guid? InvoiceId = null,
+    bool IsAdvance = false);
+public sealed record CreateSupplierPaymentRunDto(
+    Guid IdempotencyKey,
+    Guid BankAccountId,
+    Guid VenueId,
+    string CurrencyCode,
+    DateOnly PaymentDate,
+    IReadOnlyList<CreateSupplierPaymentRunItemDto> Items);
+public sealed record ApplySupplierAdvanceDto(
+    Guid IdempotencyKey,
+    Guid AdvanceId,
+    Guid InvoiceId,
+    decimal Amount,
+    DateOnly ApplicationDate);
+public sealed record SignOffApReconciliationDto(string? Note);
+public sealed record ResolveApMatchExceptionDto(string Reason);
+public sealed record ReconcileSupplierPaymentDto(Guid BankTransactionId);
 public sealed record CreateBankAccountDto(
     Guid? VenueId,
     Guid GlAccountId,
@@ -124,11 +154,19 @@ public sealed class FinanceController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly FinanceService _service;
+    private readonly SupplierPaymentRunService _paymentRuns;
+    private readonly ApSubledgerService _apSubledger;
 
-    public FinanceController(AppDbContext db, FinanceService service)
+    public FinanceController(
+        AppDbContext db,
+        FinanceService service,
+        SupplierPaymentRunService paymentRuns,
+        ApSubledgerService apSubledger)
     {
         _db = db;
         _service = service;
+        _paymentRuns = paymentRuns;
+        _apSubledger = apSubledger;
     }
 
     [HttpGet("settings")]
@@ -693,7 +731,10 @@ public sealed class FinanceController : ControllerBase
             new CreateApInvoiceRequest(
                 dto.IdempotencyKey, dto.SupplierId, dto.VenueId, dto.InvoiceNumber, dto.CurrencyCode,
                 dto.InvoiceDate, dto.Subtotal, dto.Tax, dto.PayableAccountId, dto.ExpenseAccountId,
-                dto.TaxAccountId, dto.DueDate, dto.Memo, dto.PurchaseOrderId),
+                dto.TaxAccountId, dto.DueDate, dto.Memo, dto.PurchaseOrderId,
+                dto.Lines?.Select(line => new CreateApInvoiceLineRequest(
+                    line.PurchaseOrderLineId, line.ReceiptLineId, line.Quantity, line.UnitPrice)).ToArray(),
+                CurrentActorId()),
             ct);
         return result.Success
             ? result.AlreadyApplied
@@ -782,7 +823,8 @@ public sealed class FinanceController : ControllerBase
             id,
             new SettleInvoiceRequest(
                 dto.IdempotencyKey, dto.BankAccountId, dto.InvoiceAmount, dto.Amount,
-                dto.TransactionDate, dto.PaymentMethod, dto.Reference),
+                dto.TransactionDate, dto.PaymentMethod, dto.Reference,
+                dto.WithholdingAmount, dto.WithholdingAccountId),
             ct);
         return OperationResult(result);
     }
@@ -1001,6 +1043,349 @@ public sealed class FinanceController : ControllerBase
     public async Task<IActionResult> CompleteBankReconciliation(Guid id, CancellationToken ct)
     {
         var result = await _service.CompleteBankReconciliationAsync(id, CurrentActorId(), ct);
+        return OperationResult(result);
+    }
+
+    [HttpGet("ap/ageing")]
+    public async Task<IActionResult> GetApAgeing([FromQuery] DateOnly? asOf, CancellationToken ct)
+    {
+        var date = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        return Ok(new { asOf = date, suppliers = await _apSubledger.GetAgingAsync(date, ct) });
+    }
+
+    [HttpGet("ap/suppliers/{supplierId:guid}/statement")]
+    public async Task<IActionResult> GetSupplierStatement(
+        Guid supplierId,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        CancellationToken ct)
+    {
+        if (!await _db.Suppliers.AnyAsync(item => item.Id == supplierId, ct))
+            return NotFound(new { error = "Supplier not found." });
+        if (from is not null && to is not null && from > to)
+            return BadRequest(new { error = "Statement end date must be on or after its start date." });
+        return Ok(new
+        {
+            supplierId,
+            from,
+            to,
+            entries = await _apSubledger.GetSupplierStatementAsync(supplierId, from, to, ct)
+        });
+    }
+
+    [HttpGet("ap/control-balances")]
+    public async Task<IActionResult> GetApControlBalances([FromQuery] DateOnly? asOf, CancellationToken ct)
+    {
+        var date = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        return Ok(new { asOf = date, accounts = await _apSubledger.GetControlBalancesAsync(date, ct) });
+    }
+
+    [HttpPost("ap/reconciliations")]
+    public async Task<IActionResult> CreateApReconciliation(
+        [FromQuery] DateOnly asOf,
+        CancellationToken ct)
+    {
+        var result = await _apSubledger.CreateReconciliationAsync(asOf, CurrentActorId(), ct);
+        return result.Success
+            ? CreatedAtAction(nameof(GetApReconciliation), new { id = result.Id }, new { id = result.Id })
+            : OperationResult(result);
+    }
+
+    [HttpGet("ap/reconciliations/{id:guid}")]
+    public async Task<IActionResult> GetApReconciliation(Guid id, CancellationToken ct)
+    {
+        var reconciliation = await _db.ApControlReconciliations.AsNoTracking()
+            .Where(item => item.Id == id)
+            .Select(item => new
+            {
+                item.Id,
+                item.AsOfDate,
+                item.Status,
+                item.CreatedByUserId,
+                item.CreatedAt,
+                item.SignedOffByUserId,
+                item.SignedOffAt,
+                item.SignoffNote,
+                Lines = _db.ApControlReconciliationLines
+                    .Where(line => line.ReconciliationId == item.Id)
+                    .OrderBy(line => line.AccountId)
+                    .Select(line => new
+                    {
+                        line.AccountId,
+                        AccountCode = _db.ChartOfAccounts
+                            .Where(account => account.Id == line.AccountId)
+                            .Select(account => account.Code)
+                            .FirstOrDefault(),
+                        AccountName = _db.ChartOfAccounts
+                            .Where(account => account.Id == line.AccountId)
+                            .Select(account => account.Name)
+                            .FirstOrDefault(),
+                        line.SubledgerBalance,
+                        line.GeneralLedgerBalance,
+                        line.Variance
+                    }).ToList(),
+                Events = _db.ApControlReconciliationEvents
+                    .Where(entry => entry.ReconciliationId == item.Id)
+                    .OrderBy(entry => entry.CreatedAt)
+                    .Select(entry => new { entry.EventType, entry.ActorUserId, entry.Note, entry.CreatedAt })
+                    .ToList()
+            })
+            .FirstOrDefaultAsync(ct);
+        return reconciliation is null ? NotFound() : Ok(reconciliation);
+    }
+
+    [HttpPost("ap/reconciliations/{id:guid}/sign-off")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> SignOffApReconciliation(
+        Guid id,
+        [FromBody] SignOffApReconciliationDto dto,
+        CancellationToken ct)
+    {
+        var result = await _apSubledger.SignOffAsync(id, CurrentActorId(), dto.Note, ct);
+        return OperationResult(result);
+    }
+
+    [HttpGet("ap/match-exceptions")]
+    public async Task<IActionResult> ListApMatchExceptions([FromQuery] string? status, CancellationToken ct)
+    {
+        var query =
+            from exception in _db.ApInvoiceMatchExceptions.AsNoTracking()
+            join invoice in _db.ApInvoices.AsNoTracking() on exception.InvoiceId equals invoice.Id
+            join supplier in _db.Suppliers.AsNoTracking() on invoice.SupplierId equals supplier.Id
+            select new
+            {
+                exception.Id,
+                exception.InvoiceId,
+                invoice.InvoiceNumber,
+                invoice.SupplierId,
+                SupplierName = supplier.Name,
+                invoice.VenueId,
+                exception.ExceptionType,
+                exception.Details,
+                exception.Status,
+                exception.ResolutionReason,
+                exception.ResolvedByUserId,
+                exception.CreatedAt,
+                exception.ResolvedAt,
+                invoice.CreatedByUserId
+            };
+        if (!string.IsNullOrWhiteSpace(status))
+            query = query.Where(item => item.Status == status);
+        return Ok(await query.OrderByDescending(item => item.CreatedAt).ToListAsync(ct));
+    }
+
+    [HttpPost("ap/match-exceptions/{id:guid}/resolve")]
+    public async Task<IActionResult> ResolveApMatchException(
+        Guid id,
+        [FromBody] ResolveApMatchExceptionDto dto,
+        CancellationToken ct)
+    {
+        var result = await _service.ResolveApInvoiceMatchExceptionAsync(
+            id, CurrentActorId(), dto.Reason, ct);
+        return OperationResult(result);
+    }
+
+    [HttpGet("ap/payment-runs")]
+    public async Task<IActionResult> ListSupplierPaymentRuns(CancellationToken ct)
+    {
+        var runs = await _db.SupplierPaymentRuns.AsNoTracking()
+            .OrderByDescending(item => item.CreatedAt)
+            .Take(100)
+            .ToListAsync(ct);
+        var result = new List<object>();
+        foreach (var run in runs)
+        {
+            var items = await _db.SupplierPaymentRunItems.AsNoTracking()
+                .Where(item => item.PaymentRunId == run.Id)
+                .Select(item => new
+                {
+                    item.Id,
+                    item.SupplierId,
+                    SupplierName = _db.Suppliers.Where(supplier => supplier.Id == item.SupplierId)
+                        .Select(supplier => supplier.Name).FirstOrDefault(),
+                    item.InvoiceId,
+                    item.BeneficiaryId,
+                    InvoiceNumber = _db.ApInvoices.Where(invoice => invoice.Id == item.InvoiceId)
+                        .Select(invoice => invoice.InvoiceNumber).FirstOrDefault(),
+                    item.IsAdvance,
+                    item.InvoiceAmount,
+                    item.WithholdingAmount,
+                    item.NetAmount,
+                    item.CurrencyCode,
+                    item.Status,
+                    item.Error,
+                    item.JournalEntryId,
+                    item.BankTransactionId,
+                    item.ReconciledAt,
+                    LastAttempt = _db.SupplierPaymentAttempts
+                        .Where(attempt => attempt.PaymentRunItemId == item.Id)
+                        .OrderByDescending(attempt => attempt.AttemptNumber)
+                        .Select(attempt => new { attempt.Status, attempt.ProviderReference, attempt.Error })
+                        .FirstOrDefault()
+                })
+                .ToListAsync(ct);
+            result.Add(new
+            {
+                run.Id,
+                run.VenueId,
+                run.BankAccountId,
+                run.CurrencyCode,
+                run.PaymentDate,
+                run.Status,
+                run.CreatedByUserId,
+                run.ApprovedByUserId,
+                run.ReleasedByUserId,
+                run.CreatedAt,
+                run.ApprovedAt,
+                run.ReleasedAt,
+                Items = items
+            });
+        }
+        return Ok(result);
+    }
+
+    [HttpPost("ap/payment-runs")]
+    public async Task<IActionResult> CreateSupplierPaymentRun(
+        [FromBody] CreateSupplierPaymentRunDto dto,
+        CancellationToken ct)
+    {
+        var result = await _paymentRuns.CreateAsync(
+            new CreateSupplierPaymentRunRequest(
+                dto.IdempotencyKey,
+                dto.BankAccountId,
+                dto.VenueId,
+                dto.CurrencyCode,
+                dto.PaymentDate,
+                dto.Items.Select(item => new CreateSupplierPaymentRunItemRequest(
+                    item.SupplierId, item.BeneficiaryId, item.Amount, item.InvoiceId, item.IsAdvance)).ToArray()),
+            CurrentActorId(),
+            ct);
+        return result.Success
+            ? result.AlreadyApplied
+                ? Ok(new { id = result.Id, alreadyApplied = true })
+                : CreatedAtAction(nameof(GetSupplierPaymentRun), new { id = result.Id }, new { id = result.Id })
+            : OperationResult(result);
+    }
+
+    [HttpGet("ap/payment-runs/{id:guid}")]
+    public async Task<IActionResult> GetSupplierPaymentRun(Guid id, CancellationToken ct)
+    {
+        var run = await _db.SupplierPaymentRuns.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == id, ct);
+        if (run is null)
+            return NotFound();
+        var items = await _db.SupplierPaymentRunItems.AsNoTracking()
+            .Where(item => item.PaymentRunId == run.Id)
+            .OrderBy(item => item.CreatedAt)
+            .Select(item => new
+            {
+                item.Id,
+                item.SupplierId,
+                SupplierName = _db.Suppliers.Where(supplier => supplier.Id == item.SupplierId)
+                    .Select(supplier => supplier.Name).FirstOrDefault(),
+                item.InvoiceId,
+                InvoiceNumber = _db.ApInvoices.Where(invoice => invoice.Id == item.InvoiceId)
+                    .Select(invoice => invoice.InvoiceNumber).FirstOrDefault(),
+                item.BeneficiaryId,
+                BeneficiaryLabel = _db.SupplierPaymentBeneficiaries
+                    .Where(beneficiary => beneficiary.Id == item.BeneficiaryId)
+                    .Select(beneficiary => beneficiary.Label).FirstOrDefault(),
+                item.IsAdvance,
+                item.InvoiceAmount,
+                item.WithholdingAmount,
+                item.NetAmount,
+                item.CurrencyCode,
+                item.Status,
+                item.Error,
+                item.AdvanceId,
+                item.JournalEntryId,
+                Attempts = _db.SupplierPaymentAttempts
+                    .Where(attempt => attempt.PaymentRunItemId == item.Id)
+                    .OrderBy(attempt => attempt.AttemptNumber)
+                    .Select(attempt => new
+                    {
+                        attempt.Id,
+                        attempt.AttemptNumber,
+                        attempt.Provider,
+                        attempt.TransactionId,
+                        attempt.ProviderReference,
+                        attempt.Amount,
+                        attempt.CurrencyCode,
+                        attempt.Status,
+                        attempt.Error,
+                        attempt.CreatedAt,
+                        attempt.UpdatedAt,
+                        Events = _db.SupplierPaymentAttemptEvents
+                            .Where(eventRow => eventRow.AttemptId == attempt.Id)
+                            .OrderBy(eventRow => eventRow.CreatedAt)
+                            .Select(eventRow => new
+                            {
+                                eventRow.Status,
+                                eventRow.Detail,
+                                eventRow.ActorUserId,
+                                eventRow.CreatedAt
+                            }).ToList()
+                    }).ToList()
+            })
+            .ToListAsync(ct);
+        return Ok(new
+        {
+            run.Id,
+            run.VenueId,
+            run.BankAccountId,
+            run.CurrencyCode,
+            run.PaymentDate,
+            run.Status,
+            run.CreatedByUserId,
+            run.ApprovedByUserId,
+            run.ReleasedByUserId,
+            run.CreatedAt,
+            run.ApprovedAt,
+            run.ReleasedAt,
+            Items = items
+        });
+    }
+
+    [HttpPost("ap/payment-runs/{id:guid}/approve")]
+    public async Task<IActionResult> ApproveSupplierPaymentRun(Guid id, CancellationToken ct) =>
+        OperationResult(await _paymentRuns.ApproveAsync(id, CurrentActorId(), ct));
+
+    [HttpPost("ap/payment-runs/{id:guid}/release")]
+    public async Task<IActionResult> ReleaseSupplierPaymentRun(Guid id, CancellationToken ct) =>
+        OperationResult(await _paymentRuns.ReleaseAsync(id, CurrentActorId(), ct));
+
+    [HttpPost("ap/payment-runs/{runId:guid}/items/{itemId:guid}/refresh")]
+    public async Task<IActionResult> RefreshSupplierPayment(
+        Guid runId,
+        Guid itemId,
+        CancellationToken ct) =>
+        OperationResult(await _paymentRuns.RefreshItemAsync(runId, itemId, CurrentActorId(), ct));
+
+    [HttpPost("ap/payment-runs/{runId:guid}/items/{itemId:guid}/retry")]
+    public async Task<IActionResult> RetrySupplierPayment(
+        Guid runId,
+        Guid itemId,
+        CancellationToken ct) =>
+        OperationResult(await _paymentRuns.RetryFailedItemAsync(runId, itemId, CurrentActorId(), ct));
+
+    [HttpPost("ap/payment-runs/{runId:guid}/items/{itemId:guid}/reconcile")]
+    public async Task<IActionResult> ReconcileSupplierPayment(
+        Guid runId,
+        Guid itemId,
+        [FromBody] ReconcileSupplierPaymentDto dto,
+        CancellationToken ct) =>
+        OperationResult(await _paymentRuns.ReconcileItemAsync(
+            runId, itemId, dto.BankTransactionId, CurrentActorId(), ct));
+
+    [HttpPost("ap/advances/apply")]
+    public async Task<IActionResult> ApplySupplierAdvance(
+        [FromBody] ApplySupplierAdvanceDto dto,
+        CancellationToken ct)
+    {
+        var result = await _service.ApplySupplierAdvanceAsync(
+            new ApplySupplierAdvanceRequest(
+                dto.IdempotencyKey, dto.AdvanceId, dto.InvoiceId, dto.Amount, dto.ApplicationDate, CurrentActorId()),
+            ct);
         return OperationResult(result);
     }
 

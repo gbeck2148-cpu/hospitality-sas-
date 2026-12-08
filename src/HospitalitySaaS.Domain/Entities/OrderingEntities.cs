@@ -86,6 +86,9 @@ public class StockMovement : IMustHaveTenant
     public StockMovementType MovementType { get; set; }
     public decimal QuantityDelta { get; set; }   // positive = added, negative = consumed
     public Guid? ReferenceOrderId { get; set; }
+    public string? SourceType { get; set; }
+    public Guid? SourceId { get; set; }
+    public Guid? IdempotencyKey { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 

@@ -155,6 +155,12 @@ public class Supplier : IMustHaveTenant
     public string? Address { get; set; }
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
+    public short PaymentTermsDays { get; set; }
+    public string? TaxRegistrationNumber { get; set; }
+    public string? DefaultTaxCode { get; set; }
+    public decimal DefaultTaxRate { get; set; }
+    public decimal WithholdingTaxRate { get; set; }
+    public string Status { get; set; } = "Active";
     public DateTimeOffset CreatedAt { get; set; }
 
     public ICollection<PurchaseOrder> PurchaseOrders { get; set; } = new List<PurchaseOrder>();
@@ -168,6 +174,10 @@ public class PurchaseOrder : IMustHaveTenant
     public Guid TenantId { get; set; }
     public Guid VenueId { get; set; }
     public Guid SupplierId { get; set; }
+    public Guid? RequisitionId { get; set; }
+    public Guid? CreatedByUserId { get; set; }
+    public string CurrencyCode { get; set; } = string.Empty;
+    public int CurrentVersion { get; set; } = 1;
     public PurchaseOrderStatus Status { get; set; } = PurchaseOrderStatus.Draft;
     public decimal TotalCost { get; set; }
     public string? Notes { get; set; }
