@@ -64,6 +64,7 @@ public class ChartOfAccount : IMustHaveTenant
     public string Name { get; set; } = string.Empty;
     public string AccountType { get; set; } = "Asset";
     public string NormalBalance { get; set; } = "Debit";
+    public string? CashFlowClassification { get; set; }
     public Guid? ParentId { get; set; }
     public bool IsActive { get; set; } = true;
 }

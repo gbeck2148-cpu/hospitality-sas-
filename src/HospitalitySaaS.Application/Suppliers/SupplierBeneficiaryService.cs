@@ -167,6 +167,7 @@ public sealed class SupplierBeneficiaryService
         };
 
         _db.SupplierBeneficiaryChangeRequests.Add(changeRequest);
+        await _db.SaveChangesAsync(ct);
         _db.ProcurementApprovalRequests.Add(approvalRequest);
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

@@ -264,6 +264,8 @@ try
     builder.Services.AddScoped<HospitalitySaaS.Application.Files.FileUploadService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Files.TenantStorageQuotaService>();
     builder.Services.AddHostedService<OutboxDispatcherService>();
+    builder.Services.AddHostedService<AccountingPostingRecoveryService>();
+    builder.Services.AddHostedService<LedgerHealthBackgroundService>();
     builder.Services.AddHostedService<AutomationSchedulerService>();
     builder.Services.AddHostedService<DataRetentionCleanupService>();
     builder.Services.AddHostedService<OrphanedUploadCleanupService>();
@@ -463,6 +465,13 @@ try
     builder.Services.AddScoped<FinanceService>();
     builder.Services.AddScoped<SupplierPaymentRunService>();
     builder.Services.AddScoped<ApSubledgerService>();
+    builder.Services.AddScoped<ControlAccountReconciliationService>();
+    builder.Services.AddScoped<ControlSubledgerBalanceService>();
+    builder.Services.AddScoped<LedgerHealthService>();
+    builder.Services.AddScoped<AccountingSourceExistenceService>();
+    builder.Services.AddScoped<FinanceStatementService>();
+    builder.Services.AddScoped<AccountingBackfillService>();
+    builder.Services.AddScoped<AccountingPostingRuleService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Payments.ISupplierPayoutGateway,
         HospitalitySaaS.Application.Payments.TenantSupplierPayoutGateway>();
     builder.Services.AddScoped<IPostingService>(sp => sp.GetRequiredService<FinanceService>());

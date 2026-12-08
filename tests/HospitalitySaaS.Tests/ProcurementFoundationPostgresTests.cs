@@ -30,6 +30,51 @@ public sealed class ProcurementMigrationPostgresFactAttribute : FactAttribute
 public sealed class ProcurementFoundationPostgresTests
 {
     [ProcurementMigrationPostgresFact]
+    public async Task AuthoritativeSubledgerMigrationIsSafeToApplyTwice()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("PROCUREMENT_MIGRATION_TEST_CONNECTION_STRING")!;
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null &&
+               !File.Exists(Path.Combine(directory.FullName, "db", "migrations", "174_authoritative_subledger_balances.sql")))
+            directory = directory.Parent;
+        Assert.NotNull(directory);
+
+        foreach (var migrationName in new[]
+                 {
+                     "167_procurement_foundation.sql",
+                     "168_procurement_receiving_matching.sql",
+                     "169_ap_payment_runs.sql",
+                     "170_accounting_posting_foundation.sql",
+                     "171_control_account_reconciliations.sql",
+                     "172_period_control_ledger_health.sql",
+                     "173_statements_and_backfill.sql",
+                     "174_authoritative_subledger_balances.sql",
+                     "175_ar_invoice_first_journal_link.sql",
+                     "176_bank_match_immutable_transition.sql"
+                 })
+        {
+            var migration = await File.ReadAllTextAsync(
+                Path.Combine(directory!.FullName, "db", "migrations", migrationName));
+            await using var command = new NpgsqlCommand(migration, connection, transaction);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        var authoritativeMigration = await File.ReadAllTextAsync(
+            Path.Combine(directory.FullName, "db", "migrations", "174_authoritative_subledger_balances.sql"));
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await using var command = new NpgsqlCommand(authoritativeMigration, connection, transaction);
+            await command.ExecuteNonQueryAsync();
+        }
+
+        await transaction.RollbackAsync();
+    }
+
+    [ProcurementMigrationPostgresFact]
     public async Task ReceivingMatchingMigrationIsSafeToApplyTwice()
     {
         var connectionString = Environment.GetEnvironmentVariable("PROCUREMENT_MIGRATION_TEST_CONNECTION_STRING")!;
@@ -86,9 +131,14 @@ public sealed class ProcurementFoundationPostgresTests
 
         var paymentRunMigration = await File.ReadAllTextAsync(
             Path.Combine(directory!.FullName, "db", "migrations", "169_ap_payment_runs.sql"));
+        await using (var paymentRunCommand = new NpgsqlCommand(paymentRunMigration, connection, transaction))
+            await paymentRunCommand.ExecuteNonQueryAsync();
+
+        var accountingPostingMigration = await File.ReadAllTextAsync(
+            Path.Combine(directory.FullName, "db", "migrations", "170_accounting_posting_foundation.sql"));
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            await using var command = new NpgsqlCommand(paymentRunMigration, connection, transaction);
+            await using var command = new NpgsqlCommand(accountingPostingMigration, connection, transaction);
             await command.ExecuteNonQueryAsync();
         }
 

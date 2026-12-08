@@ -395,11 +395,11 @@ export const timeOffApi = {
 
 // ─── Inventory ─────────────────────────────────────────────────────
 export interface InventoryItemDto {
-  id: string; name: string; unit: string; currentQuantity: number; reorderThreshold: number;
+  id: string; name: string; unit: string; currentQuantity: number; reorderThreshold: number; unitCost: number | null;
   inventoryCategoryId: string | null; sku: string | null;
 }
 export interface CreateInventoryItemRequest {
-  venueId: string; name: string; unit: string; reorderThreshold: number; inventoryCategoryId?: string; sku?: string;
+  venueId: string; name: string; unit: string; reorderThreshold: number; unitCost?: number; inventoryCategoryId?: string; sku?: string;
 }
 export interface InventoryCategoryDto { id: string; venueId: string; name: string; }
 export const inventoryCategoriesApi = {
@@ -430,7 +430,7 @@ export const inventoryApi = {
   create: (data: CreateInventoryItemRequest) =>
     api.post<{ id: string }>('/inventory-items', data),
 
-  update: (id: string, data: { name?: string; reorderThreshold?: number; inventoryCategoryId?: string; clearInventoryCategory?: boolean; sku?: string; clearSku?: boolean }) =>
+  update: (id: string, data: { name?: string; reorderThreshold?: number; unitCost?: number; inventoryCategoryId?: string; clearInventoryCategory?: boolean; sku?: string; clearSku?: boolean }) =>
     api.put<InventoryItemDto>(`/inventory-items/${id}`, data),
 
   deactivate: (id: string) =>
@@ -1672,6 +1672,31 @@ export interface ProcurementApprovalRuleDto {
   isActive: boolean;
   createdAt: string;
 }
+export interface ProcurementDelegationDto {
+  id: string;
+  delegatorUserId: string;
+  delegateUserId: string;
+  validFrom: string;
+  validTo: string | null;
+  createdByUserId: string;
+  createdAt: string;
+}
+export interface SupplierBeneficiaryChangeDto {
+  id: string;
+  supplierId: string;
+  beneficiaryId: string;
+  requestedAction: string;
+  label: string;
+  provider: string;
+  partnerCode: string;
+  accountType: string;
+  accountName: string;
+  accountNumberMasked: string;
+  currencyCode: string;
+  isActive: boolean;
+  createdByUserId: string;
+  createdAt: string;
+}
 export interface GoodsReceiptRequest {
   idempotencyKey: string;
   receiptDate: string;
@@ -1697,6 +1722,30 @@ export const suppliersApi = {
     api.post<{ id: string }>('/suppliers', data),
   beneficiaries: () =>
     api.get<SupplierBeneficiaryDto[]>('/suppliers/beneficiaries'),
+  submitBeneficiaryChange: (supplierId: string, data: {
+    action: string | null;
+    beneficiaryId: string | null;
+    label: string | null;
+    provider: string | null;
+    partnerCode: string | null;
+    accountType: string | null;
+    accountName: string | null;
+    accountNumber: string | null;
+    currencyCode: string | null;
+    isActive: boolean;
+  }, idempotencyKey: string) =>
+    api.postWithHeaders<{ id: string; alreadyApplied: boolean }>(
+      `/suppliers/${supplierId}/beneficiary-changes`,
+      data,
+      { 'Idempotency-Key': idempotencyKey },
+    ),
+  beneficiaryChanges: () =>
+    api.get<SupplierBeneficiaryChangeDto[]>('/suppliers/beneficiary-changes'),
+  decideBeneficiaryChange: (id: string, decision: 'Approved' | 'Rejected', reason: string | null) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(
+      `/suppliers/beneficiary-changes/${id}/decision`,
+      { decision, reason },
+    ),
   listRequisitions: (params?: { venueId?: string; status?: string }) =>
     api.get<ProcurementRequisitionDto[]>('/suppliers/requisitions', stripUndefined(params)),
   getRequisition: (id: string) =>
@@ -1722,6 +1771,19 @@ export const suppliersApi = {
     api.get<ProcurementApprovalRuleDto[]>('/suppliers/approval-rules'),
   createApprovalRule: (data: Omit<ProcurementApprovalRuleDto, 'id' | 'isActive' | 'createdAt'>) =>
     api.post<{ id: string }>('/suppliers/approval-rules', data),
+  approvalDelegations: () =>
+    api.get<ProcurementDelegationDto[]>('/suppliers/approval-delegations'),
+  createApprovalDelegation: (data: {
+    delegatorUserId: string;
+    delegateUserId: string;
+    validFrom: string;
+    validTo: string | null;
+  }) => api.post<{ id: string }>('/suppliers/approval-delegations', data),
+  endApprovalDelegation: (id: string, validTo: string) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(
+      `/suppliers/approval-delegations/${id}/end`,
+      { validTo },
+    ),
 
   listPurchaseOrders: (params?: { venueId?: string; supplierId?: string; status?: string; page?: number; pageSize?: number }) =>
     api.getPaged<PagedResponse<PurchaseOrderDto>>('/suppliers/purchase-orders', stripUndefined(params)),
@@ -2624,6 +2686,29 @@ export interface ApControlReconciliationDto {
   events: { eventType: string; actorUserId: string; note: string | null; createdAt: string }[];
 }
 
+export interface ControlReconciliationPreviewDto {
+  reconciliationType: string;
+  asOfDate: string;
+  venueId: string | null;
+  currencyCode: string;
+  isComplete: boolean;
+  lines: { accountId: string; balance: number; sourceReference: string }[];
+  issues: string[];
+}
+
+export interface ControlReconciliationDto {
+  id: string;
+  reconciliationType: string;
+  asOfDate: string;
+  venueId: string | null;
+  currencyCode: string;
+  status: string;
+  createdByUserId: string;
+  createdAt: string;
+  lines: { accountId: string; accountCode: string; accountName: string; subledgerBalance: number; generalLedgerBalance: number; variance: number; sourceReference: string | null }[];
+  events: { eventType: string; actorUserId: string; note: string | null; createdAt: string }[];
+}
+
 export const financeApi = {
   settings: () => api.get<FinanceSettingsDto>('/finance/settings'),
   updateSettings: (data: FinanceSettingsDto) => api.put<{ id: string; alreadyApplied: boolean }>('/finance/settings', data),
@@ -2727,6 +2812,30 @@ export const financeApi = {
     api.get<ApControlReconciliationDto>(`/finance/ap/reconciliations/${id}`),
   signOffApReconciliation: (id: string, note: string | null) =>
     api.post<{ id: string; alreadyApplied: boolean }>(`/finance/ap/reconciliations/${id}/sign-off`, { note }),
+  previewControlReconciliation: (reconciliationType: string, asOf: string, venueId?: string) =>
+    api.get<ControlReconciliationPreviewDto>('/finance/control-reconciliations/preview',
+      stripUndefined({ reconciliationType, asOfDate: asOf, venueId })),
+  createControlReconciliation: (reconciliationType: string, asOf: string, venueId?: string) =>
+    api.post<{ id: string; alreadyApplied?: boolean }>('/finance/control-reconciliations/from-subledger',
+      { reconciliationType, asOfDate: asOf, venueId: venueId || null }),
+  controlReconciliation: (id: string) =>
+    api.get<ControlReconciliationDto>(`/finance/control-reconciliations/${id}`),
+  signOffControlReconciliation: (id: string, note: string | null) =>
+    api.post<{ id: string; alreadyApplied: boolean }>(`/finance/control-reconciliations/${id}/sign-off`, { note }),
+  supplierAdvances: () =>
+    api.get<{
+      id: string; supplierId: string; paymentRunItemId: string; accountId: string; journalEntryId: string;
+      currencyCode: string; originalAmount: number; balance: number; originalBaseAmount: number;
+      baseBalance: number; createdAt: string;
+    }[]>('/finance/ap/advances'),
+  supplierAdvanceApplications: () =>
+    api.get<{
+      id: string; advanceId: string; invoiceId: string; idempotencyKey: string; amount: number;
+      baseAmount: number; journalEntryId: string; appliedByUserId: string; createdAt: string;
+    }[]>('/finance/ap/advances/applications'),
+  applySupplierAdvance: (data: {
+    idempotencyKey: string; advanceId: string; invoiceId: string; amount: number; applicationDate: string;
+  }) => api.post<{ id: string; alreadyApplied: boolean }>('/finance/ap/advances/apply', data),
   apMatchExceptions: (status?: string) =>
     api.get<ApMatchExceptionDto[]>('/finance/ap/match-exceptions', stripUndefined({ status })),
   resolveApMatchException: (id: string, reason: string) =>

@@ -83,7 +83,7 @@ public sealed class ProcurementFinancePostgresTests
                     INSERT INTO user_accounts (id, tenant_id, email, password_hash, role)
                     VALUES
                         (@actorId, @tenantId, 'creator-' || @subdomain || '@example.test', 'test-hash', 'Manager'),
-                        (@approverId, @tenantId, 'approver-' || @subdomain || '@example.test', 'test-hash', 'Manager'),
+                        (@approverId, @tenantId, 'approver-' || @subdomain || '@example.test', 'test-hash', 'Owner'),
                         (@releaserId, @tenantId, 'releaser-' || @subdomain || '@example.test', 'test-hash', 'Manager'),
                         (@retryActorId, @tenantId, 'retry-' || @subdomain || '@example.test', 'test-hash', 'Manager'),
                         (@reconcilerId, @tenantId, 'reconciler-' || @subdomain || '@example.test', 'test-hash', 'Manager');
@@ -1012,7 +1012,7 @@ public sealed class ProcurementFinancePostgresTests
                 Assert.True((await financeService.ClosePeriodAsync(
                     nextPeriod.Id!.Value, actorId, CancellationToken.None)).Success);
                 Assert.True((await financeService.LockPeriodAsync(
-                    nextPeriod.Id.Value, CancellationToken.None)).Success);
+                    nextPeriod.Id.Value, actorId, CancellationToken.None)).Success);
                 Assert.True((await financeService.ReopenPeriodAsync(
                     nextPeriod.Id.Value, actorId, "Test period reopen", CancellationToken.None)).Success);
             }
@@ -1029,6 +1029,11 @@ public sealed class ProcurementFinancePostgresTests
                 "ALTER TABLE supplier_payment_run_items DISABLE TRIGGER USER",
                 "ALTER TABLE supplier_payment_attempt_events DISABLE TRIGGER USER",
                 "ALTER TABLE ap_control_reconciliation_events DISABLE TRIGGER USER",
+                "ALTER TABLE ap_control_reconciliation_lines DISABLE TRIGGER USER",
+                "ALTER TABLE ap_control_reconciliations DISABLE TRIGGER USER",
+                "ALTER TABLE accounting_period_events DISABLE TRIGGER USER",
+                "ALTER TABLE ledger_health_findings DISABLE TRIGGER USER",
+                "ALTER TABLE ledger_health_runs DISABLE TRIGGER USER",
                 "ALTER TABLE ap_subledger_movements DISABLE TRIGGER USER",
                 "ALTER TABLE ar_receipts DISABLE TRIGGER USER",
                 "ALTER TABLE ap_payments DISABLE TRIGGER USER",
@@ -1052,6 +1057,9 @@ public sealed class ProcurementFinancePostgresTests
                 "ALTER TABLE supplier_beneficiary_change_requests DISABLE TRIGGER USER",
                 "ALTER TABLE procurement_approval_requests DISABLE TRIGGER USER",
                 "ALTER TABLE procurement_approval_decisions DISABLE TRIGGER USER",
+                "ALTER TABLE accounting_source_journal_links DISABLE TRIGGER USER",
+                "ALTER TABLE inventory_valuation_opening_balances DISABLE TRIGGER USER",
+                "ALTER TABLE inventory_standard_cost_history DISABLE TRIGGER USER",
                 "DELETE FROM supplier_payment_attempt_events WHERE tenant_id = @tenantId",
                 "DELETE FROM supplier_payment_attempts WHERE tenant_id = @tenantId",
                 "DELETE FROM supplier_payment_run_items WHERE tenant_id = @tenantId",
@@ -1059,7 +1067,13 @@ public sealed class ProcurementFinancePostgresTests
                 "DELETE FROM ap_control_reconciliation_events WHERE tenant_id = @tenantId",
                 "DELETE FROM ap_control_reconciliation_lines WHERE tenant_id = @tenantId",
                 "DELETE FROM ap_control_reconciliations WHERE tenant_id = @tenantId",
+                "DELETE FROM ledger_health_findings WHERE tenant_id = @tenantId",
+                "DELETE FROM ledger_health_runs WHERE tenant_id = @tenantId",
+                "DELETE FROM accounting_period_events WHERE tenant_id = @tenantId",
                 "DELETE FROM ap_subledger_movements WHERE tenant_id = @tenantId",
+                "DELETE FROM accounting_source_journal_links WHERE tenant_id = @tenantId",
+                "DELETE FROM inventory_standard_cost_history WHERE tenant_id = @tenantId",
+                "DELETE FROM inventory_valuation_opening_balances WHERE tenant_id = @tenantId",
                 "DELETE FROM ar_receipts WHERE tenant_id = @tenantId",
                 "DELETE FROM ap_payments WHERE tenant_id = @tenantId",
                 "DELETE FROM bank_transactions WHERE tenant_id = @tenantId",
@@ -1074,34 +1088,11 @@ public sealed class ProcurementFinancePostgresTests
                 "DELETE FROM tenant_payment_gateway_configs WHERE tenant_id = @tenantId",
                 "DELETE FROM ap_invoices WHERE tenant_id = @tenantId",
                 "DELETE FROM journal_entries WHERE tenant_id = @tenantId",
+                "DELETE FROM procurement_approval_decisions WHERE tenant_id = @tenantId",
+                "DELETE FROM procurement_approval_requests WHERE tenant_id = @tenantId",
+                "DELETE FROM supplier_beneficiary_change_requests WHERE tenant_id = @tenantId",
+                "DELETE FROM supplier_payment_beneficiaries WHERE tenant_id = @tenantId",
                 "DELETE FROM tenants WHERE id = @tenantId",
-                "ALTER TABLE ar_receipts ENABLE TRIGGER USER",
-                "ALTER TABLE ap_payments ENABLE TRIGGER USER",
-                "ALTER TABLE bank_transactions ENABLE TRIGGER USER",
-                "ALTER TABLE bank_reconciliations ENABLE TRIGGER USER",
-                "ALTER TABLE ar_invoices ENABLE TRIGGER USER",
-                "ALTER TABLE ap_invoice_match_exceptions ENABLE TRIGGER USER",
-                "ALTER TABLE ap_invoice_lines ENABLE TRIGGER USER",
-                "ALTER TABLE purchase_order_receipt_lines ENABLE TRIGGER USER",
-                "ALTER TABLE purchase_order_receipts ENABLE TRIGGER USER",
-                "ALTER TABLE stock_movements ENABLE TRIGGER USER",
-                "ALTER TABLE ap_invoices ENABLE TRIGGER USER",
-                "ALTER TABLE journal_entries ENABLE TRIGGER USER",
-                "ALTER TABLE journal_lines ENABLE TRIGGER USER",
-                "ALTER TABLE suppliers ENABLE TRIGGER USER",
-                "ALTER TABLE purchase_orders ENABLE TRIGGER USER",
-                "ALTER TABLE purchase_order_lines ENABLE TRIGGER USER",
-                "ALTER TABLE purchase_order_amendments ENABLE TRIGGER USER",
-                "ALTER TABLE purchase_order_commitments ENABLE TRIGGER USER",
-                "ALTER TABLE supplier_payment_beneficiaries ENABLE TRIGGER USER",
-                "ALTER TABLE supplier_beneficiary_change_requests ENABLE TRIGGER USER",
-                "ALTER TABLE procurement_approval_requests ENABLE TRIGGER USER",
-                "ALTER TABLE procurement_approval_decisions ENABLE TRIGGER USER",
-                "ALTER TABLE supplier_payment_runs ENABLE TRIGGER USER",
-                "ALTER TABLE supplier_payment_run_items ENABLE TRIGGER USER",
-                "ALTER TABLE supplier_payment_attempt_events ENABLE TRIGGER USER",
-                "ALTER TABLE ap_control_reconciliation_events ENABLE TRIGGER USER",
-                "ALTER TABLE ap_subledger_movements ENABLE TRIGGER USER"
             };
             foreach (var sql in cleanupCommands)
             {
@@ -1111,6 +1102,35 @@ public sealed class ProcurementFinancePostgresTests
                 await cleanupCommand.ExecuteNonQueryAsync();
             }
             await cleanupTransaction.CommitAsync();
+            await using var reenableConnection = new NpgsqlConnection(connectionString);
+            await reenableConnection.OpenAsync();
+            await using var reenableTransaction = await reenableConnection.BeginTransactionAsync();
+            foreach (var tableName in new[]
+                     {
+                         "supplier_payment_runs", "supplier_payment_run_items", "supplier_payment_attempt_events",
+                         "ap_control_reconciliation_events", "ap_subledger_movements", "ar_receipts", "ap_payments",
+                         "ap_control_reconciliation_lines",
+                         "ap_control_reconciliations", "ap_subledger_movements", "ar_receipts", "ap_payments",
+                         "accounting_period_events",
+                         "ledger_health_findings",
+                         "ledger_health_runs", "ap_subledger_movements", "ar_receipts", "ap_payments",
+                         "bank_transactions", "bank_reconciliations", "ar_invoices", "ap_invoice_match_exceptions",
+                         "ap_invoice_lines", "purchase_order_receipt_lines", "purchase_order_receipts",
+                         "stock_movements", "ap_invoices", "journal_entries", "journal_lines", "suppliers",
+                         "purchase_orders", "purchase_order_lines", "purchase_order_amendments",
+                         "purchase_order_commitments", "supplier_payment_beneficiaries",
+                         "supplier_beneficiary_change_requests", "procurement_approval_requests",
+                         "procurement_approval_decisions", "accounting_source_journal_links",
+                         "inventory_valuation_opening_balances", "inventory_standard_cost_history"
+                     })
+            {
+                await using var reenableCommand = new NpgsqlCommand(
+                    $"ALTER TABLE {tableName} ENABLE TRIGGER USER",
+                    reenableConnection,
+                    reenableTransaction);
+                await reenableCommand.ExecuteNonQueryAsync();
+            }
+            await reenableTransaction.CommitAsync();
         }
     }
 

@@ -217,6 +217,7 @@ public sealed class GoodsReceiptService
         var stockMovements = new List<StockMovement>();
         var inventoryUpdates = new List<(InventoryItem Item, PurchaseOrderLine OrderLine, decimal Accepted)>();
         decimal receiptValue = 0m;
+        decimal inventoryStandardValue = 0m;
 
         foreach (var input in request.Lines)
         {
@@ -254,6 +255,13 @@ public sealed class GoodsReceiptService
             }
             if (input.QuantityAccepted > 0)
             {
+                if (inventoryItem.UnitCost is null)
+                    inventoryItem.UnitCost = orderLine.UnitCost;
+                var standardCost = inventoryItem.UnitCost.Value;
+                inventoryStandardValue += decimal.Round(
+                    input.QuantityAccepted * standardCost,
+                    4,
+                    MidpointRounding.AwayFromZero);
                 inventoryUpdates.Add((inventoryItem, orderLine, input.QuantityAccepted));
                 stockMovements.Add(new StockMovement
                 {
@@ -272,18 +280,32 @@ public sealed class GoodsReceiptService
         }
 
         Guid? journalEntryId = null;
-        if (receiptValue > 0)
+        if (receiptValue > 0 || inventoryStandardValue > 0)
         {
+            var journalLines = new List<JournalLineRequest>();
+            if (inventoryStandardValue > 0)
+                journalLines.Add(new JournalLineRequest(
+                    mapping.InventoryAssetAccountId, inventoryStandardValue, 0m, "Inventory received at standard cost"));
+            var priceVariance = decimal.Round(
+                receiptValue - inventoryStandardValue,
+                4,
+                MidpointRounding.AwayFromZero);
+            if (priceVariance > 0)
+                journalLines.Add(new JournalLineRequest(
+                    mapping.PriceVarianceAccountId, priceVariance, 0m, "Unfavorable purchase-price variance"));
+            else if (priceVariance < 0)
+                journalLines.Add(new JournalLineRequest(
+                    mapping.PriceVarianceAccountId, 0m, -priceVariance, "Favorable purchase-price variance"));
+            journalLines.Add(new JournalLineRequest(
+                mapping.GrniAccountId, 0m, receiptValue, "Goods received not invoiced at actual receipt cost"));
+
             var journalResult = await _postingService.CreateJournalDraftAsync(
                 new CreateJournalDraftRequest(
                     request.IdempotencyKey,
                     request.ReceiptDate,
                     order.VenueId,
                     $"Goods receipt for purchase order {purchaseOrderId}",
-                    [
-                        new JournalLineRequest(mapping.InventoryAssetAccountId, receiptValue, 0m, "Inventory received"),
-                        new JournalLineRequest(mapping.GrniAccountId, 0m, receiptValue, "Goods received not invoiced")
-                    ],
+                    journalLines,
                     receiptId,
                     "purchase_order_receipt"),
                 ct);
@@ -306,8 +328,6 @@ public sealed class GoodsReceiptService
         foreach (var update in inventoryUpdates)
         {
             update.Item.CurrentQuantity += update.Accepted;
-            if (update.OrderLine.UnitCost > 0)
-                update.Item.UnitCost = update.OrderLine.UnitCost;
             update.OrderLine.QuantityReceived += update.Accepted;
         }
 

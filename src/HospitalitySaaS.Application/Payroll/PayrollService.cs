@@ -931,7 +931,9 @@ public class PayrollService
                 run.PeriodEnd,
                 null,
                 $"Payroll accrual {run.PeriodStart:yyyy-MM-dd} to {run.PeriodEnd:yyyy-MM-dd} ({run.CurrencyCode} to {run.BaseCurrencyCode} at {run.AccrualFxRate})",
-                journalLines),
+                journalLines,
+                run.Id,
+                "payroll_run"),
             ct);
         if (!draft.Success || draft.Id is null)
             return draft;
@@ -968,7 +970,9 @@ public class PayrollService
                 run.PaymentDate!.Value,
                 null,
                 $"Payroll payment {run.PeriodStart:yyyy-MM-dd} to {run.PeriodEnd:yyyy-MM-dd} ({run.CurrencyCode} to {run.BaseCurrencyCode} at {run.PaymentFxRate})",
-                journalLines),
+                journalLines,
+                run.Id,
+                "payroll_run"),
             ct);
         if (!draft.Success || draft.Id is null)
             return draft;

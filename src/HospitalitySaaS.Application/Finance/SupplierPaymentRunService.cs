@@ -183,6 +183,7 @@ public sealed class SupplierPaymentRunService
         }
 
         _db.SupplierPaymentRuns.Add(run);
+        await _db.SaveChangesAsync(ct);
         _db.SupplierPaymentRunItems.AddRange(runItems);
         try
         {
@@ -473,6 +474,7 @@ public sealed class SupplierPaymentRunService
         };
         attempt.TransactionId = attempt.Id.ToString("N");
         _db.SupplierPaymentAttempts.Add(attempt);
+        await _db.SaveChangesAsync(ct);
         _db.SupplierPaymentAttemptEvents.Add(NewAttemptEvent(
             tenantId, attempt.Id, actorUserId, "pending", "Payout attempt created."));
         item.Status = "Submitted";

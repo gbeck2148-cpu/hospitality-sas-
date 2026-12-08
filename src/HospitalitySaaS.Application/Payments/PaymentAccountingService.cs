@@ -246,7 +246,8 @@ public sealed class PaymentAccountingService
                 venueId,
                 description,
                 lines,
-                sourceId),
+                sourceId,
+                kind),
             ct);
         if (!journal.Success || journal.Id is null)
             return journal;

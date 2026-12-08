@@ -301,6 +301,14 @@ class ApiClient {
     });
   }
 
+  postWithHeaders<T>(path: string, body: unknown, headers: Record<string, string>) {
+    return this.request<T>(path, {
+      method: 'POST',
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
   postFormData<T>(path: string, body: FormData) {
     return this.request<T>(path, {
       method: 'POST',

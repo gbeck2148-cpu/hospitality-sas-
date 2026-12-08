@@ -11,12 +11,21 @@ using HospitalitySaaS.Api.Security;
 
 namespace HospitalitySaaS.Api.Controllers;
 
-public record InventoryItemDto(Guid Id, string Name, string Unit, decimal CurrentQuantity, decimal ReorderThreshold, Guid? InventoryCategoryId, string? Sku = null);
+public record InventoryItemDto(
+    Guid Id,
+    string Name,
+    string Unit,
+    decimal CurrentQuantity,
+    decimal ReorderThreshold,
+    decimal? UnitCost,
+    Guid? InventoryCategoryId,
+    string? Sku = null);
 public record CreateInventoryItemDto(
     Guid VenueId,
     string Name,
     [property: JsonConverter(typeof(JsonStringEnumConverter))] StockUnit Unit,
     decimal ReorderThreshold,
+    decimal? UnitCost = null,
     Guid? InventoryCategoryId = null,
     string? Sku = null);
 public record AdjustStockDto(
@@ -73,7 +82,7 @@ public class InventoryController : ControllerBase
         var result = await query
             .OrderBy(i => i.Name)
             .ThenBy(i => i.Id)
-            .Select(i => new InventoryItemDto(i.Id, i.Name, i.Unit.ToString(), i.CurrentQuantity, i.ReorderThreshold, i.InventoryCategoryId, i.Sku))
+            .Select(i => new InventoryItemDto(i.Id, i.Name, i.Unit.ToString(), i.CurrentQuantity, i.ReorderThreshold, i.UnitCost, i.InventoryCategoryId, i.Sku))
             .ToPagedResultAsync(page, ct);
 
         return Ok(result);
@@ -104,6 +113,7 @@ public class InventoryController : ControllerBase
             Sku = sku,
             Unit = dto.Unit,
             ReorderThreshold = dto.ReorderThreshold,
+            UnitCost = dto.UnitCost,
             InventoryCategoryId = dto.InventoryCategoryId,
             CreatedAt = DateTimeOffset.UtcNow
         };

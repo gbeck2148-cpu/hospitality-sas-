@@ -25,6 +25,7 @@ public class AppDbContext : DbContext
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        CaptureInventoryStandardCostChanges();
         if (!RequiresTenantSession())
             return base.SaveChanges(acceptAllChangesOnSuccess);
 
@@ -54,6 +55,7 @@ public class AppDbContext : DbContext
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
+        CaptureInventoryStandardCostChanges();
         if (!RequiresTenantSession())
             return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
 
@@ -82,6 +84,53 @@ public class AppDbContext : DbContext
         _tenantContext.TenantId is not null
         && _sessionInterceptor is not null
         && ChangeTracker.HasChanges();
+
+    private void CaptureInventoryStandardCostChanges()
+    {
+        var effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow);
+        foreach (var entry in ChangeTracker.Entries<InventoryItem>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.UnitCost is decimal initialCost)
+            {
+                AddStandardCostHistory(entry.Entity, initialCost, entry.Entity.CreatedAt == default
+                    ? effectiveFrom
+                    : DateOnly.FromDateTime(entry.Entity.CreatedAt.UtcDateTime));
+            }
+            else if (entry.State == EntityState.Modified &&
+                     entry.Property(item => item.UnitCost).IsModified &&
+                     entry.Property(item => item.UnitCost).OriginalValue != entry.Entity.UnitCost &&
+                     entry.Entity.UnitCost is decimal updatedCost)
+            {
+                AddStandardCostHistory(entry.Entity, updatedCost, effectiveFrom);
+            }
+        }
+    }
+
+    private void AddStandardCostHistory(
+        InventoryItem item,
+        decimal standardCost,
+        DateOnly effectiveFrom)
+    {
+        if (standardCost < 0 || decimal.Round(standardCost, 4) != standardCost)
+            throw new InvalidOperationException("Inventory standard cost must be nonnegative and use at most four decimals.");
+        var exists = InventoryStandardCostHistories.Local.Any(history =>
+            history.InventoryItemId == item.Id &&
+            history.EffectiveFrom == effectiveFrom &&
+            history.StandardCost == standardCost);
+        if (exists)
+            return;
+
+        InventoryStandardCostHistories.Add(new InventoryStandardCostHistory
+        {
+            Id = Guid.NewGuid(),
+            TenantId = item.TenantId,
+            InventoryItemId = item.Id,
+            StandardCost = standardCost,
+            EffectiveFrom = effectiveFrom,
+            ChangeType = "Change",
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+    }
 
     public Guid CurrentTenantId => _tenantContext.TenantId ?? Guid.Empty;
 
@@ -123,6 +172,7 @@ public class AppDbContext : DbContext
     public DbSet<PayrollFilingBatch> PayrollFilingBatches => Set<PayrollFilingBatch>();
     public DbSet<PayrollAccountMapping> PayrollAccountMappings => Set<PayrollAccountMapping>();
     public DbSet<TenantPaymentAccountMapping> TenantPaymentAccountMappings => Set<TenantPaymentAccountMapping>();
+    public DbSet<TenantPaymentSettlement> TenantPaymentSettlements => Set<TenantPaymentSettlement>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<TaxRate> TaxRates => Set<TaxRate>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
@@ -132,6 +182,8 @@ public class AppDbContext : DbContext
     public DbSet<ReservationServicePackageItem> ReservationServicePackageItems => Set<ReservationServicePackageItem>();
     public DbSet<BookingPaymentAttempt> BookingPaymentAttempts => Set<BookingPaymentAttempt>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<InventoryValuationOpeningBalance> InventoryValuationOpeningBalances => Set<InventoryValuationOpeningBalance>();
+    public DbSet<InventoryStandardCostHistory> InventoryStandardCostHistories => Set<InventoryStandardCostHistory>();
     public DbSet<InventoryCategory> InventoryCategories => Set<InventoryCategory>();
     public DbSet<InventoryCount> InventoryCounts => Set<InventoryCount>();
     public DbSet<InventoryCountLine> InventoryCountLines => Set<InventoryCountLine>();
@@ -258,9 +310,19 @@ public class AppDbContext : DbContext
     public DbSet<OAuthAccount> OAuthAccounts => Set<OAuthAccount>();
     public DbSet<OAuthLoginState> OAuthLoginStates => Set<OAuthLoginState>();
     public DbSet<AccountingPeriod> AccountingPeriods => Set<AccountingPeriod>();
+    public DbSet<AccountingPeriodEvent> AccountingPeriodEvents => Set<AccountingPeriodEvent>();
+    public DbSet<LedgerHealthRun> LedgerHealthRuns => Set<LedgerHealthRun>();
+    public DbSet<LedgerHealthFinding> LedgerHealthFindings => Set<LedgerHealthFinding>();
+    public DbSet<AccountingBackfillBatch> AccountingBackfillBatches => Set<AccountingBackfillBatch>();
+    public DbSet<AccountingBackfillItem> AccountingBackfillItems => Set<AccountingBackfillItem>();
+    public DbSet<AccountingBackfillEvent> AccountingBackfillEvents => Set<AccountingBackfillEvent>();
     public DbSet<ChartOfAccount> ChartOfAccounts => Set<ChartOfAccount>();
     public DbSet<JournalEntry> JournalEntries => Set<JournalEntry>();
     public DbSet<JournalLine> JournalLines => Set<JournalLine>();
+    public DbSet<AccountingPostingRule> AccountingPostingRules => Set<AccountingPostingRule>();
+    public DbSet<AccountingPostingRuleLine> AccountingPostingRuleLines => Set<AccountingPostingRuleLine>();
+    public DbSet<AccountingPostingRequest> AccountingPostingRequests => Set<AccountingPostingRequest>();
+    public DbSet<AccountingSourceJournalLink> AccountingSourceJournalLinks => Set<AccountingSourceJournalLink>();
     public DbSet<IsoCurrency> IsoCurrencies => Set<IsoCurrency>();
     public DbSet<TenantFinanceSettings> TenantFinanceSettings => Set<TenantFinanceSettings>();
     public DbSet<TenantExchangeRate> TenantExchangeRates => Set<TenantExchangeRate>();
@@ -283,6 +345,9 @@ public class AppDbContext : DbContext
     public DbSet<ApControlReconciliation> ApControlReconciliations => Set<ApControlReconciliation>();
     public DbSet<ApControlReconciliationLine> ApControlReconciliationLines => Set<ApControlReconciliationLine>();
     public DbSet<ApControlReconciliationEvent> ApControlReconciliationEvents => Set<ApControlReconciliationEvent>();
+    public DbSet<ControlAccountReconciliation> ControlAccountReconciliations => Set<ControlAccountReconciliation>();
+    public DbSet<ControlAccountReconciliationLine> ControlAccountReconciliationLines => Set<ControlAccountReconciliationLine>();
+    public DbSet<ControlAccountReconciliationEvent> ControlAccountReconciliationEvents => Set<ControlAccountReconciliationEvent>();
     public DbSet<BankAccount> BankAccounts => Set<BankAccount>();
     public DbSet<BankTransaction> BankTransactions => Set<BankTransaction>();
     public DbSet<BankReconciliation> BankReconciliations => Set<BankReconciliation>();
@@ -482,6 +547,16 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<InventoryItem>().ToTable("inventory_items")
             .Property(item => item.Sku).HasColumnName("sku");
         modelBuilder.Entity<InventoryItem>().Property(item => item.CurrentQuantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryValuationOpeningBalance>().ToTable("inventory_valuation_opening_balances")
+            .Property(balance => balance.Quantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryValuationOpeningBalance>()
+            .HasOne<InventoryItem>().WithMany().HasForeignKey(balance => balance.InventoryItemId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<InventoryStandardCostHistory>().ToTable("inventory_standard_cost_history")
+            .Property(history => history.StandardCost).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryStandardCostHistory>()
+            .HasOne<InventoryItem>().WithMany().HasForeignKey(history => history.InventoryItemId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<InventoryCategory>().ToTable("inventory_categories");
         modelBuilder.Entity<InventoryCount>().ToTable("inventory_counts");
         modelBuilder.Entity<InventoryCountLine>().ToTable("inventory_count_lines");
@@ -668,7 +743,16 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<OAuthLoginState>().ToTable("oauth_login_states");
         modelBuilder.Entity<OAuthLoginState>().Property(e => e.Provider).HasConversion<string>();
         modelBuilder.Entity<AccountingPeriod>().ToTable("accounting_periods");
+        modelBuilder.Entity<AccountingPeriodEvent>().ToTable("accounting_period_events");
+        modelBuilder.Entity<LedgerHealthRun>().ToTable("ledger_health_runs");
+        modelBuilder.Entity<LedgerHealthFinding>().ToTable("ledger_health_findings");
+        modelBuilder.Entity<AccountingBackfillBatch>().ToTable("accounting_backfill_batches");
+        modelBuilder.Entity<AccountingBackfillItem>().ToTable("accounting_backfill_items")
+            .Property(item => item.LinesJson).HasColumnName("lines_json").HasColumnType("jsonb");
+        modelBuilder.Entity<AccountingBackfillEvent>().ToTable("accounting_backfill_events");
         modelBuilder.Entity<ChartOfAccount>().ToTable("chart_of_accounts");
+        modelBuilder.Entity<ChartOfAccount>().Property(account => account.CashFlowClassification)
+            .HasColumnName("cash_flow_classification");
         modelBuilder.Entity<JournalEntry>().ToTable("journal_entries");
         modelBuilder.Entity<JournalLine>().ToTable("journal_lines");
         modelBuilder.Entity<JournalLine>()
@@ -676,6 +760,17 @@ public class AppDbContext : DbContext
             .WithMany()
             .HasForeignKey(line => line.JournalEntryId)
             .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<AccountingPostingRule>().ToTable("accounting_posting_rules");
+        modelBuilder.Entity<AccountingPostingRuleLine>().ToTable("accounting_posting_rule_lines")
+            .Property(line => line.AllocationPercent).HasPrecision(9, 6);
+        modelBuilder.Entity<AccountingPostingRequest>().ToTable("accounting_posting_requests")
+            .Property(request => request.Amount).HasPrecision(18, 4);
+        modelBuilder.Entity<AccountingPostingRequest>()
+            .HasOne<JournalEntry>().WithMany().HasForeignKey(request => request.JournalEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<AccountingSourceJournalLink>().ToTable("accounting_source_journal_links")
+            .HasOne<JournalEntry>().WithMany().HasForeignKey(link => link.JournalEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<IsoCurrency>().ToTable("iso_currencies").HasKey(currency => currency.Code);
         modelBuilder.Entity<IsoCurrency>().Property(currency => currency.Code).HasColumnName("code");
         modelBuilder.Entity<IsoCurrency>().Property(currency => currency.Name).HasColumnName("name");
@@ -777,6 +872,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ApControlReconciliationLine>().Property(item => item.GeneralLedgerBalance).HasPrecision(18, 4);
         modelBuilder.Entity<ApControlReconciliationLine>().Property(item => item.Variance).HasPrecision(18, 4);
         modelBuilder.Entity<ApControlReconciliationEvent>().ToTable("ap_control_reconciliation_events");
+        modelBuilder.Entity<ControlAccountReconciliation>().ToTable("control_account_reconciliations");
+        modelBuilder.Entity<ControlAccountReconciliationLine>().ToTable("control_account_reconciliation_lines")
+            .Property(item => item.SubledgerBalance).HasPrecision(19, 4);
+        modelBuilder.Entity<ControlAccountReconciliationLine>().Property(item => item.GeneralLedgerBalance).HasPrecision(19, 4);
+        modelBuilder.Entity<ControlAccountReconciliationLine>().Property(item => item.Variance).HasPrecision(19, 4);
+        modelBuilder.Entity<ControlAccountReconciliationEvent>().ToTable("control_account_reconciliation_events");
         modelBuilder.Entity<BankAccount>().ToTable("bank_accounts")
             .HasOne<ChartOfAccount>().WithMany().HasForeignKey(account => account.GlAccountId)
             .OnDelete(DeleteBehavior.Restrict);

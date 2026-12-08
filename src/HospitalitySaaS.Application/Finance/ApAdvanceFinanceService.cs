@@ -66,10 +66,24 @@ public sealed partial class FinanceService
         if (await LockOpenPeriodAsync(run.PaymentDate, ct) is null)
             return Failure("No open accounting period covers this supplier advance date.");
 
-        var journal = CreatePostedJournal(
-            tenantId, run.VenueId, run.PaymentDate, "ap_advance", item.Id,
-            HashText($"ap-advance:{item.Id:N}:{amount}:{item.CurrencyCode}"),
-            idempotencyKey, financeSettings.BaseCurrencyCode, $"Supplier advance {item.Id:N}");
+        var journalResult = await CreateJournalDraftAsync(
+            new CreateJournalDraftRequest(
+                idempotencyKey,
+                run.PaymentDate,
+                run.VenueId,
+                $"Supplier advance {item.Id:N}",
+                [
+                    new JournalLineRequest(advanceAccountId, amount, 0, "Supplier advance", item.CurrencyCode, amount),
+                    new JournalLineRequest(bankGlAccountId, 0, amount, "Supplier payout", item.CurrencyCode, -amount)
+                ],
+                item.Id,
+                "ap_advance"),
+            "ap_advance",
+            ct,
+            HashText($"ap-advance:{item.Id:N}:{amount}:{item.CurrencyCode}"));
+        if (!journalResult.Success || journalResult.Id is null)
+            return Failure(journalResult.Error ?? "Supplier advance journal could not be created.");
+        var journalId = journalResult.Id.Value;
         var advance = new SupplierAdvance
         {
             Id = Guid.NewGuid(),
@@ -77,7 +91,7 @@ public sealed partial class FinanceService
             SupplierId = item.SupplierId,
             PaymentRunItemId = item.Id,
             AccountId = advanceAccountId,
-            JournalEntryId = journal.Id,
+            JournalEntryId = journalId,
             CurrencyCode = item.CurrencyCode,
             OriginalAmount = amount,
             Balance = amount,
@@ -85,18 +99,13 @@ public sealed partial class FinanceService
             BaseBalance = amount,
             CreatedAt = DateTimeOffset.UtcNow
         };
-        _db.JournalEntries.Add(journal);
-        _db.JournalLines.AddRange(
-            NewJournalLine(tenantId, journal.Id, advanceAccountId, amount, 0,
-                "Supplier advance", item.CurrencyCode, amount),
-            NewJournalLine(tenantId, journal.Id, bankGlAccountId, 0, amount,
-                "Supplier payout", item.CurrencyCode, -amount));
         _db.SupplierAdvances.Add(advance);
         item.AdvanceId = advance.Id;
-        item.JournalEntryId = journal.Id;
         await _db.SaveChangesAsync(ct);
-        journal.Status = "Posted";
-        journal.PostedAt = DateTimeOffset.UtcNow;
+        var posted = await PostJournalAsync(journalId, ct);
+        if (!posted.Success)
+            return Failure(posted.Error ?? "Supplier advance journal could not be posted.");
+        item.JournalEntryId = journalId;
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Success(advance.Id);
@@ -164,27 +173,41 @@ public sealed partial class FinanceService
             AppliedByUserId = request.AppliedByUserId,
             CreatedAt = DateTimeOffset.UtcNow
         };
-        var journal = CreatePostedJournal(
-            tenantId, invoice.VenueId, request.ApplicationDate, "ap_advance_application",
-            application.Id,
-            HashText($"ap-advance-application:{request.IdempotencyKey:N}:{request.Amount}"),
-            request.IdempotencyKey, settings.BaseCurrencyCode, $"Advance applied to {invoice.InvoiceNumber}");
-        application.JournalEntryId = journal.Id;
+        var journalResult = await CreateJournalDraftAsync(
+            new CreateJournalDraftRequest(
+                request.IdempotencyKey,
+                request.ApplicationDate,
+                invoice.VenueId,
+                $"Advance applied to {invoice.InvoiceNumber}",
+                [
+                    new JournalLineRequest(
+                        payableAccountId, baseAmount, 0,
+                        "Accounts payable settled by supplier advance",
+                        invoice.CurrencyCode, request.Amount),
+                    new JournalLineRequest(
+                        advance.AccountId, 0, baseAmount,
+                        "Supplier advance applied",
+                        advance.CurrencyCode, -request.Amount)
+                ],
+                application.Id,
+                "ap_advance_application"),
+            "ap_advance_application",
+            ct,
+            HashText($"ap-advance-application:{request.IdempotencyKey:N}:{request.Amount}"));
+        if (!journalResult.Success || journalResult.Id is null)
+            return Failure(journalResult.Error ?? "Supplier advance application journal could not be created.");
+        var journalId = journalResult.Id.Value;
+        application.JournalEntryId = journalId;
         _db.SupplierAdvanceApplications.Add(application);
-        _db.JournalEntries.Add(journal);
-        _db.JournalLines.AddRange(
-            NewJournalLine(tenantId, journal.Id, payableAccountId, baseAmount, 0,
-                "Accounts payable settled by supplier advance", invoice.CurrencyCode, request.Amount),
-            NewJournalLine(tenantId, journal.Id, advance.AccountId, 0, baseAmount,
-                "Supplier advance applied", advance.CurrencyCode, -request.Amount));
         invoice.Balance = decimal.Round(invoice.Balance - request.Amount, scale.Value, MidpointRounding.AwayFromZero);
         invoice.BaseBalance = (invoice.BaseBalance ?? 0m) - baseAmount;
         invoice.Status = invoice.Balance == 0 ? "Paid" : "Partial";
         advance.Balance = decimal.Round(advance.Balance - request.Amount, scale.Value, MidpointRounding.AwayFromZero);
         advance.BaseBalance -= baseAmount;
         await _db.SaveChangesAsync(ct);
-        journal.Status = "Posted";
-        journal.PostedAt = DateTimeOffset.UtcNow;
+        var posted = await PostJournalAsync(journalId, ct);
+        if (!posted.Success)
+            return Failure(posted.Error ?? "Supplier advance application journal could not be posted.");
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Success(application.Id);

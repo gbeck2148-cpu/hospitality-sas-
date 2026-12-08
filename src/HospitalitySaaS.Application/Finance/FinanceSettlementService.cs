@@ -324,46 +324,37 @@ public sealed partial class FinanceService
 
         if (settings.AccountingBasis == "Accrual")
         {
-            var journal = CreatePostedJournal(
-                tenantId,
-                request.VenueId,
-                request.InvoiceDate,
-                "ar_invoice",
-                invoiceId,
-                invoiceHash,
-                request.IdempotencyKey,
-                settings.BaseCurrencyCode,
-                $"AR invoice {invoice.InvoiceNumber}");
-            invoice.JournalEntryId = journal.Id;
-            List<JournalLine> journalLines =
-            [
-                NewJournalLine(tenantId, journal.Id, request.ReceivableAccountId!.Value,
-                    baseTotal, 0, invoice.Memo, currencyCode, total),
-                NewJournalLine(tenantId, journal.Id, request.RevenueAccountId,
-                    0, baseSubtotal, invoice.Memo, currencyCode, -request.Subtotal)
-            ];
+            var journalLines = new List<JournalLineRequest>
+            {
+                new(request.ReceivableAccountId!.Value, baseTotal, 0, invoice.Memo, currencyCode, total),
+                new(request.RevenueAccountId, 0, baseSubtotal, invoice.Memo, currencyCode, -request.Subtotal)
+            };
             if (baseTax > 0)
-                journalLines =
-                [
-                    .. journalLines,
-                    NewJournalLine(tenantId, journal.Id, request.TaxAccountId!.Value,
-                        0, baseTax, "Tax payable", currencyCode, -request.Tax)
-                ];
-            _db.JournalEntries.Add(journal);
-            _db.JournalLines.AddRange(journalLines);
+                journalLines.Add(new JournalLineRequest(
+                    request.TaxAccountId!.Value, 0, baseTax, "Tax payable", currencyCode, -request.Tax));
+            var draft = await CreateJournalDraftAsync(
+                new CreateJournalDraftRequest(
+                    JournalIdempotencyKey("ar_invoice", request.IdempotencyKey),
+                    request.InvoiceDate,
+                    request.VenueId,
+                    $"AR invoice {invoice.InvoiceNumber}",
+                    journalLines,
+                    invoiceId,
+                    "ar_invoice"),
+                "ar_invoice",
+                ct,
+                invoiceHash);
+            if (!draft.Success || draft.Id is not Guid journalId)
+                return Failure(draft.Error ?? "Could not create the AR invoice journal.");
+            var posted = await PostJournalAsync(journalId, ct);
+            if (!posted.Success || posted.Id is not Guid postedJournalId)
+                return Failure(posted.Error ?? "Could not post the AR invoice journal.");
+            invoice.JournalEntryId = postedJournalId;
         }
 
         try
         {
             await _db.SaveChangesAsync(ct);
-            if (settings.AccountingBasis == "Accrual")
-            {
-                var journal = await _db.JournalEntries
-                    .FirstAsync(entry => entry.SourceId == invoiceId && entry.SourceType == "ar_invoice", ct);
-                journal.Status = "Posted";
-                journal.PostedAt = DateTimeOffset.UtcNow;
-                await _db.SaveChangesAsync(ct);
-            }
             await transaction.CommitAsync(ct);
             return Success(invoice.Id);
         }
@@ -516,42 +507,38 @@ public sealed partial class FinanceService
 
         if (settings.AccountingBasis == "Accrual")
         {
-            var journal = CreatePostedJournal(
-                tenantId,
-                request.VenueId,
-                request.InvoiceDate,
-                "ap_invoice",
-                invoiceId,
-                invoiceHash,
-                request.IdempotencyKey,
-                settings.BaseCurrencyCode,
-                $"AP invoice {invoiceNumber}");
-            invoice.JournalEntryId = journal.Id;
-            var journalLines = new List<JournalLine>
+            var journalLines = new List<JournalLineRequest>
             {
-                NewJournalLine(tenantId, journal.Id, request.ExpenseAccountId,
-                    baseSubtotal, 0, invoice.Memo, currencyCode, request.Subtotal)
+                new(request.ExpenseAccountId, baseSubtotal, 0, invoice.Memo, currencyCode, request.Subtotal)
             };
             if (baseTax > 0)
-                journalLines.Add(NewJournalLine(tenantId, journal.Id, request.TaxAccountId!.Value,
-                    baseTax, 0, "Recoverable tax", currencyCode, request.Tax));
-            journalLines.Add(NewJournalLine(tenantId, journal.Id, request.PayableAccountId!.Value,
-                0, baseTotal, invoice.Memo, currencyCode, -total));
-            _db.JournalEntries.Add(journal);
-            _db.JournalLines.AddRange(journalLines);
+                journalLines.Add(new JournalLineRequest(
+                    request.TaxAccountId!.Value, baseTax, 0, "Recoverable tax", currencyCode, request.Tax));
+            journalLines.Add(new JournalLineRequest(
+                request.PayableAccountId!.Value, 0, baseTotal, invoice.Memo, currencyCode, -total));
+            var draft = await CreateJournalDraftAsync(
+                new CreateJournalDraftRequest(
+                    JournalIdempotencyKey("ap_invoice", request.IdempotencyKey),
+                    request.InvoiceDate,
+                    request.VenueId,
+                    $"AP invoice {invoiceNumber}",
+                    journalLines,
+                    invoiceId,
+                    "ap_invoice"),
+                "ap_invoice",
+                ct,
+                invoiceHash);
+            if (!draft.Success || draft.Id is not Guid journalId)
+                return Failure(draft.Error ?? "Could not create the AP invoice journal.");
+            var posted = await PostJournalAsync(journalId, ct);
+            if (!posted.Success || posted.Id is not Guid postedJournalId)
+                return Failure(posted.Error ?? "Could not post the AP invoice journal.");
+            invoice.JournalEntryId = postedJournalId;
         }
 
         try
         {
             await _db.SaveChangesAsync(ct);
-            if (settings.AccountingBasis == "Accrual")
-            {
-                var journal = await _db.JournalEntries
-                    .FirstAsync(entry => entry.SourceId == invoiceId && entry.SourceType == "ap_invoice", ct);
-                journal.Status = "Posted";
-                journal.PostedAt = DateTimeOffset.UtcNow;
-                await _db.SaveChangesAsync(ct);
-            }
             await transaction.CommitAsync(ct);
             return Success(invoice.Id);
         }
@@ -717,20 +704,40 @@ public sealed partial class FinanceService
         if (settings.AccountingBasis == "Accrual")
         {
             var postHash = HashText($"ap-draft-post:{invoice.Id}:{invoice.InvoiceNumber}:{total}:{currencyCode}:{invoice.InvoiceDate:o}");
-            var journal = CreatePostedJournal(tenantId, invoice.VenueId, invoice.InvoiceDate, "ap_invoice", invoice.Id, postHash, invoice.IdempotencyKey ?? invoice.Id, settings.BaseCurrencyCode, $"AP invoice {invoice.InvoiceNumber}");
-            invoice.JournalEntryId = journal.Id;
-            var journalLines = new List<JournalLine>
+            var journalLines = new List<JournalLineRequest>
             {
-                NewJournalLine(tenantId, journal.Id, invoice.ExpenseAccountId.Value, baseSubtotal, 0, invoice.Memo, currencyCode, invoice.Subtotal)
+                new(invoice.ExpenseAccountId.Value, baseSubtotal, 0, invoice.Memo, currencyCode, invoice.Subtotal)
             };
             if (baseTax > 0)
-                journalLines.Add(NewJournalLine(tenantId, journal.Id, invoice.TaxAccountId!.Value, baseTax, 0, "Recoverable tax", currencyCode, invoice.Tax));
-            journalLines.Add(NewJournalLine(tenantId, journal.Id, invoice.PayableAccountId!.Value, 0, baseTotal, invoice.Memo, currencyCode, -total));
-            _db.JournalEntries.Add(journal);
-            _db.JournalLines.AddRange(journalLines);
-            await _db.SaveChangesAsync(ct);
-            journal.Status = "Posted";
-            journal.PostedAt = DateTimeOffset.UtcNow;
+                journalLines.Add(new JournalLineRequest(
+                    invoice.TaxAccountId!.Value, baseTax, 0, "Recoverable tax", currencyCode, invoice.Tax));
+            journalLines.Add(new JournalLineRequest(
+                invoice.PayableAccountId!.Value, 0, baseTotal, invoice.Memo, currencyCode, -total));
+            var invoiceIdempotencyKey = invoice.IdempotencyKey ?? invoice.Id;
+            var draft = await CreateJournalDraftAsync(
+                new CreateJournalDraftRequest(
+                    JournalIdempotencyKey("ap_invoice", invoiceIdempotencyKey),
+                    invoice.InvoiceDate,
+                    invoice.VenueId,
+                    $"AP invoice {invoice.InvoiceNumber}",
+                    journalLines,
+                    invoice.Id,
+                    "ap_invoice"),
+                "ap_invoice",
+                ct,
+                postHash);
+            if (!draft.Success || draft.Id is not Guid journalId)
+            {
+                await transaction.RollbackAsync(ct);
+                return Failure(draft.Error ?? "Could not create the AP invoice journal.");
+            }
+            var posted = await PostJournalAsync(journalId, ct);
+            if (!posted.Success || posted.Id is not Guid postedJournalId)
+            {
+                await transaction.RollbackAsync(ct);
+                return Failure(posted.Error ?? "Could not post the AP invoice journal.");
+            }
+            invoice.JournalEntryId = postedJournalId;
         }
 
         await _db.SaveChangesAsync(ct);
@@ -1288,7 +1295,7 @@ public sealed partial class FinanceService
 
         var receiptId = Guid.NewGuid();
         var sourceType = isPayable ? "ap_payment" : "ar_receipt";
-        var journal = CreatePostedJournal(
+        var journalTemplate = CreatePostedJournal(
             tenantId,
             venueId,
             request.TransactionDate,
@@ -1326,31 +1333,31 @@ public sealed partial class FinanceService
 
             if (isPayable)
             {
-                journalLines.Add(NewJournalLine(tenantId, journal.Id, subledgerAccountId,
+                journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, subledgerAccountId,
                     carryBase, 0, "Accounts payable settlement", invoiceCurrency, appliedAmount));
-                journalLines.Add(NewJournalLine(tenantId, journal.Id, bankGlAccountId,
+                journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, bankGlAccountId,
                     0, baseAmount, request.Reference, bankAccount.CurrencyCode, -request.Amount));
                 if (withholdingBaseAmount > 0)
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, request.WithholdingAccountId!.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, request.WithholdingAccountId!.Value,
                         0, withholdingBaseAmount, "Withholding tax", invoiceCurrency, -request.WithholdingAmount));
                 if (fxDifference > 0)
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, gainLossAccountId!.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, gainLossAccountId!.Value,
                         fxDifference, 0, "Realized FX loss", settings.BaseCurrencyCode, fxDifference));
                 else if (fxDifference < 0)
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, gainLossAccountId!.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, gainLossAccountId!.Value,
                         0, -fxDifference, "Realized FX gain", settings.BaseCurrencyCode, fxDifference));
             }
             else
             {
-                journalLines.Add(NewJournalLine(tenantId, journal.Id, bankGlAccountId,
+                journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, bankGlAccountId,
                     baseAmount, 0, request.Reference, bankAccount.CurrencyCode, request.Amount));
-                journalLines.Add(NewJournalLine(tenantId, journal.Id, subledgerAccountId,
+                journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, subledgerAccountId,
                     0, carryBase, "Accounts receivable settlement", invoiceCurrency, -appliedAmount));
                 if (fxDifference > 0)
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, gainLossAccountId!.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, gainLossAccountId!.Value,
                         0, fxDifference, "Realized FX gain", settings.BaseCurrencyCode, -fxDifference));
                 else if (fxDifference < 0)
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, gainLossAccountId!.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, gainLossAccountId!.Value,
                         -fxDifference, 0, "Realized FX loss", settings.BaseCurrencyCode, -fxDifference));
             }
         }
@@ -1375,10 +1382,10 @@ public sealed partial class FinanceService
                 if (taxAccountId is not Guid)
                     return Failure("Invoice is missing its tax account mapping.");
                 if (isPayable)
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, taxAccountId.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, taxAccountId.Value,
                         taxBase, 0, "Recoverable tax", invoiceCurrency, taxApplied));
                 else
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, taxAccountId.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, taxAccountId.Value,
                         0, taxBase, "Tax payable", invoiceCurrency, -taxApplied));
             }
             var operationAccountId = isPayable ? apInvoice!.ExpenseAccountId : arInvoice!.RevenueAccountId;
@@ -1387,40 +1394,54 @@ public sealed partial class FinanceService
             if (isPayable)
             {
                 if (revenueBase > 0)
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, operationAccountId.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, operationAccountId.Value,
                         revenueBase, 0, "Expense recognized on payment", invoiceCurrency, appliedAmount - taxApplied));
-                journalLines.Add(NewJournalLine(tenantId, journal.Id, bankGlAccountId,
+                journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, bankGlAccountId,
                     0, baseAmount, request.Reference, bankAccount.CurrencyCode, -request.Amount));
                 if (withholdingBaseAmount > 0)
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, request.WithholdingAccountId!.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, request.WithholdingAccountId!.Value,
                         0, withholdingBaseAmount, "Withholding tax", invoiceCurrency, -request.WithholdingAmount));
             }
             else
             {
-                journalLines.Add(NewJournalLine(tenantId, journal.Id, bankGlAccountId,
+                journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, bankGlAccountId,
                     baseAmount, 0, request.Reference, bankAccount.CurrencyCode, request.Amount));
                 if (revenueBase > 0)
-                    journalLines.Add(NewJournalLine(tenantId, journal.Id, operationAccountId.Value,
+                    journalLines.Add(NewJournalLine(tenantId, journalTemplate.Id, operationAccountId.Value,
                         0, revenueBase, "Revenue recognized on receipt", invoiceCurrency, -(appliedAmount - taxApplied)));
             }
         }
 
         if (journalLines.Count < 2)
             return Failure("Settlement did not produce a valid double-entry journal.");
-        _db.JournalEntries.Add(journal);
-        _db.JournalLines.AddRange(journalLines);
-
+        var journalDraft = await CreateJournalDraftAsync(
+            new CreateJournalDraftRequest(
+                journalTemplate.IdempotencyKey!.Value,
+                request.TransactionDate,
+                venueId,
+                journalTemplate.Description,
+                journalLines.Select(line => new JournalLineRequest(
+                    line.AccountId,
+                    line.Debit,
+                    line.Credit,
+                    line.Memo,
+                    line.TransactionCurrencyCode,
+                    line.TransactionAmount)).ToArray(),
+                receiptId,
+                sourceType),
+            sourceType,
+            ct,
+            requestHash);
+        if (!journalDraft.Success || journalDraft.Id is not Guid journalDraftId)
+            return Failure(journalDraft.Error ?? "Could not create the settlement journal.");
+        ApPayment? apPaymentSource = null;
         if (isPayable)
         {
-            apInvoice!.Balance = remainingBalance;
-            if (invoiceBasis == "Accrual")
-                apInvoice.BaseBalance = invoiceBaseBalance!.Value - carryBase;
-            apInvoice.Status = remainingBalance == 0 ? "Paid" : "Partial";
-            _db.ApPayments.Add(new ApPayment
+            apPaymentSource = new ApPayment
             {
                 Id = receiptId,
                 TenantId = tenantId,
-                InvoiceId = apInvoice.Id,
+                InvoiceId = apInvoice!.Id,
                 Amount = appliedAmount,
                 CurrencyCode = invoiceCurrency,
                 PaymentMethod = request.PaymentMethod?.Trim(),
@@ -1435,10 +1456,24 @@ public sealed partial class FinanceService
                 CarryingBaseAmount = carryBase,
                 WithholdingAmount = request.WithholdingAmount,
                 WithholdingAccountId = request.WithholdingAccountId,
-                JournalEntryId = journal.Id,
+                JournalEntryId = journalDraftId,
                 IdempotencyKey = request.IdempotencyKey,
                 RequestHash = requestHash
-            });
+            };
+            _db.ApPayments.Add(apPaymentSource);
+            await _db.SaveChangesAsync(ct);
+        }
+        var journalPost = await PostJournalAsync(journalDraftId, ct);
+        if (!journalPost.Success || journalPost.Id is not Guid postedJournalId)
+            return Failure(journalPost.Error ?? "Could not post the settlement journal.");
+
+        if (isPayable)
+        {
+            apInvoice!.Balance = remainingBalance;
+            if (invoiceBasis == "Accrual")
+                apInvoice.BaseBalance = invoiceBaseBalance!.Value - carryBase;
+            apInvoice.Status = remainingBalance == 0 ? "Paid" : "Partial";
+            apPaymentSource!.JournalEntryId = postedJournalId;
         }
         else
         {
@@ -1463,7 +1498,7 @@ public sealed partial class FinanceService
                 InvoiceSettlementFxRate = invoiceSettlementRate.Value,
                 BaseAmount = baseAmount,
                 CarryingBaseAmount = carryBase,
-                JournalEntryId = journal.Id,
+                JournalEntryId = postedJournalId,
                 IdempotencyKey = request.IdempotencyKey,
                 RequestHash = requestHash
             });
@@ -1471,9 +1506,6 @@ public sealed partial class FinanceService
 
         try
         {
-            await _db.SaveChangesAsync(ct);
-            journal.Status = "Posted";
-            journal.PostedAt = DateTimeOffset.UtcNow;
             await _db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Success(receiptId);
@@ -1628,8 +1660,7 @@ public sealed partial class FinanceService
         string baseCurrency,
         string description)
     {
-        var journalKey = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(
-            $"{sourceType}:{sourceIdempotencyKey:N}"))[..16]);
+        var journalKey = JournalIdempotencyKey(sourceType, sourceIdempotencyKey);
         return new JournalEntry
         {
             Id = Guid.NewGuid(),
@@ -1646,6 +1677,10 @@ public sealed partial class FinanceService
             CurrencyCode = baseCurrency
         };
     }
+
+    private static Guid JournalIdempotencyKey(string sourceType, Guid sourceIdempotencyKey) =>
+        new(SHA256.HashData(Encoding.UTF8.GetBytes(
+            $"{sourceType}:{sourceIdempotencyKey:N}"))[..16]);
 
     private static JournalLine NewJournalLine(
         Guid tenantId,

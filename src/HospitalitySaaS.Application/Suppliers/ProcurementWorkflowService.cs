@@ -36,6 +36,21 @@ public sealed record CreateProcurementApprovalRuleRequest(
     int ApprovalStep,
     string ApproverRole);
 
+public sealed record ProcurementDelegationView(
+    Guid Id,
+    Guid DelegatorUserId,
+    Guid DelegateUserId,
+    DateTimeOffset ValidFrom,
+    DateTimeOffset? ValidTo,
+    Guid CreatedByUserId,
+    DateTimeOffset CreatedAt);
+
+public sealed record CreateProcurementDelegationRequest(
+    Guid DelegatorUserId,
+    Guid DelegateUserId,
+    DateTimeOffset ValidFrom,
+    DateTimeOffset? ValidTo);
+
 public sealed class ProcurementWorkflowService
 {
     private readonly AppDbContext _db;
@@ -377,6 +392,91 @@ public sealed class ProcurementWorkflowService
         {
             return Failure("An approval rule with the same scope and priority already exists.");
         }
+    }
+
+    public async Task<IReadOnlyList<ProcurementDelegationView>> ListDelegationsAsync(CancellationToken ct)
+    {
+        if (_tenantContext.TenantId is null)
+            return [];
+        return await _db.ProcurementApprovalDelegations.AsNoTracking()
+            .OrderByDescending(item => item.CreatedAt)
+            .Select(item => new ProcurementDelegationView(
+                item.Id,
+                item.DelegatorUserId,
+                item.DelegateUserId,
+                item.ValidFrom,
+                item.ValidTo,
+                item.CreatedByUserId,
+                item.CreatedAt))
+            .ToListAsync(ct);
+    }
+
+    public async Task<SupplierOperationResult> CreateDelegationAsync(
+        CreateProcurementDelegationRequest request,
+        Guid actorUserId,
+        CancellationToken ct)
+    {
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return Failure("No tenant resolved for this request.");
+        if (actorUserId == Guid.Empty ||
+            request.DelegatorUserId == Guid.Empty ||
+            request.DelegateUserId == Guid.Empty ||
+            request.DelegatorUserId == request.DelegateUserId)
+            return Failure("Delegator and delegate identities are required and must be different.");
+        if (request.ValidTo is DateTimeOffset validTo && validTo <= request.ValidFrom)
+            return Failure("Delegation end time must be after the valid-from time.");
+
+        var userIds = new[] { request.DelegatorUserId, request.DelegateUserId };
+        var validUsers = await _db.UserAccounts.AsNoTracking()
+            .CountAsync(user => userIds.Contains(user.Id) && user.IsActive, ct);
+        if (validUsers != 2)
+            return Failure("Both delegator and delegate must be active tenant users.");
+        var overlap = await _db.ProcurementApprovalDelegations.AsNoTracking()
+            .AnyAsync(item =>
+                item.DelegatorUserId == request.DelegatorUserId &&
+                item.DelegateUserId == request.DelegateUserId &&
+                (item.ValidTo == null || item.ValidTo > request.ValidFrom) &&
+                (request.ValidTo == null || request.ValidFrom < item.ValidTo),
+                ct);
+        if (overlap)
+            return Failure("An overlapping delegation already exists for this delegator and delegate.");
+
+        var delegation = new ProcurementApprovalDelegation
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            DelegatorUserId = request.DelegatorUserId,
+            DelegateUserId = request.DelegateUserId,
+            ValidFrom = request.ValidFrom,
+            ValidTo = request.ValidTo,
+            CreatedByUserId = actorUserId,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+        _db.ProcurementApprovalDelegations.Add(delegation);
+        await _db.SaveChangesAsync(ct);
+        return new SupplierOperationResult(true, null, delegation.Id);
+    }
+
+    public async Task<SupplierOperationResult> EndDelegationAsync(
+        Guid delegationId,
+        DateTimeOffset validTo,
+        Guid actorUserId,
+        CancellationToken ct)
+    {
+        if (actorUserId == Guid.Empty)
+            return Failure("An authenticated owner is required.");
+        var delegation = await _db.ProcurementApprovalDelegations
+            .FirstOrDefaultAsync(item => item.Id == delegationId, ct);
+        if (delegation is null)
+            return Failure("Delegation not found.");
+        if (validTo <= delegation.ValidFrom)
+            return Failure("Delegation end time must be after the valid-from time.");
+        if (delegation.ValidTo is DateTimeOffset existingEnd &&
+            existingEnd <= DateTimeOffset.UtcNow)
+            return new SupplierOperationResult(true, null, delegation.Id, AlreadyApplied: true);
+        delegation.ValidTo = validTo;
+        await _db.SaveChangesAsync(ct);
+        return new SupplierOperationResult(true, null, delegation.Id);
     }
 
     private async Task<bool> IsEligibleApproverAsync(

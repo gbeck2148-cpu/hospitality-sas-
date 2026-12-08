@@ -256,8 +256,8 @@ public class StorefrontBrowseController : ControllerBase
 }
 
 public record SubmitStorefrontProductReviewDto(
-    [param: Range(1, 5)] int Rating,
-    [param: StringLength(2000)] string? Comment);
+    [property: Range(1, 5)] int Rating,
+    [property: StringLength(2000)] string? Comment);
 
 [ApiController]
 [Route("api/v1/storefront")]

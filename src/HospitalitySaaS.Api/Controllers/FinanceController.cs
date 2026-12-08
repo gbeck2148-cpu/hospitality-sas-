@@ -18,6 +18,9 @@ public sealed record CreateChartAccountDto(
     Guid? ParentId);
 
 public sealed record SetAccountActiveDto(bool IsActive);
+public sealed record SetCashFlowClassificationDto(string? Classification);
+public sealed record AccountingBackfillDto(IReadOnlyList<AccountingBackfillItemRequest> Items);
+public sealed record ApproveAccountingBackfillDto(string? Note);
 public sealed record CreateAccountingPeriodDto(DateOnly PeriodStart, DateOnly PeriodEnd, Guid? VenueId);
 public sealed record ReopenAccountingPeriodDto(string Reason);
 public sealed record CreateJournalLineDto(Guid AccountId, decimal Debit, decimal Credit, string? Memo);
@@ -27,7 +30,7 @@ public sealed record CreateJournalDraftDto(
     Guid? VenueId,
     string? Description,
     List<CreateJournalLineDto> Lines);
-public sealed record ReverseJournalDto(Guid IdempotencyKey, DateOnly ReversalDate, string Reason);
+public sealed record ReverseJournalDto(Guid IdempotencyKey, DateOnly? ReversalDate, string Reason);
 public sealed record UpdateFinanceSettingsDto(
     string BaseCurrencyCode,
     string AccountingBasis,
@@ -123,6 +126,17 @@ public sealed record ApplySupplierAdvanceDto(
     decimal Amount,
     DateOnly ApplicationDate);
 public sealed record SignOffApReconciliationDto(string? Note);
+public sealed record CreateControlReconciliationDto(
+    string ReconciliationType,
+    DateOnly AsOfDate,
+    Guid? VenueId,
+    string CurrencyCode,
+    IReadOnlyList<ControlSubledgerBalanceRequest> Lines);
+public sealed record CreateSubledgerReconciliationDto(
+    string ReconciliationType,
+    DateOnly AsOfDate,
+    Guid? VenueId);
+public sealed record SignOffControlReconciliationDto(string? Note);
 public sealed record ResolveApMatchExceptionDto(string Reason);
 public sealed record ReconcileSupplierPaymentDto(Guid BankTransactionId);
 public sealed record CreateBankAccountDto(
@@ -145,6 +159,13 @@ public sealed record ImportBankTransactionDto(
     decimal Amount,
     string? ExternalReference);
 public sealed record MatchBankTransactionDto(Guid JournalLineId);
+public sealed record SaveAccountingPostingRuleDto(
+    string EventType,
+    Guid? VenueId,
+    string? DepartmentCode,
+    string? TaxCode,
+    IReadOnlyList<AccountingPostingRuleLineRequest> Lines);
+public sealed record SetAccountingPostingRuleActiveDto(bool IsActive);
 
 [ApiController]
 [Route("api/v1/finance")]
@@ -156,17 +177,67 @@ public sealed class FinanceController : ControllerBase
     private readonly FinanceService _service;
     private readonly SupplierPaymentRunService _paymentRuns;
     private readonly ApSubledgerService _apSubledger;
+    private readonly AccountingPostingRuleService _postingRules;
+    private readonly ControlAccountReconciliationService _controlReconciliations;
+    private readonly LedgerHealthService _ledgerHealth;
+    private readonly FinanceStatementService _statements;
+    private readonly AccountingBackfillService _backfill;
 
     public FinanceController(
         AppDbContext db,
         FinanceService service,
         SupplierPaymentRunService paymentRuns,
-        ApSubledgerService apSubledger)
+        ApSubledgerService apSubledger,
+        AccountingPostingRuleService postingRules,
+        ControlAccountReconciliationService controlReconciliations,
+        LedgerHealthService ledgerHealth,
+        FinanceStatementService statements,
+        AccountingBackfillService backfill)
     {
         _db = db;
         _service = service;
         _paymentRuns = paymentRuns;
         _apSubledger = apSubledger;
+        _postingRules = postingRules;
+        _controlReconciliations = controlReconciliations;
+        _ledgerHealth = ledgerHealth;
+        _statements = statements;
+        _backfill = backfill;
+    }
+
+    [HttpGet("posting-rules")]
+    public async Task<IActionResult> ListPostingRules(CancellationToken ct) =>
+        Ok(await _postingRules.ListAsync(ct));
+
+    [HttpPost("posting-rules")]
+    public async Task<IActionResult> CreatePostingRule(
+        [FromBody] SaveAccountingPostingRuleDto dto,
+        CancellationToken ct)
+    {
+        var result = await _postingRules.CreateAsync(
+            new SaveAccountingPostingRuleRequest(
+                dto.EventType,
+                dto.VenueId,
+                dto.DepartmentCode,
+                dto.TaxCode,
+                dto.Lines),
+            CurrentActorId(),
+            ct);
+        return result.Success
+            ? CreatedAtAction(nameof(ListPostingRules), new { id = result.Id }, new { id = result.Id })
+            : Conflict(new { error = result.Error });
+    }
+
+    [HttpPatch("posting-rules/{id:guid}/active")]
+    public async Task<IActionResult> SetPostingRuleActive(
+        Guid id,
+        [FromBody] SetAccountingPostingRuleActiveDto dto,
+        CancellationToken ct)
+    {
+        var result = await _postingRules.SetActiveAsync(id, dto.IsActive, ct);
+        return result.Success
+            ? NoContent()
+            : result.NotFound ? NotFound(new { error = result.Error }) : Conflict(new { error = result.Error });
     }
 
     [HttpGet("settings")]
@@ -315,6 +386,7 @@ public sealed class FinanceController : ControllerBase
                 account.Name,
                 account.AccountType,
                 account.NormalBalance,
+                account.CashFlowClassification,
                 account.ParentId,
                 account.IsActive
             })
@@ -346,6 +418,7 @@ public sealed class FinanceController : ControllerBase
                 item.Name,
                 item.AccountType,
                 item.NormalBalance,
+                item.CashFlowClassification,
                 item.ParentId,
                 item.IsActive
             })
@@ -360,6 +433,20 @@ public sealed class FinanceController : ControllerBase
         if (result.Success)
             return NoContent();
         return result.Error == "Account not found."
+            ? NotFound(new { error = result.Error })
+            : Conflict(new { error = result.Error });
+    }
+
+    [HttpPatch("accounts/{id:guid}/cash-flow-classification")]
+    public async Task<IActionResult> SetCashFlowClassification(
+        Guid id,
+        [FromBody] SetCashFlowClassificationDto dto,
+        CancellationToken ct)
+    {
+        var result = await _statements.SetCashFlowClassificationAsync(id, dto.Classification, ct);
+        if (result.Success)
+            return NoContent();
+        return result.NotFound
             ? NotFound(new { error = result.Error })
             : Conflict(new { error = result.Error });
     }
@@ -425,11 +512,25 @@ public sealed class FinanceController : ControllerBase
         return OperationResult(result);
     }
 
+    [HttpGet("periods/{id:guid}/close-checklist")]
+    public async Task<IActionResult> GetPeriodCloseChecklist(Guid id, CancellationToken ct)
+    {
+        var checklist = await _service.GetPeriodCloseChecklistAsync(id, ct);
+        return checklist is null ? NotFound() : Ok(checklist);
+    }
+
+    [HttpPost("periods/{id:guid}/soft-close")]
+    public async Task<IActionResult> SoftClosePeriod(Guid id, CancellationToken ct)
+    {
+        var result = await _service.SoftClosePeriodAsync(id, CurrentActorId(), ct);
+        return OperationResult(result);
+    }
+
     [HttpPost("periods/{id:guid}/lock")]
     [Authorize(Roles = "Owner")]
     public async Task<IActionResult> LockPeriod(Guid id, CancellationToken ct)
     {
-        var result = await _service.LockPeriodAsync(id, ct);
+        var result = await _service.LockPeriodAsync(id, CurrentActorId(), ct);
         return OperationResult(result);
     }
 
@@ -586,6 +687,141 @@ public sealed class FinanceController : ControllerBase
             TotalDebit = lines.Sum(line => line.Debit),
             TotalCredit = lines.Sum(line => line.Credit)
         });
+    }
+
+    [HttpGet("reports/income-statement")]
+    public async Task<IActionResult> IncomeStatement(
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] Guid? venueId,
+        [FromQuery] DateOnly? comparativeFrom,
+        [FromQuery] DateOnly? comparativeTo,
+        CancellationToken ct)
+    {
+        if (from is null || to is null)
+            return BadRequest(new { error = "Both from and to dates are required." });
+        if (to < from)
+            return BadRequest(new { error = "The end date must be on or after the start date." });
+        if ((comparativeFrom is null) != (comparativeTo is null))
+            return BadRequest(new { error = "Both comparative dates must be supplied together." });
+        if (comparativeFrom is not null && comparativeTo < comparativeFrom)
+            return BadRequest(new { error = "The comparative end date must be on or after its start date." });
+
+        return Ok(await _statements.GetIncomeStatementAsync(
+            from.Value, to.Value, venueId, comparativeFrom, comparativeTo, ct));
+    }
+
+    [HttpGet("reports/balance-sheet")]
+    public async Task<IActionResult> BalanceSheet(
+        [FromQuery] DateOnly? asOf,
+        [FromQuery] Guid? venueId,
+        [FromQuery] DateOnly? comparativeAsOf,
+        CancellationToken ct)
+    {
+        if (asOf is null)
+            return BadRequest(new { error = "An as-of date is required." });
+        return Ok(await _statements.GetBalanceSheetAsync(asOf.Value, venueId, comparativeAsOf, ct));
+    }
+
+    [HttpGet("reports/cash-flow")]
+    public async Task<IActionResult> CashFlow(
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] Guid? venueId,
+        [FromQuery] DateOnly? comparativeFrom,
+        [FromQuery] DateOnly? comparativeTo,
+        CancellationToken ct)
+    {
+        if (from is null || to is null)
+            return BadRequest(new { error = "Both from and to dates are required." });
+        if (to < from)
+            return BadRequest(new { error = "The end date must be on or after the start date." });
+        if ((comparativeFrom is null) != (comparativeTo is null))
+            return BadRequest(new { error = "Both comparative dates must be supplied together." });
+        if (comparativeFrom is not null && comparativeTo < comparativeFrom)
+            return BadRequest(new { error = "The comparative end date must be on or after its start date." });
+
+        return Ok(await _statements.GetCashFlowAsync(
+            from.Value, to.Value, venueId, comparativeFrom, comparativeTo, ct));
+    }
+
+    [HttpGet("reports/general-ledger/{accountId:guid}")]
+    public async Task<IActionResult> GeneralLedgerDetail(
+        Guid accountId,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        [FromQuery] Guid? venueId,
+        CancellationToken ct)
+    {
+        if (from is null || to is null)
+            return BadRequest(new { error = "Both from and to dates are required." });
+        if (to < from)
+            return BadRequest(new { error = "The end date must be on or after the start date." });
+        var report = await _statements.GetGeneralLedgerDetailAsync(
+            accountId, from.Value, to.Value, venueId, ct);
+        return report is null ? NotFound() : Ok(report);
+    }
+
+    [HttpPost("accounting-backfill/dry-run")]
+    public async Task<IActionResult> DryRunAccountingBackfill(
+        [FromBody] AccountingBackfillDto dto,
+        CancellationToken ct)
+    {
+        var report = await _backfill.DryRunAsync(dto.Items, ct);
+        return Ok(report);
+    }
+
+    [HttpPost("accounting-backfill")]
+    public async Task<IActionResult> PrepareAccountingBackfill(
+        [FromBody] AccountingBackfillDto dto,
+        CancellationToken ct)
+    {
+        var result = await _backfill.PrepareAsync(dto.Items, CurrentActorId(), ct);
+        return result.Success
+            ? CreatedAtAction(nameof(GetAccountingBackfill), new { id = result.Id }, new { id = result.Id })
+            : OperationResult(result);
+    }
+
+    [HttpGet("accounting-backfill/{id:guid}")]
+    public async Task<IActionResult> GetAccountingBackfill(Guid id, CancellationToken ct)
+    {
+        var batch = await _backfill.GetAsync(id, ct);
+        return batch is null ? NotFound() : Ok(batch);
+    }
+
+    [HttpPost("accounting-backfill/{id:guid}/approve")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> ApproveAccountingBackfill(
+        Guid id,
+        [FromBody] ApproveAccountingBackfillDto dto,
+        CancellationToken ct)
+    {
+        var result = await _backfill.ApproveAsync(id, CurrentActorId(), dto.Note, ct);
+        return OperationResult(result);
+    }
+
+    [HttpPost("accounting-backfill/{id:guid}/post")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> PostAccountingBackfill(Guid id, CancellationToken ct)
+    {
+        var result = await _backfill.PostApprovedAsync(id, CurrentActorId(), ct);
+        return OperationResult(result);
+    }
+
+    [HttpPost("ledger-health/run")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> RunLedgerHealth(CancellationToken ct)
+    {
+        var report = await _ledgerHealth.RunAsync(CurrentActorId(), ct);
+        return Ok(report);
+    }
+
+    [HttpGet("ledger-health/latest")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> GetLatestLedgerHealth(CancellationToken ct)
+    {
+        var report = await _ledgerHealth.GetLatestAsync(ct);
+        return report is null ? NotFound() : Ok(report);
     }
 
     [HttpGet("ar/invoices")]
@@ -1145,6 +1381,85 @@ public sealed class FinanceController : ControllerBase
         return OperationResult(result);
     }
 
+    [HttpPost("control-reconciliations")]
+    public async Task<IActionResult> CreateControlReconciliation(
+        [FromBody] CreateControlReconciliationDto dto,
+        CancellationToken ct)
+    {
+        var result = await _controlReconciliations.CreateAsync(
+            new CreateControlReconciliationRequest(
+                dto.ReconciliationType,
+                dto.AsOfDate,
+                dto.VenueId,
+                dto.CurrencyCode,
+                dto.Lines),
+            CurrentActorId(),
+            ct);
+        return result.Success
+            ? CreatedAtAction(nameof(GetControlReconciliation), new { id = result.Id }, new { id = result.Id })
+            : OperationResult(result);
+    }
+
+    [HttpGet("control-reconciliations/preview")]
+    public async Task<IActionResult> PreviewControlReconciliation(
+        [FromQuery] string reconciliationType,
+        [FromQuery] DateOnly? asOfDate,
+        [FromQuery] Guid? venueId,
+        CancellationToken ct)
+    {
+        if (asOfDate is null)
+            return BadRequest(new { error = "An as-of date is required." });
+        if (string.IsNullOrWhiteSpace(reconciliationType))
+            return BadRequest(new { error = "A reconciliation type is required." });
+        try
+        {
+            return Ok(await _controlReconciliations.PreviewFromSubledgerAsync(
+                reconciliationType, asOfDate.Value, venueId, ct));
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { error = exception.Message });
+        }
+        catch (InvalidOperationException exception)
+        {
+            return BadRequest(new { error = exception.Message });
+        }
+    }
+
+    [HttpPost("control-reconciliations/from-subledger")]
+    public async Task<IActionResult> CreateControlReconciliationFromSubledger(
+        [FromBody] CreateSubledgerReconciliationDto dto,
+        CancellationToken ct)
+    {
+        var result = await _controlReconciliations.CreateFromSubledgerAsync(
+            dto.ReconciliationType,
+            dto.AsOfDate,
+            dto.VenueId,
+            CurrentActorId(),
+            ct);
+        return result.Success
+            ? CreatedAtAction(nameof(GetControlReconciliation), new { id = result.Id }, new { id = result.Id })
+            : OperationResult(result);
+    }
+
+    [HttpGet("control-reconciliations/{id:guid}")]
+    public async Task<IActionResult> GetControlReconciliation(Guid id, CancellationToken ct)
+    {
+        var reconciliation = await _controlReconciliations.GetAsync(id, ct);
+        return reconciliation is null ? NotFound() : Ok(reconciliation);
+    }
+
+    [HttpPost("control-reconciliations/{id:guid}/sign-off")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> SignOffControlReconciliation(
+        Guid id,
+        [FromBody] SignOffControlReconciliationDto dto,
+        CancellationToken ct)
+    {
+        var result = await _controlReconciliations.SignOffAsync(id, CurrentActorId(), dto.Note, ct);
+        return OperationResult(result);
+    }
+
     [HttpGet("ap/match-exceptions")]
     public async Task<IActionResult> ListApMatchExceptions([FromQuery] string? status, CancellationToken ct)
     {
@@ -1387,6 +1702,50 @@ public sealed class FinanceController : ControllerBase
                 dto.IdempotencyKey, dto.AdvanceId, dto.InvoiceId, dto.Amount, dto.ApplicationDate, CurrentActorId()),
             ct);
         return OperationResult(result);
+    }
+
+    [HttpGet("ap/advances")]
+    public async Task<IActionResult> ListSupplierAdvances(CancellationToken ct)
+    {
+        var advances = await _db.SupplierAdvances.AsNoTracking()
+            .OrderByDescending(item => item.CreatedAt)
+            .Select(item => new
+            {
+                item.Id,
+                item.SupplierId,
+                item.PaymentRunItemId,
+                item.AccountId,
+                item.JournalEntryId,
+                item.CurrencyCode,
+                item.OriginalAmount,
+                item.Balance,
+                item.OriginalBaseAmount,
+                item.BaseBalance,
+                item.CreatedAt
+            })
+            .ToListAsync(ct);
+        return Ok(advances);
+    }
+
+    [HttpGet("ap/advances/applications")]
+    public async Task<IActionResult> ListSupplierAdvanceApplications(CancellationToken ct)
+    {
+        var applications = await _db.SupplierAdvanceApplications.AsNoTracking()
+            .OrderByDescending(item => item.CreatedAt)
+            .Select(item => new
+            {
+                item.Id,
+                item.AdvanceId,
+                item.InvoiceId,
+                item.IdempotencyKey,
+                item.Amount,
+                item.BaseAmount,
+                item.JournalEntryId,
+                item.AppliedByUserId,
+                item.CreatedAt
+            })
+            .ToListAsync(ct);
+        return Ok(applications);
     }
 
     private Guid CurrentActorId()

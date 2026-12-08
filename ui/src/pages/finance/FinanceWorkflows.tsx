@@ -13,6 +13,8 @@ import {
   type ApAgingLineDto,
   type ApControlBalanceDto,
   type ApControlReconciliationDto,
+  type ControlReconciliationPreviewDto,
+  type ControlReconciliationDto,
   type ApMatchExceptionDto,
   type PurchaseOrderDto,
   type SupplierDto,
@@ -122,6 +124,19 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
     bankAccountId: '', paymentDate: localDate(),
   });
   const [apReconciliationDate, setApReconciliationDate] = useState(localDate());
+  const [controlReconciliationType, setControlReconciliationType] = useState('AR');
+  const [controlReconciliationDate, setControlReconciliationDate] = useState(localDate());
+  const [controlReconciliationPreview, setControlReconciliationPreview] = useState<ControlReconciliationPreviewDto | null>(null);
+  const [selectedControlReconciliation, setSelectedControlReconciliation] = useState<ControlReconciliationDto | null>(null);
+  const [controlSignoffNote, setControlSignoffNote] = useState('');
+  const [supplierAdvances, setSupplierAdvances] = useState<Awaited<ReturnType<typeof financeApi.supplierAdvances>>>([]);
+  const [advanceApplications, setAdvanceApplications] = useState<Awaited<ReturnType<typeof financeApi.supplierAdvanceApplications>>>([]);
+  const [advanceForm, setAdvanceForm] = useState({
+    supplierId: '', beneficiaryId: '', amount: '', bankAccountId: '', paymentDate: localDate(),
+  });
+  const [advanceApplicationForm, setAdvanceApplicationForm] = useState({
+    advanceId: '', invoiceId: '', amount: '', applicationDate: localDate(),
+  });
   const [bankAccounts, setBankAccounts] = useState<FinanceBankAccountDto[]>([]);
   const [reconciliations, setReconciliations] = useState<FinanceBankReconciliationDto[]>([]);
   const [selectedReconciliation, setSelectedReconciliation] = useState<FinanceBankReconciliationDto | null>(null);
@@ -157,7 +172,7 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
     try {
       const [
         customerPage, supplierPage, purchaseOrderPage, arRows, apRows, bankRows, reconciliationRows,
-        beneficiaryRows, ageingResult, controlBalanceResult, exceptionRows, runRows,
+        beneficiaryRows, ageingResult, controlBalanceResult, exceptionRows, runRows, advanceRows, applicationRows,
       ] = await Promise.all([
         customersApi.list({ page: 1, pageSize: 100 }),
         suppliersApi.listSuppliers(true, { page: 1, pageSize: 100 }),
@@ -171,6 +186,8 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
         financeApi.apControlBalances(localDate()),
         financeApi.apMatchExceptions('Open'),
         financeApi.supplierPaymentRuns(),
+        financeApi.supplierAdvances(),
+        financeApi.supplierAdvanceApplications(),
       ]);
       setCustomers(customerPage.items);
       setSuppliers(supplierPage.items);
@@ -182,6 +199,8 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
       setApControlBalances(controlBalanceResult.accounts);
       setApMatchExceptions(exceptionRows);
       setPaymentRuns(runRows);
+      setSupplierAdvances(advanceRows);
+      setAdvanceApplications(applicationRows);
       setBankAccounts(bankRows);
       setReconciliations(reconciliationRows);
       if (selectedReconciliationId) {
@@ -406,10 +425,70 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
     });
   }, 'Supplier payment run created. A different user must approve and release it.');
 
+  const createSupplierAdvance = () => runAction(async () => {
+    const supplier = suppliers.find(item => item.id === advanceForm.supplierId);
+    if (!supplier || !advanceForm.beneficiaryId || !advanceForm.bankAccountId ||
+        !selectedVenueId || Number(advanceForm.amount) <= 0)
+      throw new Error('Choose a supplier, approved beneficiary, venue, bank account, and positive advance amount.');
+    const beneficiary = supplierBeneficiaries.find(item =>
+      item.id === advanceForm.beneficiaryId &&
+      item.supplierId === supplier.id &&
+      item.currencyCode === defaultCurrencyCode);
+    if (!beneficiary)
+      throw new Error('Choose an approved beneficiary in the tenant base currency.');
+    await financeApi.createSupplierPaymentRun({
+      idempotencyKey: crypto.randomUUID(),
+      bankAccountId: advanceForm.bankAccountId,
+      venueId: selectedVenueId,
+      currencyCode: defaultCurrencyCode,
+      paymentDate: advanceForm.paymentDate,
+      items: [{
+        supplierId: supplier.id,
+        beneficiaryId: beneficiary.id,
+        amount: Number(advanceForm.amount),
+        invoiceId: null,
+        isAdvance: true,
+      }],
+    });
+    setAdvanceForm({ supplierId: '', beneficiaryId: '', amount: '', bankAccountId: '', paymentDate: localDate() });
+  }, 'Supplier advance payment run created. Approval, release, and provider confirmation are required.');
+
+  const applySupplierAdvance = () => runAction(async () => {
+    if (!advanceApplicationForm.advanceId || !advanceApplicationForm.invoiceId ||
+        Number(advanceApplicationForm.amount) <= 0)
+      throw new Error('Choose an advance, open invoice, and positive application amount.');
+    await financeApi.applySupplierAdvance({
+      idempotencyKey: crypto.randomUUID(),
+      advanceId: advanceApplicationForm.advanceId,
+      invoiceId: advanceApplicationForm.invoiceId,
+      amount: Number(advanceApplicationForm.amount),
+      applicationDate: advanceApplicationForm.applicationDate,
+    });
+    setAdvanceApplicationForm({ advanceId: '', invoiceId: '', amount: '', applicationDate: localDate() });
+  }, 'Supplier advance applied to AP invoice.');
+
   const createApReconciliation = () => runAction(async () => {
     const result = await financeApi.createApReconciliation(apReconciliationDate);
     setSelectedApReconciliationId(result.id);
   }, 'AP control-account reconciliation prepared.');
+
+  const previewControlReconciliation = () => runAction(async () => {
+    const preview = await financeApi.previewControlReconciliation(
+      controlReconciliationType,
+      controlReconciliationDate,
+      selectedVenueId || undefined,
+    );
+    setControlReconciliationPreview(preview);
+  }, 'Native subledger reconciliation preview refreshed.');
+
+  const createControlReconciliation = () => runAction(async () => {
+    const result = await financeApi.createControlReconciliation(
+      controlReconciliationType,
+      controlReconciliationDate,
+      selectedVenueId || undefined,
+    );
+    setSelectedControlReconciliation(await financeApi.controlReconciliation(result.id));
+  }, 'Native subledger control-account reconciliation prepared.');
 
   const resolveMatchException = (id: string) => {
     const reason = matchExceptionReasons[id]?.trim();
@@ -688,6 +767,64 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
                 onClick={createSupplierPaymentRun}>Create payment run</button>
             </div>
 
+            <div className="card space-y-4 p-5">
+              <div><h2 className="font-semibold">Supplier advances</h2><p className="text-sm text-gray-500">Create a base-currency prepayment through the configured supplier payout path, then apply it to an open invoice.</p></div>
+              <div className="grid gap-3 md:grid-cols-5">
+                <select className="input-field" aria-label="Advance supplier" value={advanceForm.supplierId}
+                  onChange={event => setAdvanceForm(form => ({ ...form, supplierId: event.target.value, beneficiaryId: '' }))}>
+                  <option value="">Supplier</option>{suppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+                </select>
+                <select className="input-field" aria-label="Advance beneficiary" value={advanceForm.beneficiaryId}
+                  onChange={event => setAdvanceForm(form => ({ ...form, beneficiaryId: event.target.value }))}>
+                  <option value="">Approved beneficiary</option>{supplierBeneficiaries.filter(item =>
+                    item.supplierId === advanceForm.supplierId && item.currencyCode === defaultCurrencyCode)
+                    .map(item => <option key={item.id} value={item.id}>{item.label} · {item.accountNumberMasked}</option>)}
+                </select>
+                <input className="input-field" type="number" min="0.0001" step="0.0001" aria-label="Advance amount" placeholder="Amount"
+                  value={advanceForm.amount} onChange={event => setAdvanceForm(form => ({ ...form, amount: event.target.value }))} />
+                <select className="input-field" aria-label="Advance bank account" value={advanceForm.bankAccountId}
+                  onChange={event => setAdvanceForm(form => ({ ...form, bankAccountId: event.target.value }))}>
+                  <option value="">Bank account</option>{activeBankAccounts.filter(item => item.currencyCode === defaultCurrencyCode)
+                    .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+                <input className="input-field" type="date" aria-label="Advance payment date" value={advanceForm.paymentDate}
+                  onChange={event => setAdvanceForm(form => ({ ...form, paymentDate: event.target.value }))} />
+              </div>
+              <button className="btn-primary" disabled={saving} onClick={createSupplierAdvance}>Create advance payment run</button>
+
+              {supplierAdvances.length > 0 && (
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div>
+                    <h3 className="text-sm font-medium">Available advances</h3>
+                    <div className="mt-2 space-y-2">{supplierAdvances.filter(item => item.balance > 0).map(item =>
+                      <p key={item.id} className="text-sm text-gray-600">
+                        {suppliers.find(supplier => supplier.id === item.supplierId)?.name ?? item.supplierId.slice(0, 8)} · {item.balance.toFixed(2)} {item.currencyCode}
+                      </p>)}</div>
+                  </div>
+                  <div className="grid gap-2">
+                    <select className="input-field" aria-label="Advance to apply" value={advanceApplicationForm.advanceId}
+                      onChange={event => setAdvanceApplicationForm(form => ({ ...form, advanceId: event.target.value }))}>
+                      <option value="">Select advance</option>{supplierAdvances.filter(item => item.balance > 0).map(item =>
+                        <option key={item.id} value={item.id}>{item.supplierId.slice(0, 8)} · {item.balance.toFixed(2)} {item.currencyCode}</option>)}
+                    </select>
+                    <select className="input-field" aria-label="Invoice to apply advance" value={advanceApplicationForm.invoiceId}
+                      onChange={event => setAdvanceApplicationForm(form => ({ ...form, invoiceId: event.target.value }))}>
+                      <option value="">Select open invoice</option>{apInvoices.filter(item => item.balance > 0 && ['Open', 'Partial'].includes(item.status))
+                        .map(item => <option key={item.id} value={item.id}>{item.invoiceNumber ?? item.id.slice(0, 8)} · {item.balance.toFixed(2)} {item.currencyCode}</option>)}
+                    </select>
+                    <input className="input-field" type="number" min="0.0001" step="0.0001" aria-label="Advance application amount" placeholder="Application amount"
+                      value={advanceApplicationForm.amount} onChange={event => setAdvanceApplicationForm(form => ({ ...form, amount: event.target.value }))} />
+                    <input className="input-field" type="date" aria-label="Advance application date" value={advanceApplicationForm.applicationDate}
+                      onChange={event => setAdvanceApplicationForm(form => ({ ...form, applicationDate: event.target.value }))} />
+                    <button className="btn-secondary" disabled={saving} onClick={applySupplierAdvance}>Apply advance</button>
+                  </div>
+                </div>
+              )}
+              {advanceApplications.length > 0 && (
+                <p className="text-xs text-gray-500">{advanceApplications.length} advance application(s) posted.</p>
+              )}
+            </div>
+
             <div className="space-y-3">
               <h2 className="font-semibold">Payment runs</h2>
               {paymentRuns.length === 0 ? <EmptyState title="No payment runs" description="Create a run after selecting an open supplier invoice." /> :
@@ -836,6 +973,86 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
                   </div>
                   {selectedApReconciliation.lines.map(line => (
                     <p key={line.accountId} className="text-sm">{line.accountCode} · {line.accountName}: subledger {line.subledgerBalance.toFixed(2)}, GL {line.generalLedgerBalance.toFixed(2)}, variance {line.variance.toFixed(2)}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="card space-y-4 p-5">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="font-semibold">Native subledger reconciliations</h2>
+                  <p className="text-sm text-gray-500">AR, inventory, payroll liabilities, deposits, and tenant provider settlements are calculated from source records.</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <select className="input-field" aria-label="Subledger type" value={controlReconciliationType}
+                    onChange={event => setControlReconciliationType(event.target.value)}>
+                    {['AR', 'Inventory', 'PayrollLiability', 'Deposits', 'ProviderSettlement'].map(type =>
+                      <option key={type} value={type}>{type === 'PayrollLiability' ? 'Payroll liabilities' : type === 'ProviderSettlement' ? 'Provider settlement' : type}</option>)}
+                  </select>
+                  <input className="input-field" type="date" aria-label="Subledger reconciliation date" value={controlReconciliationDate}
+                    onChange={event => setControlReconciliationDate(event.target.value)} />
+                  <button className="btn-secondary" disabled={saving} onClick={previewControlReconciliation}>Preview</button>
+                  <button className="btn-primary" disabled={saving || !controlReconciliationPreview?.isComplete}
+                    onClick={createControlReconciliation}>Prepare reconciliation</button>
+                </div>
+              </div>
+
+              {controlReconciliationPreview && (
+                <div className="space-y-3 border-t border-gray-100 pt-4">
+                  {controlReconciliationPreview.issues.length > 0 ? (
+                    <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                      <p className="font-medium">This reconciliation is incomplete.</p>
+                      <ul className="mt-2 list-disc pl-5">
+                        {controlReconciliationPreview.issues.map(issue => <li key={issue}>{issue}</li>)}
+                      </ul>
+                    </div>
+                  ) : <p className="text-sm text-green-700">Source subledger data is complete for this scope.</p>}
+                  {controlReconciliationPreview.lines.length > 0 && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-sm">
+                        <thead className="text-xs uppercase text-gray-500"><tr><th className="py-2">Account</th><th className="py-2">Subledger balance</th><th className="py-2">Source</th></tr></thead>
+                        <tbody className="divide-y divide-gray-100">{controlReconciliationPreview.lines.map(line =>
+                          <tr key={line.accountId}>
+                            <td className="py-2 font-mono text-xs">{line.accountId.slice(0, 8)}</td>
+                            <td className="py-2 tabular-nums">{line.balance.toFixed(2)}</td>
+                            <td className="py-2 text-gray-500">{line.sourceReference}</td>
+                          </tr>)}</tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {selectedControlReconciliation && (
+                <div className="space-y-3 border-t border-gray-200 pt-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-medium">{selectedControlReconciliation.reconciliationType} · {selectedControlReconciliation.asOfDate}</h3>
+                      <p className="text-sm text-gray-500">{selectedControlReconciliation.status} · prepared by {selectedControlReconciliation.createdByUserId}</p>
+                    </div>
+                    {selectedControlReconciliation.status !== 'SignedOff' && (
+                      <div className="flex flex-wrap gap-2">
+                        {selectedControlReconciliation.status === 'Variance' && (
+                          <input className="input-field" aria-label="Variance sign-off note" placeholder="Variance review note"
+                            value={controlSignoffNote} onChange={event => setControlSignoffNote(event.target.value)} />
+                        )}
+                        <button className="btn-secondary"
+                          disabled={saving || (selectedControlReconciliation.status === 'Variance' && !controlSignoffNote.trim())}
+                          onClick={() => void runAction(
+                            () => financeApi.signOffControlReconciliation(
+                              selectedControlReconciliation.id,
+                              controlSignoffNote.trim() || null,
+                            ),
+                            'Subledger reconciliation signed off.',
+                          )}>Sign off</button>
+                      </div>
+                    )}
+                  </div>
+                  {selectedControlReconciliation.lines.map(line => (
+                    <p key={line.accountId} className="text-sm">
+                      {line.accountCode} · {line.accountName}: subledger {line.subledgerBalance.toFixed(2)}, GL {line.generalLedgerBalance.toFixed(2)}, variance {line.variance.toFixed(2)}
+                    </p>
                   ))}
                 </div>
               )}

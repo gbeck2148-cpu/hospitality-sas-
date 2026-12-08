@@ -69,6 +69,8 @@ public record CreateProcurementApprovalRuleDto(
     int ApprovalStep,
     string ApproverRole);
 public record DecideRequisitionDto(string Decision, string? Reason);
+public record CreateProcurementDelegationDto(Guid DelegatorUserId, Guid DelegateUserId, DateTimeOffset ValidFrom, DateTimeOffset? ValidTo);
+public record EndProcurementDelegationDto(DateTimeOffset ValidTo);
 public record SubmitRequisitionDto(Guid IdempotencyKey);
 public record ReceivePurchaseOrderDto(
     Guid IdempotencyKey,
@@ -247,6 +249,33 @@ public class SuppliersController : ControllerBase
             : result.Error == "Beneficiary change request not found."
                 ? NotFound(new { error = result.Error })
                 : Conflict(new { error = result.Error });
+    }
+
+    [HttpGet("beneficiary-changes")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> ListBeneficiaryChanges(CancellationToken ct)
+    {
+        var changes = await _db.SupplierBeneficiaryChangeRequests.AsNoTracking()
+            .OrderByDescending(item => item.CreatedAt)
+            .Select(item => new
+            {
+                item.Id,
+                item.SupplierId,
+                item.BeneficiaryId,
+                item.RequestedAction,
+                item.Label,
+                item.Provider,
+                item.PartnerCode,
+                item.AccountType,
+                item.AccountName,
+                item.AccountNumberMasked,
+                item.CurrencyCode,
+                item.IsActive,
+                item.CreatedByUserId,
+                item.CreatedAt
+            })
+            .ToListAsync(ct);
+        return Ok(changes);
     }
 
     // ─── Purchase Orders ────────────────────────────────────────────
@@ -471,6 +500,48 @@ public class SuppliersController : ControllerBase
             ct);
         return result.Success
             ? CreatedAtAction(nameof(GetApprovalRule), new { id = result.Id }, new { id = result.Id })
+            : Conflict(new { error = result.Error });
+    }
+
+    [HttpGet("approval-delegations")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> ListApprovalDelegations(CancellationToken ct) =>
+        Ok(await _procurementWorkflow.ListDelegationsAsync(ct));
+
+    [HttpPost("approval-delegations")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> CreateApprovalDelegation(
+        [FromBody] CreateProcurementDelegationDto dto,
+        CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated owner is required." });
+        var result = await _procurementWorkflow.CreateDelegationAsync(
+            new CreateProcurementDelegationRequest(
+                dto.DelegatorUserId,
+                dto.DelegateUserId,
+                dto.ValidFrom,
+                dto.ValidTo),
+            actorId.Value,
+            ct);
+        return result.Success ? Ok(new { id = result.Id }) : Conflict(new { error = result.Error });
+    }
+
+    [HttpPost("approval-delegations/{id:guid}/end")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> EndApprovalDelegation(
+        Guid id,
+        [FromBody] EndProcurementDelegationDto dto,
+        CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated owner is required." });
+        var result = await _procurementWorkflow.EndDelegationAsync(
+            id, dto.ValidTo, actorId.Value, ct);
+        return result.Success
+            ? Ok(new { id = result.Id, alreadyApplied = result.AlreadyApplied })
             : Conflict(new { error = result.Error });
     }
 

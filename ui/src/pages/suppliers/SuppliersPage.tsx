@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Truck, Plus, CheckCircle, XCircle, FileText, Send } from 'lucide-react';
 import {
+  authApi,
   suppliersApi,
   inventoryApi,
   venuesApi,
   type ProcurementRequisitionDto,
   type PurchaseOrderDetailDto,
+  type SupplierBeneficiaryChangeDto,
+  type ProcurementDelegationDto,
 } from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
 import { LoadingSpinner, EmptyState, VenueSelector } from '../../components/shared';
@@ -18,7 +21,7 @@ const poStatusBadge: Record<string, string> = {
 
 export function SuppliersPage() {
   const [venueId, setVenueId] = useState('');
-  const [tab, setTab] = useState<'suppliers' | 'orders' | 'requisitions' | 'approvals'>('suppliers');
+  const [tab, setTab] = useState<'suppliers' | 'orders' | 'requisitions' | 'approvals' | 'beneficiaries' | 'delegations'>('suppliers');
 
   // Suppliers
   const { data: suppliers, loading: suppliersLoading, refresh: refreshSuppliers } = useApi(
@@ -75,6 +78,16 @@ export function SuppliersPage() {
   const [receiptLines, setReceiptLines] = useState<Record<string, {
     received: string; accepted: string; notes: string;
   }>>({});
+  const [beneficiaryChanges, setBeneficiaryChanges] = useState<SupplierBeneficiaryChangeDto[]>([]);
+  const [delegations, setDelegations] = useState<ProcurementDelegationDto[]>([]);
+  const [users, setUsers] = useState<{ id: string; email: string; role: string; isActive: boolean }[]>([]);
+  const [beneficiaryForm, setBeneficiaryForm] = useState({
+    supplierId: '', action: 'Create', label: '', provider: 'Eganow', partnerCode: '',
+    accountType: 'mobile_money', accountName: '', accountNumber: '', currencyCode: 'GHS', isActive: true,
+  });
+  const [delegationForm, setDelegationForm] = useState({
+    delegatorUserId: '', delegateUserId: '', validFrom: new Date().toISOString().slice(0, 16), validTo: '',
+  });
 
   const handleCreateSupplier = async () => {
     if (!supplierForm.name.trim()) return;
@@ -252,6 +265,22 @@ export function SuppliersPage() {
     if (tab === 'approvals') void loadApprovalInbox();
   }, [tab]);
 
+  useEffect(() => {
+    if (tab === 'beneficiaries') {
+      void suppliersApi.beneficiaryChanges()
+        .then(setBeneficiaryChanges)
+        .catch(err => setFormError(err instanceof Error ? err.message : 'Could not load beneficiary changes.'));
+    }
+    if (tab === 'delegations') {
+      void Promise.all([suppliersApi.approvalDelegations(), authApi.listUsers()])
+        .then(([rows, tenantUsers]) => {
+          setDelegations(rows);
+          setUsers(tenantUsers.filter(user => user.isActive));
+        })
+        .catch(err => setFormError(err instanceof Error ? err.message : 'Could not load delegations.'));
+    }
+  }, [tab]);
+
   const decideRequisition = async (id: string, decision: 'Approved' | 'Rejected') => {
     const reason = rejectionReasons[id]?.trim() ?? '';
     if (decision === 'Rejected' && !reason) {
@@ -315,6 +344,82 @@ export function SuppliersPage() {
     }
   };
 
+  const submitBeneficiaryChange = async () => {
+    if (!beneficiaryForm.supplierId || !beneficiaryForm.label.trim() ||
+        !beneficiaryForm.accountName.trim() || !beneficiaryForm.accountNumber.trim()) {
+      setFormError('Choose a supplier and complete beneficiary label, account name, and account number.');
+      return;
+    }
+    setCreating(true);
+    setFormError(null);
+    try {
+      await suppliersApi.submitBeneficiaryChange(
+        beneficiaryForm.supplierId,
+        {
+          action: beneficiaryForm.action,
+          beneficiaryId: null,
+          label: beneficiaryForm.label,
+          provider: beneficiaryForm.provider,
+          partnerCode: beneficiaryForm.partnerCode || null,
+          accountType: beneficiaryForm.accountType,
+          accountName: beneficiaryForm.accountName,
+          accountNumber: beneficiaryForm.accountNumber,
+          currencyCode: beneficiaryForm.currencyCode,
+          isActive: beneficiaryForm.isActive,
+        },
+        crypto.randomUUID(),
+      );
+      setBeneficiaryForm({
+        supplierId: '', action: 'Create', label: '', provider: 'Eganow', partnerCode: '',
+        accountType: 'mobile_money', accountName: '', accountNumber: '', currencyCode: 'GHS', isActive: true,
+      });
+      setSuccessMsg('Beneficiary change submitted for Owner approval.');
+      setBeneficiaryChanges(await suppliersApi.beneficiaryChanges());
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not submit beneficiary change.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const decideBeneficiaryChange = async (id: string, decision: 'Approved' | 'Rejected') => {
+    setCreating(true);
+    setFormError(null);
+    try {
+      await suppliersApi.decideBeneficiaryChange(id, decision, decision === 'Rejected' ? 'Rejected in supplier workflow.' : null);
+      setSuccessMsg(decision === 'Approved' ? 'Beneficiary change approved.' : 'Beneficiary change rejected.');
+      setBeneficiaryChanges(await suppliersApi.beneficiaryChanges());
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not decide beneficiary change.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const createDelegation = async () => {
+    if (!delegationForm.delegatorUserId || !delegationForm.delegateUserId || !delegationForm.validFrom) {
+      setFormError('Choose both users and a valid-from time.');
+      return;
+    }
+    setCreating(true);
+    setFormError(null);
+    try {
+      await suppliersApi.createApprovalDelegation({
+        delegatorUserId: delegationForm.delegatorUserId,
+        delegateUserId: delegationForm.delegateUserId,
+        validFrom: new Date(delegationForm.validFrom).toISOString(),
+        validTo: delegationForm.validTo ? new Date(delegationForm.validTo).toISOString() : null,
+      });
+      setDelegationForm({ delegatorUserId: '', delegateUserId: '', validFrom: new Date().toISOString().slice(0, 16), validTo: '' });
+      setSuccessMsg('Approval delegation created.');
+      setDelegations(await suppliersApi.approvalDelegations());
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not create approval delegation.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const allSuppliers = suppliers?.items ?? [];
   const allOrders = orders?.items ?? [];
   const allItems = inventoryItems?.items ?? [];
@@ -342,6 +447,12 @@ export function SuppliersPage() {
         </button>
         <button aria-pressed={tab === 'approvals'} onClick={() => setTab('approvals')} className="workspace-tab">
           Approvals ({approvalInbox.length})
+        </button>
+        <button aria-pressed={tab === 'beneficiaries'} onClick={() => setTab('beneficiaries')} className="workspace-tab">
+          Beneficiaries
+        </button>
+        <button aria-pressed={tab === 'delegations'} onClick={() => setTab('delegations')} className="workspace-tab">
+          Delegations
         </button>
       </div>
 
@@ -457,6 +568,105 @@ export function SuppliersPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {tab === 'beneficiaries' && (
+        <div className="space-y-5">
+          <div className="card space-y-4 p-5">
+            <div><h2 className="font-semibold">Submit supplier beneficiary change</h2><p className="text-sm text-gray-500">Sensitive payout details require separate Owner approval and are never reused for platform subscriptions.</p></div>
+            <div className="grid gap-3 md:grid-cols-3">
+              <select className="input" aria-label="Beneficiary supplier" value={beneficiaryForm.supplierId}
+                onChange={event => setBeneficiaryForm(form => ({ ...form, supplierId: event.target.value }))}>
+                <option value="">Select supplier</option>{allSuppliers.map(supplier => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
+              </select>
+              <select className="input" aria-label="Beneficiary action" value={beneficiaryForm.action}
+                onChange={event => setBeneficiaryForm(form => ({ ...form, action: event.target.value }))}>
+                <option>Create</option><option>Update</option><option>Deactivate</option>
+              </select>
+              <input className="input" placeholder="Beneficiary label" value={beneficiaryForm.label}
+                onChange={event => setBeneficiaryForm(form => ({ ...form, label: event.target.value }))} />
+              <input className="input" placeholder="Provider" value={beneficiaryForm.provider}
+                onChange={event => setBeneficiaryForm(form => ({ ...form, provider: event.target.value }))} />
+              <input className="input" placeholder="Partner code" value={beneficiaryForm.partnerCode}
+                onChange={event => setBeneficiaryForm(form => ({ ...form, partnerCode: event.target.value }))} />
+              <select className="input" aria-label="Beneficiary account type" value={beneficiaryForm.accountType}
+                onChange={event => setBeneficiaryForm(form => ({ ...form, accountType: event.target.value }))}>
+                <option value="mobile_money">Mobile money</option><option value="bank">Bank</option>
+              </select>
+              <input className="input" placeholder="Account name" value={beneficiaryForm.accountName}
+                onChange={event => setBeneficiaryForm(form => ({ ...form, accountName: event.target.value }))} />
+              <input className="input" placeholder="Account number" value={beneficiaryForm.accountNumber}
+                onChange={event => setBeneficiaryForm(form => ({ ...form, accountNumber: event.target.value }))} />
+              <input className="input" placeholder="Currency" value={beneficiaryForm.currencyCode}
+                onChange={event => setBeneficiaryForm(form => ({ ...form, currencyCode: event.target.value.toUpperCase() }))} />
+            </div>
+            <div className="flex justify-end"><button type="button" className="btn-primary" disabled={creating}
+              onClick={() => void submitBeneficiaryChange()}>{creating ? 'Submitting…' : 'Submit for approval'}</button></div>
+          </div>
+          <div className="card overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-gray-50 text-xs uppercase text-gray-500"><tr><th className="px-4 py-3">Supplier</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Label</th><th className="px-4 py-3">Account</th><th className="px-4 py-3">Action</th></tr></thead>
+              <tbody className="divide-y divide-gray-100">
+                {beneficiaryChanges.map(change => (
+                  <tr key={change.id}>
+                    <td className="px-4 py-3">{allSuppliers.find(supplier => supplier.id === change.supplierId)?.name ?? change.supplierId.slice(0, 8)}</td>
+                    <td className="px-4 py-3">{change.requestedAction}</td>
+                    <td className="px-4 py-3">{change.label}</td>
+                    <td className="px-4 py-3">{change.accountNumberMasked} · {change.currencyCode}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex gap-2"><button type="button" className="text-green-700" disabled={creating}
+                        onClick={() => void decideBeneficiaryChange(change.id, 'Approved')}>Approve</button>
+                        <button type="button" className="text-red-700" disabled={creating}
+                          onClick={() => void decideBeneficiaryChange(change.id, 'Rejected')}>Reject</button></div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {beneficiaryChanges.length === 0 && <EmptyState title="No beneficiary changes" description="Submit a payout-account change for approval." />}
+          </div>
+        </div>
+      )}
+
+      {tab === 'delegations' && (
+        <div className="space-y-5">
+          <div className="card space-y-4 p-5">
+            <div><h2 className="font-semibold">Approval delegation</h2><p className="text-sm text-gray-500">Delegate an approver’s authority for an effective time range. Identity and start time are immutable.</p></div>
+            <div className="grid gap-3 md:grid-cols-4">
+              <select className="input" aria-label="Delegator" value={delegationForm.delegatorUserId}
+                onChange={event => setDelegationForm(form => ({ ...form, delegatorUserId: event.target.value }))}>
+                <option value="">Delegator</option>{users.map(user => <option key={user.id} value={user.id}>{user.email}</option>)}
+              </select>
+              <select className="input" aria-label="Delegate" value={delegationForm.delegateUserId}
+                onChange={event => setDelegationForm(form => ({ ...form, delegateUserId: event.target.value }))}>
+                <option value="">Delegate</option>{users.map(user => <option key={user.id} value={user.id}>{user.email}</option>)}
+              </select>
+              <input className="input" type="datetime-local" aria-label="Delegation valid from" value={delegationForm.validFrom}
+                onChange={event => setDelegationForm(form => ({ ...form, validFrom: event.target.value }))} />
+              <input className="input" type="datetime-local" aria-label="Delegation valid to" value={delegationForm.validTo}
+                onChange={event => setDelegationForm(form => ({ ...form, validTo: event.target.value }))} />
+            </div>
+            <div className="flex justify-end"><button type="button" className="btn-primary" disabled={creating}
+              onClick={() => void createDelegation()}>{creating ? 'Creating…' : 'Create delegation'}</button></div>
+          </div>
+          <div className="card divide-y divide-gray-100">
+            {delegations.map(delegation => (
+              <div key={delegation.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div><p className="font-medium">{users.find(user => user.id === delegation.delegatorUserId)?.email ?? delegation.delegatorUserId.slice(0, 8)} → {users.find(user => user.id === delegation.delegateUserId)?.email ?? delegation.delegateUserId.slice(0, 8)}</p>
+                  <p className="text-xs text-gray-500">{new Date(delegation.validFrom).toLocaleString()} · {delegation.validTo ? `ends ${new Date(delegation.validTo).toLocaleString()}` : 'no end time'}</p></div>
+                {!delegation.validTo && <button type="button" className="btn-secondary text-red-700" disabled={creating}
+                  onClick={async () => {
+                    try {
+                      await suppliersApi.endApprovalDelegation(delegation.id, new Date().toISOString());
+                      setDelegations(await suppliersApi.approvalDelegations());
+                      setSuccessMsg('Delegation ended.');
+                    } catch (err) { setFormError(err instanceof Error ? err.message : 'Could not end delegation.'); }
+                  }}>End delegation</button>}
+              </div>
+            ))}
+            {delegations.length === 0 && <EmptyState title="No delegation rules" description="Create a time-bounded approval delegation." />}
+          </div>
         </div>
       )}
 

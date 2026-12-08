@@ -1,6 +1,9 @@
 -- AP control movements, supplier payment runs, advances, and reconciliation.
 -- All balances in ap_subledger_movements are signed as credits minus debits.
 
+CREATE UNIQUE INDEX IF NOT EXISTS chart_of_accounts_payment_run_scope_uq
+    ON chart_of_accounts (tenant_id, id);
+
 ALTER TABLE ap_payments
     ADD COLUMN IF NOT EXISTS withholding_amount NUMERIC(18,4) NOT NULL DEFAULT 0,
     ADD COLUMN IF NOT EXISTS withholding_account_id UUID;

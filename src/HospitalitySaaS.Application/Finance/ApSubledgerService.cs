@@ -165,30 +165,30 @@ public sealed class ApSubledgerService
                 Balance = group.Sum(item => item.SignedBaseAmount)
             })
             .ToListAsync(ct);
-        var accountIds = subledgerRows.Select(item => item.AccountId).ToArray();
-        if (accountIds.Length == 0)
+        var accountIds = subledgerRows.Select(item => item.AccountId).Distinct().ToList();
+        if (accountIds.Count == 0)
             return [];
-
-        var glRows = await (
-                from line in _db.JournalLines.AsNoTracking()
-                join entry in _db.JournalEntries.AsNoTracking()
-                    on line.JournalEntryId equals entry.Id
-                where accountIds.Contains(line.AccountId) &&
-                    entry.Status == "Posted" &&
-                    entry.JournalDate <= asOfDate
-                group line by line.AccountId into accountGroup
-                select new
-                {
-                    AccountId = accountGroup.Key,
-                    Balance = accountGroup.Sum(line => line.Credit - line.Debit)
-                })
-            .ToListAsync(ct);
-        var accounts = await _db.ChartOfAccounts.AsNoTracking()
-            .Where(account => accountIds.Contains(account.Id))
-            .Select(account => new { account.Id, account.Code, account.Name })
-            .ToListAsync(ct);
-        var glByAccount = glRows.ToDictionary(item => item.AccountId, item => item.Balance);
-        var accountById = accounts.ToDictionary(item => item.Id);
+        var glByAccount = new Dictionary<Guid, decimal>();
+        var accountById = new Dictionary<Guid, (string Code, string Name)>();
+        foreach (var accountId in accountIds)
+        {
+            var glBalance = await (
+                    from line in _db.JournalLines.AsNoTracking()
+                    join entry in _db.JournalEntries.AsNoTracking()
+                        on line.JournalEntryId equals entry.Id
+                    where line.AccountId == accountId &&
+                        entry.Status == "Posted" &&
+                        entry.JournalDate <= asOfDate
+                    select line.Credit - line.Debit)
+                .SumAsync(ct);
+            glByAccount[accountId] = glBalance;
+            var account = await _db.ChartOfAccounts.AsNoTracking()
+                .Where(item => item.Id == accountId)
+                .Select(item => new { item.Code, item.Name })
+                .FirstOrDefaultAsync(ct);
+            if (account is not null)
+                accountById[accountId] = (account.Code, account.Name);
+        }
         return subledgerRows
             .Where(item => accountById.ContainsKey(item.AccountId))
             .Select(item =>
@@ -229,6 +229,7 @@ public sealed class ApSubledgerService
             CreatedAt = DateTimeOffset.UtcNow
         };
         _db.ApControlReconciliations.Add(reconciliation);
+        await _db.SaveChangesAsync(ct);
         _db.ApControlReconciliationLines.AddRange(lines.Select(line => new ApControlReconciliationLine
         {
             Id = Guid.NewGuid(),
@@ -240,6 +241,7 @@ public sealed class ApSubledgerService
             Variance = line.Variance,
             CreatedAt = DateTimeOffset.UtcNow
         }));
+        await _db.SaveChangesAsync(ct);
         _db.ApControlReconciliationEvents.Add(NewEvent(tenantId, reconciliation.Id, actorUserId, "Created", null));
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

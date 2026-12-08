@@ -33,7 +33,9 @@ public sealed record JournalLineRequest(
     Guid AccountId,
     decimal Debit,
     decimal Credit,
-    string? Memo);
+    string? Memo,
+    string? TransactionCurrencyCode = null,
+    decimal? TransactionAmount = null);
 
 public sealed record CreateJournalDraftRequest(
     Guid IdempotencyKey,
@@ -78,6 +80,35 @@ public sealed record TrialBalanceLine(
     string AccountType,
     decimal Debit,
     decimal Credit);
+
+public sealed record PeriodCloseChecklist(
+    Guid PeriodId,
+    string Status,
+    int DraftJournalCount,
+    int PendingPostingCount,
+    int UnresolvedInvoiceMatchCount,
+    int UnfinishedBankReconciliationCount,
+    int PendingPaymentRunCount)
+{
+    public bool CanClose =>
+        DraftJournalCount == 0 &&
+        PendingPostingCount == 0 &&
+        UnresolvedInvoiceMatchCount == 0 &&
+        UnfinishedBankReconciliationCount == 0 &&
+        PendingPaymentRunCount == 0;
+}
+
+public static class PeriodControlMath
+{
+    public static DateOnly? NextOpenPeriodStart(
+        IEnumerable<(DateOnly PeriodStart, string Status)> periods,
+        DateOnly originalJournalDate) =>
+        periods
+            .Where(period => period.Status == "Open" && period.PeriodStart > originalJournalDate)
+            .Select(period => (DateOnly?)period.PeriodStart)
+            .OrderBy(date => date)
+            .FirstOrDefault();
+}
 
 public sealed partial class FinanceService : IPostingService
 {
@@ -420,6 +451,8 @@ public sealed partial class FinanceService : IPostingService
     {
         if (_tenantContext.TenantId is not Guid tenantId)
             return Failure("No tenant resolved for this request.");
+        if (actorId == Guid.Empty)
+            return Failure("An authenticated user is required.");
 
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
         var period = await _db.AccountingPeriods
@@ -429,26 +462,126 @@ public sealed partial class FinanceService : IPostingService
             return Failure("Accounting period not found.", notFound: true);
         if (period.Status is "Closed" or "Locked")
             return Success(period.Id, alreadyApplied: true);
-        if (period.Status != "Open")
-            return Failure("Only an open accounting period can be closed.");
+        if (period.Status is not ("Open" or "SoftClosed"))
+            return Failure("Only an open or soft-closed accounting period can be closed.");
+        var checklist = await GetPeriodCloseChecklistAsync(period, ct);
+        if (!checklist.CanClose)
+            return Failure("The close checklist has blockers; resolve them before closing this period.");
 
-        if (await _db.JournalEntries.AnyAsync(entry =>
-                entry.TenantId == tenantId &&
-                entry.JournalDate >= period.PeriodStart &&
-                entry.JournalDate <= period.PeriodEnd &&
-                entry.Status == "Draft", ct))
-            return Failure("Draft journal entries must be posted or removed before closing this period.");
-
+        var oldStatus = period.Status;
         period.Status = "Closed";
         period.ClosedAt = DateTimeOffset.UtcNow;
         period.ClosedByUserId = actorId;
+        AddPeriodEvent(period, actorId, oldStatus, "Closed", "Close checklist passed.");
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Success(period.Id);
     }
 
-    public async Task<FinanceOperationResult> LockPeriodAsync(Guid periodId, CancellationToken ct)
+    public async Task<FinanceOperationResult> SoftClosePeriodAsync(
+        Guid periodId,
+        Guid actorId,
+        CancellationToken ct)
     {
+        if (_tenantContext.TenantId is null)
+            return Failure("No tenant resolved for this request.");
+        if (actorId == Guid.Empty)
+            return Failure("An authenticated user is required.");
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        var period = await _db.AccountingPeriods
+            .FromSqlInterpolated($"SELECT * FROM accounting_periods WHERE id = {periodId} FOR UPDATE")
+            .FirstOrDefaultAsync(ct);
+        if (period is null)
+            return Failure("Accounting period not found.", notFound: true);
+        if (period.Status == "SoftClosed")
+            return Success(period.Id, alreadyApplied: true);
+        if (period.Status != "Open")
+            return Failure("Only an open accounting period can be soft-closed.");
+        var checklist = await GetPeriodCloseChecklistAsync(period, ct);
+        if (!checklist.CanClose)
+            return Failure("The close checklist has blockers; resolve them before soft-closing this period.");
+
+        period.Status = "SoftClosed";
+        AddPeriodEvent(period, actorId, "Open", "SoftClosed", null);
+        await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Success(period.Id);
+    }
+
+    public async Task<PeriodCloseChecklist?> GetPeriodCloseChecklistAsync(Guid periodId, CancellationToken ct)
+    {
+        var period = await _db.AccountingPeriods.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == periodId, ct);
+        return period is null ? null : await GetPeriodCloseChecklistAsync(period, ct);
+    }
+
+    private async Task<PeriodCloseChecklist> GetPeriodCloseChecklistAsync(
+        AccountingPeriod period,
+        CancellationToken ct)
+    {
+        var draftJournals = await _db.JournalEntries.AsNoTracking().CountAsync(entry =>
+            entry.JournalDate >= period.PeriodStart &&
+            entry.JournalDate <= period.PeriodEnd &&
+            entry.Status == "Draft", ct);
+        var pendingPostings = await _db.AccountingPostingRequests.AsNoTracking().CountAsync(request =>
+            request.JournalDate >= period.PeriodStart &&
+            request.JournalDate <= period.PeriodEnd &&
+            request.Status != "Posted", ct);
+        var unresolvedMatches = await (
+                from exception in _db.ApInvoiceMatchExceptions.AsNoTracking()
+                join invoice in _db.ApInvoices.AsNoTracking() on exception.InvoiceId equals invoice.Id
+                where invoice.InvoiceDate >= period.PeriodStart &&
+                      invoice.InvoiceDate <= period.PeriodEnd &&
+                      exception.Status != "Resolved"
+                select exception.Id)
+            .CountAsync(ct);
+        var unfinishedBankReconciliations = await _db.BankReconciliations.AsNoTracking()
+            .CountAsync(item => item.StatementFrom <= period.PeriodEnd &&
+                item.StatementTo >= period.PeriodStart &&
+                item.Status != "Completed", ct);
+        var pendingPaymentRuns = await _db.SupplierPaymentRuns.AsNoTracking()
+            .CountAsync(run => run.PaymentDate >= period.PeriodStart &&
+                run.PaymentDate <= period.PeriodEnd &&
+                (run.Status == "Draft" || run.Status == "Approved"), ct);
+        return new PeriodCloseChecklist(
+            period.Id,
+            period.Status,
+            draftJournals,
+            pendingPostings,
+            unresolvedMatches,
+            unfinishedBankReconciliations,
+            pendingPaymentRuns);
+    }
+
+    private void AddPeriodEvent(
+        AccountingPeriod period,
+        Guid actorId,
+        string oldStatus,
+        string newStatus,
+        string? reason)
+    {
+        _db.AccountingPeriodEvents.Add(new AccountingPeriodEvent
+        {
+            Id = Guid.NewGuid(),
+            TenantId = period.TenantId,
+            PeriodId = period.Id,
+            ActorUserId = actorId,
+            OldStatus = oldStatus,
+            NewStatus = newStatus,
+            Reason = reason,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+    }
+
+    public async Task<FinanceOperationResult> LockPeriodAsync(
+        Guid periodId,
+        Guid actorId,
+        CancellationToken ct)
+    {
+        if (_tenantContext.TenantId is null)
+            return Failure("No tenant resolved for this request.");
+        if (actorId == Guid.Empty)
+            return Failure("An authenticated user is required.");
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
         var period = await _db.AccountingPeriods
             .FromSqlInterpolated($"SELECT * FROM accounting_periods WHERE id = {periodId} FOR UPDATE")
@@ -461,6 +594,7 @@ public sealed partial class FinanceService : IPostingService
             return Failure("Only a closed accounting period can be locked.");
 
         period.Status = "Locked";
+        AddPeriodEvent(period, actorId, "Closed", "Locked", null);
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Success(period.Id);
@@ -488,10 +622,12 @@ public sealed partial class FinanceService : IPostingService
         if (period.Status is not ("Closed" or "Locked"))
             return Failure("Only a closed or locked accounting period can be reopened.");
 
+        var oldStatus = period.Status;
         period.Status = "Open";
         period.ReopenedAt = DateTimeOffset.UtcNow;
         period.ReopenedByUserId = actorId;
         period.LastReopenReason = reason.Trim();
+        AddPeriodEvent(period, actorId, oldStatus, "Open", reason.Trim());
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return Success(period.Id);
@@ -530,7 +666,8 @@ public sealed partial class FinanceService : IPostingService
     private async Task<FinanceOperationResult> CreateJournalDraftAsync(
         CreateJournalDraftRequest request,
         string sourceType,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? requestHashOverride = null)
     {
         if (_tenantContext.TenantId is not Guid tenantId)
             return Failure("No tenant resolved for this request.");
@@ -546,7 +683,11 @@ public sealed partial class FinanceService : IPostingService
                 line.Credit > MaximumJournalLineAmount ||
                 (line.Debit > 0) == (line.Credit > 0) ||
                 decimal.Round(line.Debit, 4) != line.Debit ||
-                decimal.Round(line.Credit, 4) != line.Credit))
+                decimal.Round(line.Credit, 4) != line.Credit ||
+                (line.TransactionAmount is null) != (line.TransactionCurrencyCode is null) ||
+                (line.TransactionAmount is decimal transactionAmount &&
+                    (decimal.Round(transactionAmount, 4) != transactionAmount ||
+                     Math.Abs(transactionAmount) > MaximumJournalLineAmount))))
             return Failure("Each line must have exactly one positive debit or credit, fit the ledger amount range, and use no more than four decimal places.");
 
         var debitTotal = request.Lines.Sum(line => line.Debit);
@@ -557,7 +698,7 @@ public sealed partial class FinanceService : IPostingService
             !await _db.Venues.AnyAsync(venue => venue.Id == venueId, ct))
             return Failure("Venue not found in this tenant.");
 
-        var requestHash = ComputeRequestHash(request, sourceType);
+        var requestHash = requestHashOverride ?? ComputeRequestHash(request, sourceType);
         var existing = await _db.JournalEntries.AsNoTracking()
             .FirstOrDefaultAsync(entry => entry.IdempotencyKey == request.IdempotencyKey, ct);
         if (existing is not null)
@@ -566,11 +707,15 @@ public sealed partial class FinanceService : IPostingService
                 : Failure("This idempotency key was already used with a different journal request.");
 
         var accountIds = request.Lines.Select(line => line.AccountId).Distinct().ToList();
-        var accounts = await _db.ChartOfAccounts.AsNoTracking()
-            .Where(account => accountIds.Contains(account.Id) && account.IsActive)
-            .ToListAsync(ct);
-        if (accounts.Count != accountIds.Count)
-            return Failure("Every journal line must reference an active account in this tenant.");
+        var accounts = new List<ChartOfAccount>(accountIds.Count);
+        foreach (var accountId in accountIds)
+        {
+            var account = await _db.ChartOfAccounts.AsNoTracking()
+                .FirstOrDefaultAsync(item => item.Id == accountId && item.IsActive, ct);
+            if (account is null)
+                return Failure("Every journal line must reference an active account in this tenant.");
+            accounts.Add(account);
+        }
         if (accounts.Any(account => account.VenueId is not null && account.VenueId != request.VenueId))
             return Failure("A venue-specific account cannot be used for a different venue.");
 
@@ -578,6 +723,16 @@ public sealed partial class FinanceService : IPostingService
         if (settings is null)
             return Failure("Finance settings were not initialized for this tenant.");
         var currencyCode = settings.BaseCurrencyCode;
+        var transactionCurrencyCodes = request.Lines
+            .Where(line => line.TransactionCurrencyCode is not null)
+            .Select(line => line.TransactionCurrencyCode!.Trim().ToUpperInvariant())
+            .Distinct()
+            .ToArray();
+        foreach (var transactionCode in transactionCurrencyCodes)
+        {
+            if (!await _db.IsoCurrencies.AnyAsync(currency => currency.Code == transactionCode, ct))
+                return Failure("Journal lines contain an unsupported transaction currency.");
+        }
 
         var ownsTransaction = _db.Database.CurrentTransaction is null;
         await using var transaction = ownsTransaction
@@ -612,8 +767,8 @@ public sealed partial class FinanceService : IPostingService
             Debit = line.Debit,
             Credit = line.Credit,
             Memo = line.Memo?.Trim(),
-            TransactionCurrencyCode = currencyCode,
-            TransactionAmount = line.Debit - line.Credit
+            TransactionCurrencyCode = line.TransactionCurrencyCode?.Trim().ToUpperInvariant() ?? currencyCode,
+            TransactionAmount = line.TransactionAmount ?? line.Debit - line.Credit
         }).ToArray();
 
         _db.JournalEntries.Add(journal);
@@ -675,17 +830,32 @@ public sealed partial class FinanceService : IPostingService
             lines.Sum(line => line.Debit) != lines.Sum(line => line.Credit))
             return Failure("Journal debits and credits must be equal and non-zero before posting.");
         var accountIds = lines.Select(line => line.AccountId).Distinct().ToList();
-        if (await _db.ChartOfAccounts.CountAsync(account =>
-                accountIds.Contains(account.Id) &&
-                account.IsActive &&
-                (account.VenueId == null || account.VenueId == journal.VenueId), ct) != accountIds.Count)
-            return Failure("Journal entries can only be posted with active accounts in the selected venue scope.");
+        foreach (var accountId in accountIds)
+        {
+            var accountValid = await _db.ChartOfAccounts.AsNoTracking()
+                .AnyAsync(account =>
+                    account.Id == accountId &&
+                    account.IsActive &&
+                    (account.VenueId == null || account.VenueId == journal.VenueId), ct);
+            if (!accountValid)
+                return Failure("Journal entries can only be posted with active accounts in the selected venue scope.");
+        }
         if (await IsInCompletedBankStatementAsync(accountIds, journal.JournalDate, ct))
             return Failure("A completed bank reconciliation prevents new ledger postings to that account and statement date.");
 
         journal.Status = "Posted";
         journal.PostedAt = DateTimeOffset.UtcNow;
         await _db.SaveChangesAsync(ct);
+        if (journal.SourceId is Guid sourceId)
+        {
+            await EnsureSourceJournalLinkAsync(
+                journal.TenantId,
+                journal.SourceType,
+                sourceId,
+                journal.Id,
+                ct);
+            await _db.SaveChangesAsync(ct);
+        }
         if (ownsTransaction)
             await transaction!.CommitAsync(ct);
         return Success(journal.Id);
@@ -711,7 +881,7 @@ public sealed partial class FinanceService : IPostingService
     public async Task<FinanceOperationResult> ReverseJournalAsync(
         Guid journalId,
         Guid idempotencyKey,
-        DateOnly reversalDate,
+        DateOnly? reversalDate,
         string reason,
         CancellationToken ct)
     {
@@ -731,11 +901,26 @@ public sealed partial class FinanceService : IPostingService
         if (original.Status != "Posted")
             return Failure("Only a posted journal entry can be reversed.");
 
-        var requestHash = HashText($"{original.Id:N}|{reversalDate:yyyy-MM-dd}|{reason.Trim()}");
+        var resolvedReversalDate = reversalDate;
+        if (resolvedReversalDate is null)
+        {
+            var openPeriods = await _db.AccountingPeriods.AsNoTracking()
+                .Where(period => period.Status == "Open")
+                .Select(period => new { period.PeriodStart, period.Status })
+                .ToListAsync(ct);
+            resolvedReversalDate = PeriodControlMath.NextOpenPeriodStart(
+                openPeriods.Select(period => (period.PeriodStart, period.Status)),
+                original.JournalDate);
+        }
+        if (resolvedReversalDate is null)
+            return Failure("No next open accounting period is available for the reversal.");
+        var requestHash = HashText($"{original.Id:N}|{resolvedReversalDate:yyyy-MM-dd}|{reason.Trim()}");
         var keyedEntry = await _db.JournalEntries.AsNoTracking()
             .FirstOrDefaultAsync(entry => entry.IdempotencyKey == idempotencyKey, ct);
         if (keyedEntry is not null)
-            return keyedEntry.RequestHash == requestHash
+            return keyedEntry.ReversalOfId == original.Id &&
+                   (reversalDate is null || keyedEntry.JournalDate == reversalDate.Value) &&
+                   keyedEntry.Description == reason.Trim()
                 ? Success(keyedEntry.Id, alreadyApplied: true)
                 : Failure("This idempotency key was already used with a different journal request.");
 
@@ -743,7 +928,7 @@ public sealed partial class FinanceService : IPostingService
             .FirstOrDefaultAsync(entry => entry.ReversalOfId == original.Id, ct);
         if (priorReversal is not null)
             return Success(priorReversal.Id, alreadyApplied: true);
-        if (await LockOpenPeriodAsync(reversalDate, ct) is null)
+        if (await LockOpenPeriodAsync(resolvedReversalDate.Value, ct) is null)
             return Failure("The reversal date is not in an open accounting period.");
 
         var originalLines = await _db.JournalLines.AsNoTracking()
@@ -751,7 +936,7 @@ public sealed partial class FinanceService : IPostingService
             .ToListAsync(ct);
         if (await IsInCompletedBankStatementAsync(
                 originalLines.Select(line => line.AccountId),
-                reversalDate,
+                resolvedReversalDate.Value,
                 ct))
             return Failure("A completed bank reconciliation prevents reversals to that account and statement date.");
 
@@ -760,7 +945,7 @@ public sealed partial class FinanceService : IPostingService
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             VenueId = original.VenueId,
-            JournalDate = reversalDate,
+            JournalDate = resolvedReversalDate.Value,
             SourceType = "reversal",
             SourceId = original.Id,
             Description = reason.Trim(),
@@ -791,6 +976,13 @@ public sealed partial class FinanceService : IPostingService
             await _db.SaveChangesAsync(ct);
             reversal.Status = "Posted";
             reversal.PostedAt = DateTimeOffset.UtcNow;
+            if (reversal.SourceId is Guid sourceId)
+                await EnsureSourceJournalLinkAsync(
+                    reversal.TenantId,
+                    reversal.SourceType,
+                    sourceId,
+                    reversal.Id,
+                    ct);
             await _db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return Success(reversal.Id);
@@ -874,12 +1066,16 @@ public sealed partial class FinanceService : IPostingService
             .FromSqlInterpolated($"SELECT * FROM bank_accounts WHERE gl_account_id = ANY({accountIdArray}) ORDER BY id FOR UPDATE")
             .ToListAsync(ct);
         var bankAccountIds = bankAccounts.Select(account => account.Id).ToList();
-        return bankAccountIds.Count > 0 &&
-               await _db.BankReconciliations.AsNoTracking().AnyAsync(reconciliation =>
-                   bankAccountIds.Contains(reconciliation.BankAccountId) &&
-                   reconciliation.Status == "Completed" &&
-                   journalDate >= reconciliation.StatementFrom &&
-                   journalDate <= reconciliation.StatementTo, ct);
+        foreach (var bankAccountId in bankAccountIds)
+        {
+            if (await _db.BankReconciliations.AsNoTracking().AnyAsync(reconciliation =>
+                    reconciliation.BankAccountId == bankAccountId &&
+                    reconciliation.Status == "Completed" &&
+                    journalDate >= reconciliation.StatementFrom &&
+                    journalDate <= reconciliation.StatementTo, ct))
+                return true;
+        }
+        return false;
     }
 
     private static string ComputeRequestHash(CreateJournalDraftRequest request, string sourceType)

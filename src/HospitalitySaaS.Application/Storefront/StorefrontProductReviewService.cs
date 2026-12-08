@@ -75,6 +75,10 @@ public sealed class StorefrontProductReviewService
         var tenantId = _db.CurrentTenantId;
         if (tenantId == Guid.Empty)
             throw new InvalidOperationException("No tenant resolved for this request.");
+        if (rating is < 1 or > 5)
+            throw new ArgumentOutOfRangeException(nameof(rating), "Rating must be between 1 and 5.");
+        if (comment?.Length > 2000)
+            throw new ArgumentException("Comment cannot exceed 2000 characters.", nameof(comment));
 
         var productIsAvailable = await _db.MenuItems.AsNoTracking()
             .AnyAsync(item => item.Id == menuItemId && item.IsActive && item.IsAvailable, ct);

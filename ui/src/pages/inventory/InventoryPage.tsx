@@ -44,14 +44,14 @@ export function InventoryPage() {
   const [countedValues, setCountedValues] = useState<Record<string, string>>({});
   const [savingCountLine, setSavingCountLine] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
-  const [newItem, setNewItem] = useState({ name: '', sku: '', unit: 'Each', reorderThreshold: '', inventoryCategoryId: '' });
+  const [newItem, setNewItem] = useState({ name: '', sku: '', unit: 'Each', reorderThreshold: '', unitCost: '', inventoryCategoryId: '' });
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [adjustItem, setAdjustItem] = useState<{ id: string; name: string } | null>(null);
   const [adjustForm, setAdjustForm] = useState({ movementType: 'Received', quantityDelta: '1', notes: '' });
   const [editItem, setEditItem] = useState<InventoryItemDto | null>(null);
-  const [editForm, setEditForm] = useState({ name: '', sku: '', reorderThreshold: '', inventoryCategoryId: '' });
+  const [editForm, setEditForm] = useState({ name: '', sku: '', reorderThreshold: '', unitCost: '', inventoryCategoryId: '' });
   const [movementsItem, setMovementsItem] = useState<{ id: string; name: string } | null>(null);
   const { data: movements, loading: movLoading } = useApi(
     () => movementsItem ? inventoryApi.listMovements(movementsItem.id) : Promise.resolve([]),
@@ -162,11 +162,12 @@ export function InventoryPage() {
       await inventoryApi.create({
         venueId, name: newItem.name, unit: newItem.unit,
         reorderThreshold: parseFloat(newItem.reorderThreshold) || 0,
+        unitCost: newItem.unitCost.trim() ? parseFloat(newItem.unitCost) : undefined,
         inventoryCategoryId: newItem.inventoryCategoryId || undefined,
         sku: newItem.sku.trim() || undefined,
       });
       setShowModal(false);
-      setNewItem({ name: '', sku: '', unit: 'Each', reorderThreshold: '', inventoryCategoryId: '' });
+      setNewItem({ name: '', sku: '', unit: 'Each', reorderThreshold: '', unitCost: '', inventoryCategoryId: '' });
       setSuccessMsg('Item created');
       setTimeout(() => setSuccessMsg(null), 3000);
       refresh();
@@ -222,6 +223,7 @@ export function InventoryPage() {
         sku: editForm.sku.trim() || undefined,
         clearSku: !editForm.sku.trim(),
         reorderThreshold: parseFloat(editForm.reorderThreshold) || 0,
+        unitCost: editForm.unitCost.trim() ? parseFloat(editForm.unitCost) : undefined,
         inventoryCategoryId: editForm.inventoryCategoryId || undefined,
         clearInventoryCategory: !editForm.inventoryCategoryId,
       });
@@ -323,7 +325,7 @@ export function InventoryPage() {
                     <td className="px-6 py-4 flex gap-1">
                       <button onClick={() => setAdjustItem({ id: item.id, name: item.name })} className="btn-ghost text-xs py-1.5">Adjust</button>
                       <button onClick={() => setMovementsItem({ id: item.id, name: item.name })} aria-label={`View stock movements for ${item.name}`} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><History size={10} aria-hidden="true" /></button>
-                      <button onClick={() => { setEditItem(item); setEditForm({ name: item.name, sku: item.sku ?? '', reorderThreshold: String(item.reorderThreshold), inventoryCategoryId: item.inventoryCategoryId ?? '' }); setFormError(null); }} aria-label={`Edit ${item.name}`} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><Edit2 size={10} aria-hidden="true" /></button>
+                      <button onClick={() => { setEditItem(item); setEditForm({ name: item.name, sku: item.sku ?? '', reorderThreshold: String(item.reorderThreshold), unitCost: item.unitCost == null ? '' : String(item.unitCost), inventoryCategoryId: item.inventoryCategoryId ?? '' }); setFormError(null); }} aria-label={`Edit ${item.name}`} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><Edit2 size={10} aria-hidden="true" /></button>
                       <button onClick={() => handleDeactivate(item)} aria-label={`Deactivate ${item.name}`} className="btn-ghost text-xs py-1.5 text-red-600 flex items-center gap-0.5"><Trash2 size={10} aria-hidden="true" /></button>
                     </td>
                   </tr>
@@ -480,6 +482,7 @@ export function InventoryPage() {
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Name<input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} className="input-field" /></label></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">SKU<input value={editForm.sku} onChange={e => setEditForm({ ...editForm, sku: e.target.value })} className="input-field" maxLength={100} /></label></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reorder Threshold<input type="number" value={editForm.reorderThreshold} onChange={e => setEditForm({ ...editForm, reorderThreshold: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Standard Unit Cost<input type="number" min="0" step="0.0001" value={editForm.unitCost} onChange={e => setEditForm({ ...editForm, unitCost: e.target.value })} className="input-field" placeholder="Required for inventory reconciliation" /></label></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Category<select value={editForm.inventoryCategoryId} onChange={e => setEditForm({ ...editForm, inventoryCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(categories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div>
             <div className="flex justify-end gap-3 pt-2"><button onClick={() => setEditItem(null)} className="btn-secondary">Cancel</button><button onClick={handleEdit} disabled={creating} className="btn-primary">{creating ? 'Saving...' : 'Save Changes'}</button></div>
           </div>
@@ -530,6 +533,7 @@ export function InventoryPage() {
               <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Unit<select value={newItem.unit} onChange={e => setNewItem({ ...newItem, unit: e.target.value })} className="input-field"><option>Each</option><option>Kg</option><option>G</option><option>L</option><option>Ml</option><option>Oz</option><option>Lb</option></select></label></div>
               <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reorder Threshold<input type="number" value={newItem.reorderThreshold} onChange={e => setNewItem({ ...newItem, reorderThreshold: e.target.value })} className="input-field" /></label></div>
             </div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Standard Unit Cost (optional)<input type="number" min="0" step="0.0001" value={newItem.unitCost} onChange={e => setNewItem({ ...newItem, unitCost: e.target.value })} className="input-field" placeholder="Used for inventory valuation" /></label></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Category<select value={newItem.inventoryCategoryId} onChange={e => setNewItem({ ...newItem, inventoryCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(categories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div>
             <div className="flex justify-end gap-3 pt-2"><button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button><button onClick={handleCreate} disabled={creating} className="btn-primary">{creating ? 'Creating...' : 'Create Item'}</button></div>
           </div>
