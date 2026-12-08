@@ -133,7 +133,7 @@ export function GlobalSearch({ scope }: GlobalSearchProps) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-9 items-center gap-2 rounded-lg border border-gray-200 bg-white px-2.5 text-sm text-gray-600 transition-colors hover:border-gray-300 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:px-3"
+        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-200 bg-white px-2.5 text-sm text-gray-600 transition-colors hover:border-gray-300 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 sm:px-3"
         aria-label="Open search"
       >
         <Search size={16} aria-hidden="true" />
@@ -170,7 +170,7 @@ export function GlobalSearch({ scope }: GlobalSearchProps) {
             maxLength={100}
             onChange={event => setQuery(event.target.value)}
             onKeyDown={handleKeyDown}
-            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-gray-900 outline-none placeholder:text-gray-500 focus:ring-0"
+            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-base text-gray-900 placeholder:text-gray-500"
           />
           <button
             type="button"

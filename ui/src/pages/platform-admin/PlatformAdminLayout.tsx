@@ -3,10 +3,11 @@ import {
   LayoutDashboard, Building2, ScrollText, CreditCard, ArrowLeftRight,
   LogOut, X, Menu, Shield, Settings, Server, Plug, Receipt, ExternalLink, Wallet,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePlatformAdminAuth } from '../../hooks/usePlatformAdminAuth';
 import { ThemeToggle } from '../../components/shared/ThemeToggle';
 import { GlobalSearch } from '../../components/layout/GlobalSearch';
+import { useIsCompactNavigation } from '../../hooks/useIsCompactNavigation';
 
 interface NavItem {
   to: string;
@@ -35,7 +36,7 @@ export function PlatformAdminLayout() {
     <div className="flex h-dvh overflow-hidden bg-gray-50">
       <PlatformAdminSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col overflow-hidden">
-        <PlatformAdminHeader onMenuToggle={() => setSidebarOpen(true)} />
+        <PlatformAdminHeader menuOpen={sidebarOpen} onMenuToggle={() => setSidebarOpen(true)} />
         <main className="app-main min-h-0 min-w-0 flex-1 overflow-y-auto p-4 lg:p-8">
           <Outlet />
         </main>
@@ -47,6 +48,28 @@ export function PlatformAdminLayout() {
 export function PlatformAdminSidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { admin, logout } = usePlatformAdminAuth();
   const location = useLocation();
+  const isCompactNavigation = useIsCompactNavigation();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open || !isCompactNavigation) return;
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      onClose();
+      requestAnimationFrame(() => document.getElementById('platform-admin-navigation-toggle')?.focus());
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, isCompactNavigation, onClose]);
+
+  const closeNavigation = () => {
+    onClose();
+    if (isCompactNavigation) {
+      requestAnimationFrame(() => document.getElementById('platform-admin-navigation-toggle')?.focus());
+    }
+  };
 
   const isActive = (to: string) => {
     if (to === '/admin') return location.pathname === '/admin';
@@ -56,9 +79,20 @@ export function PlatformAdminSidebar({ open, onClose }: { open: boolean; onClose
   return (
     <>
       {open && (
-        <div className="fixed inset-0 z-40 bg-black/60 lg:hidden" onClick={onClose} />
+        <button
+          type="button"
+          aria-label="Close navigation"
+          className="fixed inset-0 z-40 cursor-default bg-black/60 lg:hidden"
+          onClick={closeNavigation}
+        />
       )}
-      <aside className={`fixed top-0 left-0 z-50 h-full w-72 bg-gray-900 transform transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:z-0 flex flex-col ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside
+        id="platform-admin-navigation"
+        aria-label="Platform administration navigation"
+        aria-hidden={isCompactNavigation && !open}
+        inert={isCompactNavigation && !open}
+        className={`fixed top-0 left-0 z-50 flex h-full w-72 shrink-0 flex-col bg-gray-900 transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:z-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+      >
         {/* Brand */}
         <div className="flex items-center gap-3 px-5 h-20 border-b border-white/10">
           <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center border border-white/10">
@@ -68,20 +102,20 @@ export function PlatformAdminSidebar({ open, onClose }: { open: boolean; onClose
             <span className="text-base font-bold text-white tracking-tight block leading-tight">Control Center</span>
             <span className="text-[11px] text-gray-400 font-medium">Platform Administration</span>
           </div>
-          <button onClick={onClose} className="lg:hidden ml-auto text-gray-400 hover:text-white">
+          <button ref={closeButtonRef} type="button" onClick={closeNavigation} aria-label="Close navigation" className="ml-auto inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-white/10 hover:text-white lg:hidden">
             <X size={20} />
           </button>
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto py-6 px-4 space-y-1">
+        <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto px-4 py-6">
           <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-3 mb-3">Navigation</p>
           {navItems.map(item => (
             <NavLink
               key={item.to}
               to={item.to}
-              onClick={onClose}
-              className={`flex items-start gap-3 px-3 py-3 rounded-xl text-sm transition-all duration-150 group ${
+              onClick={closeNavigation}
+              className={`flex min-h-11 items-start gap-3 rounded-xl px-3 py-3 text-sm transition-colors duration-150 group ${
                 isActive(item.to)
                   ? 'bg-white/10 text-white'
                   : 'text-gray-300 hover:bg-white/5 hover:text-white'
@@ -108,7 +142,7 @@ export function PlatformAdminSidebar({ open, onClose }: { open: boolean; onClose
               <p className="text-sm font-medium text-white truncate">{admin?.email}</p>
               <p className="text-[11px] text-gray-400">Super Admin</p>
             </div>
-            <button onClick={logout} className="text-gray-400 hover:text-red-300 transition-colors" title="Sign out">
+            <button type="button" onClick={logout} aria-label="Sign out" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/10 hover:text-red-300">
               <LogOut size={16} />
             </button>
           </div>
@@ -118,7 +152,7 @@ export function PlatformAdminSidebar({ open, onClose }: { open: boolean; onClose
   );
 }
 
-export function PlatformAdminHeader({ onMenuToggle }: { onMenuToggle: () => void }) {
+export function PlatformAdminHeader({ onMenuToggle, menuOpen }: { onMenuToggle: () => void; menuOpen: boolean }) {
   const { admin } = usePlatformAdminAuth();
   const location = useLocation();
 
@@ -130,9 +164,17 @@ export function PlatformAdminHeader({ onMenuToggle }: { onMenuToggle: () => void
   };
 
   return (
-    <header className="platform-admin-header sticky top-0 z-30 border-b px-4 lg:px-8 h-16 flex items-center justify-between">
-      <div className="flex items-center gap-4">
-        <button onClick={onMenuToggle} className="lg:hidden text-gray-600 hover:text-gray-900">
+    <header className="platform-admin-header sticky top-0 z-30 flex h-16 items-center justify-between border-b px-3 sm:px-4 lg:px-8">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+        <button
+          type="button"
+          id="platform-admin-navigation-toggle"
+          onClick={onMenuToggle}
+          aria-label="Open navigation menu"
+          aria-controls="platform-admin-navigation"
+          aria-expanded={menuOpen}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900 lg:hidden"
+        >
           <Menu size={24} />
         </button>
         <div>
@@ -140,9 +182,9 @@ export function PlatformAdminHeader({ onMenuToggle }: { onMenuToggle: () => void
           <p className="text-xs text-gray-500 -mt-0.5 hidden sm:block">Platform Administration</p>
         </div>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-3">
         <GlobalSearch scope="platformAdmin" />
-        <a href="/swagger" target="_blank" rel="noreferrer" className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 hover:text-brand-700 rounded-lg hover:bg-brand-50" aria-label="Open API documentation">
+        <a href="/swagger" target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-1.5 rounded-lg px-2 sm:px-3 text-sm text-gray-600 hover:bg-brand-50 hover:text-brand-700" aria-label="Open API documentation">
           <ExternalLink size={15} />
           <span className="hidden sm:inline">API docs</span>
         </a>

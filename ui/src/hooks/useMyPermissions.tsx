@@ -12,6 +12,7 @@ interface MyPermissionsState {
   permissions: TenantPermission[];
   loading: boolean;
   error: string | null;
+  refresh: () => void;
   canAccessController: (controllers: string | readonly string[]) => boolean;
   canAccessAction: (controller: string, action: string, httpMethod?: string) => boolean;
 }
@@ -23,6 +24,7 @@ export function MyPermissionsProvider({ children }: { children: ReactNode }) {
   const [permissions, setPermissions] = useState<TenantPermission[]>([]);
   const [loading, setLoading] = useState(isAuthenticated);
   const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -50,7 +52,7 @@ export function MyPermissionsProvider({ children }: { children: ReactNode }) {
       });
 
     return () => { active = false; };
-  }, [isAuthenticated, user?.tenantId]);
+  }, [isAuthenticated, user?.tenantId, refreshKey]);
 
   const value = useMemo<MyPermissionsState>(() => {
     const readableControllers = new Set(
@@ -64,6 +66,7 @@ export function MyPermissionsProvider({ children }: { children: ReactNode }) {
       permissions,
       loading,
       error,
+      refresh: () => setRefreshKey(key => key + 1),
       canAccessController: controllers => {
         const values = typeof controllers === 'string' ? [controllers] : controllers;
         return values.some(controller => readableControllers.has(controller));

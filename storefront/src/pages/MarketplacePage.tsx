@@ -175,7 +175,7 @@ export function MarketplacePage() {
             <Search size={18} className="text-slate-400" aria-hidden="true" />
             <span className="sr-only">Search storefronts</span>
             <input
-              className="w-full bg-transparent text-sm outline-none placeholder:text-slate-600"
+              className="w-full bg-transparent text-sm placeholder:text-slate-600"
               placeholder="Search products, meals, categories, or shops"
               value={search}
               onChange={(event) => setSearch(event.target.value)}

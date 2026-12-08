@@ -6,13 +6,14 @@ import {
   Settings, ClipboardList, LogOut, ChevronDown, X, Menu, Timer, ShieldCheck,
   UserCircle, Award, Gift, Truck, Percent, Soup, Bell, BookOpen, UserCheck, Store, BedDouble, Plug, Receipt, Tag, Layers, BadgePercent, ShoppingBag, Upload, Bot
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { useEntitlements } from '../../hooks/useEntitlements';
 import { useMyPermissions } from '../../hooks/useMyPermissions';
 import { NotificationBell } from './NotificationBell';
 import { ThemeToggle } from '../shared/ThemeToggle';
 import { GlobalSearch } from './GlobalSearch';
+import { useIsCompactNavigation } from '../../hooks/useIsCompactNavigation';
 
 interface NavItem {
   to: string;
@@ -85,6 +86,28 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   const { loading: permissionsLoading, error: permissionsError, canAccessController, canAccessAction } = useMyPermissions();
   const location = useLocation();
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
+  const isCompactNavigation = useIsCompactNavigation();
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open || !isCompactNavigation) return;
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      onClose();
+      requestAnimationFrame(() => document.getElementById('tenant-navigation-toggle')?.focus());
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, isCompactNavigation, onClose]);
+
+  const closeNavigation = () => {
+    onClose();
+    if (isCompactNavigation) {
+      requestAnimationFrame(() => document.getElementById('tenant-navigation-toggle')?.focus());
+    }
+  };
 
   useEffect(() => {
     const activeGroup = navItems.find(item => item.children?.some(child => location.pathname.startsWith(child.to)));
@@ -130,9 +153,20 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   return (
     <>
       {open && (
-        <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={onClose} />
+        <button
+          type="button"
+          aria-label="Close navigation"
+          className="fixed inset-0 z-40 cursor-default bg-black/50 lg:hidden"
+          onClick={closeNavigation}
+        />
       )}
-      <aside className={`fixed top-0 left-0 z-50 h-full w-64 bg-gray-900 text-white transform transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:z-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside
+        id="tenant-navigation"
+        aria-label="Workspace navigation"
+        aria-hidden={isCompactNavigation && !open}
+        inert={isCompactNavigation && !open}
+        className={`fixed top-0 left-0 z-50 flex h-full w-64 shrink-0 flex-col bg-gray-900 text-white transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:z-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+      >
         <div className="flex items-center justify-between h-16 px-4 border-b border-gray-800">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 bg-brand-500 rounded-lg flex items-center justify-center">
@@ -140,62 +174,68 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             </div>
             <span className="text-lg font-bold tracking-tight">HospitalityOS</span>
           </div>
-          <button onClick={onClose} className="lg:hidden text-gray-400 hover:text-white">
+          <button ref={closeButtonRef} type="button" onClick={closeNavigation} aria-label="Close navigation" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white lg:hidden">
             <X size={20} />
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1 h-[calc(100%-8rem)]">
-          {filteredItems.map(item => (
-            <div key={item.label}>
-              {item.children ? (
-                <>
-                  <button
-                    onClick={() => toggleGroup(item.label)}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      isGroupActive(item) ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3">
-                      {item.icon}
-                      {item.label}
-                    </div>
-                    <ChevronDown size={16} className={`transition-transform ${expandedGroups.includes(item.label) ? 'rotate-180' : ''}`} />
-                  </button>
-                  {expandedGroups.includes(item.label) && (
-                    <div className="ml-11 mt-1 space-y-1">
+        <nav aria-label="Main" className="h-[calc(100%-8rem)] flex-1 space-y-1 overflow-y-auto px-3 py-4">
+          {filteredItems.map(item => {
+            const groupId = `nav-group-${item.to.replace(/[^a-z0-9]+/gi, '-')}`;
+            const isExpanded = expandedGroups.includes(item.label);
+
+            return (
+              <div key={item.label}>
+                {item.children ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => toggleGroup(item.label)}
+                      aria-expanded={isExpanded}
+                      aria-controls={groupId}
+                      className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                        isGroupActive(item) ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        {item.icon}
+                        {item.label}
+                      </span>
+                      <ChevronDown size={16} className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                    </button>
+                    <div id={groupId} hidden={!isExpanded} className="ml-11 mt-1 space-y-1">
                       {item.children
                         .filter(child => !child.moduleKey || (!entitlementsLoading && hasModule(child.moduleKey)))
                         .filter(child => !!child.permissionControllers && canAccessController(child.permissionControllers))
                         .map(child => (
-                        <NavLink
-                          key={child.to}
-                          to={child.to}
-                          onClick={onClose}
-                          className={`flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors ${
-                            isActive(child.to) ? 'bg-brand-600/20 text-brand-400' : 'text-gray-400 hover:text-white hover:bg-gray-800'
-                          }`}
-                        >
-                          <span>{child.label}</span>
-                        </NavLink>
-                      ))}
+                          <NavLink
+                            key={child.to}
+                            to={child.to}
+                            onClick={closeNavigation}
+                            className={`flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${
+                              isActive(child.to) ? 'bg-brand-600/20 text-brand-400' : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                            }`}
+                          >
+                            <span>{child.label}</span>
+                          </NavLink>
+                        ))}
                     </div>
-                  )}
-                </>
-              ) : (
-                <NavLink
-                  to={item.to}
-                  onClick={onClose}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                    isActive(item.to) ? 'bg-brand-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'
-                  }`}
-                >
-                  {item.icon}
-                  <span className="flex-1">{item.label}</span>
-                </NavLink>
-              )}
-            </div>
-          ))}
+                  </>
+                ) : (
+                  <NavLink
+                    to={item.to}
+                    onClick={closeNavigation}
+                    className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                      isActive(item.to) ? 'bg-brand-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                    }`}
+                  >
+                    {item.icon}
+                    <span className="flex-1">{item.label}</span>
+                  </NavLink>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
         <div className="absolute bottom-0 left-0 right-0 p-3 border-t border-gray-800">
@@ -203,7 +243,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
             <div className="min-w-0">
               <p className="text-sm font-medium text-white truncate">{user?.email}</p>
             </div>
-            <button onClick={logout} className="text-gray-400 hover:text-red-400 transition-colors" title="Sign out">
+            <button type="button" onClick={logout} aria-label="Sign out" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-800 hover:text-red-400">
               <LogOut size={18} />
             </button>
           </div>
@@ -213,7 +253,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
   );
 }
 
-export function Header({ onMenuToggle }: { onMenuToggle: () => void }) {
+export function Header({ onMenuToggle, menuOpen }: { onMenuToggle: () => void; menuOpen: boolean }) {
   const { user, profilePhotoUrl } = useAuth();
   const location = useLocation();
 
@@ -231,14 +271,22 @@ export function Header({ onMenuToggle }: { onMenuToggle: () => void }) {
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-white border-b border-gray-200 px-4 lg:px-8 h-16 flex items-center justify-between">
-      <div className="flex items-center gap-4">
-        <button onClick={onMenuToggle} className="lg:hidden text-gray-600 hover:text-gray-900">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-gray-200 bg-white px-3 sm:px-4 lg:px-8">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+        <button
+          type="button"
+          id="tenant-navigation-toggle"
+          onClick={onMenuToggle}
+          aria-label="Open navigation menu"
+          aria-controls="tenant-navigation"
+          aria-expanded={menuOpen}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 hover:text-gray-900 lg:hidden"
+        >
           <Menu size={24} />
         </button>
         <h1 className="min-w-0 truncate text-lg font-semibold text-gray-900 sm:text-xl">{getPageTitle()}</h1>
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-4">
         <GlobalSearch scope="tenant" />
         <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-gray-100 rounded-lg">
           <Timer size={14} className="text-gray-500" />
@@ -250,7 +298,7 @@ export function Header({ onMenuToggle }: { onMenuToggle: () => void }) {
           to="/settings/profile"
           aria-label="Profile settings"
           title="Profile settings"
-          className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-brand-100 text-sm font-medium text-brand-700 ring-1 ring-gray-200"
+          className="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-brand-100 text-sm font-medium text-brand-700 ring-1 ring-gray-200"
         >
           {profilePhotoUrl
             ? <img src={profilePhotoUrl} alt="" className="h-full w-full object-cover" />

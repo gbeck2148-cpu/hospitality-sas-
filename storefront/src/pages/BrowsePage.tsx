@@ -887,7 +887,7 @@ export function BrowsePage() {
               setMenuPageNumber(1);
             }}
             placeholder="Search menu items"
-            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm"
           />
         </label>
         {pageBuilder?.version === 1 ? (

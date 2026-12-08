@@ -40,14 +40,14 @@ function OAuthButtons({ subdomain }: { subdomain: string }) {
         <div className="relative flex justify-center text-xs"><span className="bg-white px-2 text-gray-400">or continue with</span></div>
       </div>
       {error && <p role="alert" className="text-xs text-red-600 text-center">{error}</p>}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <button type="button" disabled={busyProvider !== null} onClick={() => startOAuth('google')}
-          className="flex items-center justify-center gap-2 border border-gray-300 rounded-lg py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+          className="flex w-full min-w-0 items-center justify-center gap-2 border border-gray-300 rounded-lg py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
           <svg width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.25 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.85A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.09A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.43.34-2.09V7.06H2.18A11 11 0 0 0 1 12c0 1.77.43 3.45 1.18 4.94l3.66-2.85z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1a11 11 0 0 0-9.82 6.06l3.66 2.85c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
           {busyProvider === 'google' ? '...' : 'Google'}
         </button>
         <button type="button" disabled={busyProvider !== null} onClick={() => startOAuth('apple')}
-          className="flex items-center justify-center gap-2 border border-gray-300 rounded-lg py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+          className="flex w-full min-w-0 items-center justify-center gap-2 border border-gray-300 rounded-lg py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16.365 1.43c0 1.14-.415 2.06-1.245 2.76-.83.7-1.83 1.1-3 1.1-.045-1.11.42-2.06 1.24-2.76.82-.7 1.83-1.09 3-1.1zM20.5 17.19c-.34.8-.74 1.54-1.2 2.24-.63.94-1.15 1.6-1.55 1.97-.63.6-1.3.9-2.02.92-.52.02-1.15-.15-1.9-.5-.75-.36-1.44-.53-2.06-.53-.65 0-1.35.17-2.11.53-.76.35-1.37.53-1.83.55-.7.03-1.4-.28-2.09-.94-.44-.4-.98-1.09-1.62-2.06-.68-1.04-1.24-2.24-1.68-3.6-.47-1.47-.7-2.9-.7-4.28 0-1.58.34-2.94 1.03-4.08a5.97 5.97 0 0 1 2.15-2.16 5.7 5.7 0 0 1 2.9-.83c.55 0 1.28.19 2.2.55.92.36 1.5.55 1.76.55.19 0 .84-.21 1.94-.63 1.04-.4 1.92-.56 2.65-.5 1.96.16 3.43.93 4.4 2.32-1.75 1.06-2.62 2.55-2.6 4.46.02 1.5.55 2.74 1.6 3.72.48.45 1 .8 1.59 1.05-.13.36-.26.7-.4 1.03z"/></svg>
           {busyProvider === 'apple' ? '...' : 'Apple'}
         </button>
@@ -134,12 +134,12 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen flex">
+    <div className="relative min-h-screen min-w-0 flex">
       <div className="absolute right-4 top-4 z-20">
         <ThemeToggle />
       </div>
-      <div className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8">
-        <div className="w-full max-w-md space-y-8">
+      <div className="flex min-w-0 flex-1 items-center justify-center px-4 sm:px-6 lg:px-8">
+        <div className="w-full max-w-md min-w-0 space-y-8">
           {mfaChallengeToken ? (
             <MfaPrompt challengeToken={mfaChallengeToken} onCancel={() => setMfaChallengeToken(null)} />
           ) : (
@@ -208,7 +208,7 @@ export function LoginPage() {
               <div className="text-right">
                 <a
                   href={`/forgot-password?subdomain=${encodeURIComponent(subdomain)}`}
-                  className="text-sm font-medium text-brand-600 hover:text-brand-500"
+                  className="inline-block max-w-full whitespace-normal break-words text-sm font-medium text-brand-600 hover:text-brand-500"
                 >
                   Forgot password?
                 </a>

@@ -230,9 +230,11 @@ export function Modal({ children, onClose, title, wide = false }: { children: Re
 /** Centered loading spinner with optional message */
 export function LoadingSpinner({ message }: { message?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16">
-      <Loader2 className="animate-spin text-brand-600" size={32} />
-      {message && <p className="mt-3 text-sm text-gray-500">{message}</p>}
+    <div role="status" aria-live="polite" className="flex flex-col items-center justify-center py-16">
+      <Loader2 className="animate-spin text-brand-600" size={32} aria-hidden="true" />
+      {message
+        ? <p className="mt-3 text-sm text-gray-600">{message}</p>
+        : <span className="sr-only">Loading</span>}
     </div>
   );
 }
@@ -250,7 +252,7 @@ export function ErrorBanner({ error, onRetry, className }: { error: string; onRe
         <p className="mt-1 text-sm text-red-700 whitespace-pre-wrap wrap-break-word">{error}</p>
       </div>
       {onRetry && (
-        <button type="button" onClick={onRetry} className="shrink-0 inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100">
+        <button type="button" onClick={onRetry} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-md border border-red-200 bg-white px-3 text-sm font-medium text-red-700 hover:bg-red-100">
           <RefreshCw size={14} /> Retry
         </button>
       )}
@@ -261,10 +263,10 @@ export function ErrorBanner({ error, onRetry, className }: { error: string; onRe
 /** Empty state placeholder with icon and message */
 export function EmptyState({ icon, title, description }: { icon?: React.ReactNode; title: string; description?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 text-center">
+    <div role="status" className="flex flex-col items-center justify-center py-16 text-center">
       {icon || <Inbox size={40} className="text-gray-300" />}
       <p className="mt-3 text-sm font-medium text-gray-900">{title}</p>
-      {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
+      {description && <p className="mt-1 max-w-prose text-sm text-gray-600">{description}</p>}
     </div>
   );
 }
