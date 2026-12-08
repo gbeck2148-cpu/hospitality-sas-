@@ -54,11 +54,11 @@ export function JoinTeamPage() {
       <h1 className="text-xl font-semibold mb-6">Join your team</h1>
       <form onSubmit={submit} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
-          <input className="border rounded-lg px-3 py-2" placeholder="First name" required value={form.firstName} onChange={set('firstName')} />
-          <input className="border rounded-lg px-3 py-2" placeholder="Last name" required value={form.lastName} onChange={set('lastName')} />
+          <input className="border rounded-lg px-3 py-2" placeholder="First name" required value={form.firstName} onChange={set('firstName')}  aria-label="First name"/>
+          <input className="border rounded-lg px-3 py-2" placeholder="Last name" required value={form.lastName} onChange={set('lastName')}  aria-label="Last name"/>
         </div>
-        <input type="email" className="w-full border rounded-lg px-3 py-2" placeholder="Email" required value={form.email} onChange={set('email')} />
-        <input type="tel" className="w-full border rounded-lg px-3 py-2" placeholder="Phone (optional)" value={form.phone} onChange={set('phone')} />
+        <input type="email" className="w-full border rounded-lg px-3 py-2" placeholder="Email" required value={form.email} onChange={set('email')}  aria-label="Email"/>
+        <input type="tel" className="w-full border rounded-lg px-3 py-2" placeholder="Phone (optional)" value={form.phone} onChange={set('phone')}  aria-label="Phone (optional)"/>
         <label className="flex items-start gap-2 text-sm text-gray-600">
           <input type="checkbox" className="mt-1" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
           I accept the terms of service and privacy policy.

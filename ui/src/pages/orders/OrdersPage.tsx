@@ -692,7 +692,7 @@ export function OrdersPage() {
   };
 
   const handleCancelOrder = async (orderId: string) => {
-    const reason = await promptAction('Add a short reason so the cancellation is clear in the order history.', { title: 'Cancel order', confirmLabel: 'Cancel order', placeholder: 'Cancellation reason', required: true });
+    const reason = await promptAction('Add a short reason so the cancellation is clear in the order history.', { inputLabel: 'Order cancellation reason', title: 'Cancel order', confirmLabel: 'Cancel order', placeholder: 'Cancellation reason', required: true });
     if (!reason) return;
     setActionLoading(true);
     try {
@@ -838,9 +838,9 @@ export function OrdersPage() {
         <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:flex-1">
           <div className="relative w-full max-w-sm flex-1">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search orders..." className="input-field pl-10" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search orders..." className="input-field pl-10"  aria-label="Search orders..."/>
           </div>
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-field w-full sm:w-auto">
+          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-field w-full sm:w-auto" aria-label="Status Filter">
             <option value="">All Status</option>
             {workflowOptions.statuses.map(status => <option key={status} value={status}>{status}</option>)}
           </select>
@@ -932,7 +932,7 @@ export function OrdersPage() {
                         <div className="mt-2">
                           {voidLineId === l.id ? (
                             <div className="flex flex-wrap gap-2 items-center">
-                              <input className="input-field flex-1 min-w-[160px]" placeholder="Void reason" value={voidReason} onChange={e => setVoidReason(e.target.value)} />
+                              <input className="input-field flex-1 min-w-[160px]" placeholder="Void reason" value={voidReason} onChange={e => setVoidReason(e.target.value)}  aria-label="Void reason"/>
                               <button className="btn-secondary text-xs" disabled={actionLoading} onClick={() => void handleVoidLine(l.id)}>Confirm void</button>
                               <button className="btn-ghost text-xs" onClick={() => { setVoidLineId(null); setVoidReason(''); }}>Cancel</button>
                             </div>
@@ -950,11 +950,11 @@ export function OrdersPage() {
                 <section className="rounded-lg border border-gray-200 bg-gray-50 p-3 space-y-2">
                   <h4 className="text-sm font-semibold text-gray-900">Add item to open order</h4>
                   <div className="flex flex-wrap gap-2">
-                    <select className="input-field flex-1 min-w-[180px]" value={addMenuItemId} onChange={e => setAddMenuItemId(e.target.value)}>
+                    <select className="input-field flex-1 min-w-[180px]" value={addMenuItemId} onChange={e => setAddMenuItemId(e.target.value)} aria-label="Add Menu Item ID">
                       <option value="">Select menu item...</option>
                       {allMenuItems.filter(m => m.isAvailable).map(m => <option key={m.id} value={m.id}>{m.name} — {formatMoney(m.price)}</option>)}
                     </select>
-                    <input type="number" min={1} className="input-field w-20" value={addQty} onChange={e => setAddQty(e.target.value)} />
+                    <input type="number" min={1} className="input-field w-20" value={addQty} onChange={e => setAddQty(e.target.value)}  aria-label="Add Qty"/>
                     <button className="btn-primary text-sm" disabled={actionLoading || !addMenuItemId} onClick={() => void handleAddLineToOrder()}>Add</button>
                   </div>
                 </section>
@@ -1227,24 +1227,24 @@ export function OrdersPage() {
               <h3 className="text-base font-semibold text-[#173c32]">Build the ticket</h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Fulfillment</label>
+                <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Fulfillment
                 <select value={fulfillmentType} onChange={e => setOrderForm(current => ({ ...current, fulfillmentType: e.target.value, diningTableId: '' }))} className="input-field">
                   {workflowOptions.fulfillmentTypes.map(type => <option key={type} value={type}>{type}</option>)}
-                </select>
+                </select></label>
               </div>
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Order channel</label>
+                <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Order channel
                 <select value={channel} onChange={e => setOrderForm(current => ({ ...current, channel: e.target.value }))} className="input-field">
                   {workflowOptions.channels.map(orderChannel => <option key={orderChannel} value={orderChannel}>{orderChannel}</option>)}
-                </select>
+                </select></label>
               </div>
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Customer name</label>
-                <input required maxLength={120} value={orderForm.customerName} onChange={e => setOrderForm(current => ({ ...current, customerName: e.target.value }))} className="input-field" placeholder="Name" />
+                <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Customer name
+                <input required maxLength={120} value={orderForm.customerName} onChange={e => setOrderForm(current => ({ ...current, customerName: e.target.value }))} className="input-field" placeholder="Name" /></label>
               </div>
               {fulfillmentType === 'DineIn' && (
                 <div>
-                  <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Table <span className="font-normal text-[#52645c]">(optional)</span></label>
+                  <label className="mb-1.5 block text-sm font-medium text-[#354b40]">Table <span className="font-normal text-[#52645c]">(optional)</span>
                   <select
                     value={orderForm.diningTableId}
                     onChange={e => setOrderForm(current => ({ ...current, diningTableId: e.target.value }))}
@@ -1255,7 +1255,7 @@ export function OrdersPage() {
                     {(diningTables ?? []).filter(table => table.status === 'Available').map(table => (
                       <option key={table.id} value={table.id}>{table.label} · {table.seatCapacity} seats</option>
                     ))}
-                  </select>
+                  </select></label>
                   <p className="mt-1 text-xs text-[#52645c]">Leave blank to place without assigning a table.</p>
                   {tablesError && <p role="alert" className="mt-1 text-xs text-[#8b3022]">Could not load tables: {tablesError}. You can still place this order without a table.</p>}
                   {!tablesLoading && !tablesError && !(diningTables ?? []).some(table => table.status === 'Available') && (

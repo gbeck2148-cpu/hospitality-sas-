@@ -92,7 +92,7 @@ export function VenuesPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="relative flex-1 max-w-md">
           <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search venues..." className="input-field pl-10" />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search venues..." className="input-field pl-10"  aria-label="Search venues..."/>
         </div>
         <button onClick={() => setShowModal(true)} className="btn-primary"><Plus size={18} className="mr-2" /> Add Venue</button>
       </div>
@@ -140,21 +140,21 @@ export function VenuesPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Venue Name</label>
-              <input value={newVenue.name} onChange={e => setNewVenue({ ...newVenue, name: e.target.value })} className="input-field" placeholder="e.g. Acme Uptown" />
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Venue Name
+              <input value={newVenue.name} onChange={e => setNewVenue({ ...newVenue, name: e.target.value })} className="input-field" placeholder="e.g. Acme Uptown" /></label>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Type</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Type
               <select value={newVenue.venueType} onChange={e => setNewVenue({ ...newVenue, venueType: e.target.value })} className="input-field">
                 <option>Restaurant</option><option>Bar</option><option>Lounge</option><option>Spot</option>
-              </select>
+              </select></label>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Venue time zone</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Venue time zone
               <select value={newVenue.timeZone} onChange={e => setNewVenue({ ...newVenue, timeZone: e.target.value })} className="input-field" disabled={timeZonesLoading}>
                 <option value="">Use tenant time zone</option>
                 {(timeZones ?? []).map(zone => <option key={zone.id} value={zone.id}>{zone.id} · {zone.displayName}</option>)}
-              </select>
+              </select></label>
               {timeZonesError && <p role="alert" className="mt-1 text-xs text-red-700">Time zones could not be loaded: {timeZonesError}</p>}
             </div>
             <div className="flex justify-end gap-3 pt-2">
@@ -170,39 +170,39 @@ export function VenuesPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Venue Name</label>
-              <input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} className="input-field" />
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Venue Name
+              <input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} className="input-field" /></label>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Type</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Type
               <select value={editForm.venueType} onChange={e => setEditForm({ ...editForm, venueType: e.target.value })} className="input-field">
                 <option>Restaurant</option><option>Bar</option><option>Lounge</option><option>Spot</option>
-              </select>
+              </select></label>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Hotel check-in time</label>
-                <input type="time" value={editForm.hotelCheckInTime} onChange={e => setEditForm({ ...editForm, hotelCheckInTime: e.target.value })} className="input-field" />
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Hotel check-in time
+                <input type="time" value={editForm.hotelCheckInTime} onChange={e => setEditForm({ ...editForm, hotelCheckInTime: e.target.value })} className="input-field" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Venue time zone</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Venue time zone
                 <select value={editForm.timeZone} onChange={e => setEditForm({ ...editForm, timeZone: e.target.value })} className="input-field" disabled={timeZonesLoading}>
                   <option value="">Keep tenant default</option>
                   {(timeZones ?? []).map(zone => <option key={zone.id} value={zone.id}>{zone.id} · {zone.displayName}</option>)}
-                </select>
+                </select></label>
                 {timeZonesError && <p role="alert" className="mt-1 text-xs text-red-700">Time zones could not be loaded: {timeZonesError}</p>}
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Hotel check-out time</label>
-                <input type="time" value={editForm.hotelCheckOutTime} onChange={e => setEditForm({ ...editForm, hotelCheckOutTime: e.target.value })} className="input-field" />
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Hotel check-out time
+                <input type="time" value={editForm.hotelCheckOutTime} onChange={e => setEditForm({ ...editForm, hotelCheckOutTime: e.target.value })} className="input-field" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Early check-in allowance (minutes)</label>
-                <input type="number" min={0} max={1440} value={editForm.hotelEarlyCheckInMinutes} onChange={e => setEditForm({ ...editForm, hotelEarlyCheckInMinutes: Number(e.target.value) })} className="input-field" />
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Early check-in allowance (minutes)
+                <input type="number" min={0} max={1440} value={editForm.hotelEarlyCheckInMinutes} onChange={e => setEditForm({ ...editForm, hotelEarlyCheckInMinutes: Number(e.target.value) })} className="input-field" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Late check-out allowance (minutes)</label>
-                <input type="number" min={0} max={1440} value={editForm.hotelLateCheckOutMinutes} onChange={e => setEditForm({ ...editForm, hotelLateCheckOutMinutes: Number(e.target.value) })} className="input-field" />
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">Late check-out allowance (minutes)
+                <input type="number" min={0} max={1440} value={editForm.hotelLateCheckOutMinutes} onChange={e => setEditForm({ ...editForm, hotelLateCheckOutMinutes: Number(e.target.value) })} className="input-field" /></label>
               </div>
             </div>
             <div className="flex justify-end gap-3 pt-2">

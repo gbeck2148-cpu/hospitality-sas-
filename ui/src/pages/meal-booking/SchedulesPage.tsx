@@ -103,7 +103,7 @@ export function SchedulesPage() {
               <button onClick={() => { setEditing(s); setShowForm(true); }} className="flex-1 text-xs border py-1.5 rounded-sm hover:bg-gray-50 flex items-center justify-center gap-1">
                 <Edit2 className="w-3 h-3" /> Edit
               </button>
-              <button onClick={() => handleDelete(s.id)} className="text-xs border py-1.5 px-3 rounded-sm hover:bg-red-50 text-red-600">
+              <button onClick={() => handleDelete(s.id)} aria-label={`Delete ${s.name} schedule`} className="text-xs border py-1.5 px-3 rounded-sm hover:bg-red-50 text-red-600">
                 <Trash2 className="w-3 h-3" />
               </button>
             </div>
@@ -193,35 +193,35 @@ function ScheduleFormModal({ schedule, mealTypes, onClose, onSaved }: { schedule
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Schedule Name *</label>
+              <label className="block text-sm font-medium mb-1">Schedule Name *
               <input required value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. Week 34 Lunch Menu" />
+                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. Week 34 Lunch Menu" /></label>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Meal Type *</label>
+              <label className="block text-sm font-medium mb-1">Meal Type *
               <select required value={form.mealType} onChange={e => setForm(p => ({ ...p, mealType: e.target.value }))}
                 className="w-full border rounded-lg px-3 py-2 text-sm">
                 <option value="">Select a meal type</option>
                 {mealTypes.map(option => <option key={option.id} value={option.code}>{option.displayName}</option>)}
-              </select>
+              </select></label>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Valid From *</label>
+              <label className="block text-sm font-medium mb-1">Valid From *
               <input type="date" required value={form.validFrom} onChange={e => setForm(p => ({ ...p, validFrom: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm" />
+                className="w-full border rounded-lg px-3 py-2 text-sm" /></label>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Valid To *</label>
+              <label className="block text-sm font-medium mb-1">Valid To *
               <input type="date" required value={form.validTo} onChange={e => setForm(p => ({ ...p, validTo: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm" />
+                className="w-full border rounded-lg px-3 py-2 text-sm" /></label>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Shift Pattern</label>
+              <label className="block text-sm font-medium mb-1">Shift Pattern
               <input value={form.shiftPattern} onChange={e => setForm(p => ({ ...p, shiftPattern: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. DAY_SHIFT" />
+                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. DAY_SHIFT" /></label>
             </div>
           </div>
 
@@ -250,11 +250,11 @@ function ScheduleFormModal({ schedule, mealTypes, onClose, onSaved }: { schedule
                 <div key={i} className="grid gap-2 rounded-md border border-gray-200 p-3 sm:grid-cols-[1fr_auto]">
                   <div className="grid gap-2 sm:grid-cols-3">
                     <input value={item.name} onChange={e => updateMenuItem(i, 'name', e.target.value)} placeholder="Item name"
-                      className="border rounded-lg px-3 py-2 text-sm" />
+                      className="border rounded-lg px-3 py-2 text-sm"  aria-label="Item name"/>
                     <input type="number" step="0.01" value={item.price} onChange={e => updateMenuItem(i, 'price', +e.target.value)} placeholder="Price"
-                      className="border rounded-lg px-3 py-2 text-sm" />
+                      className="border rounded-lg px-3 py-2 text-sm"  aria-label="Price"/>
                     <input value={item.description || ''} onChange={e => updateMenuItem(i, 'description', e.target.value)} placeholder="Description"
-                      className="border rounded-lg px-3 py-2 text-sm" />
+                      className="border rounded-lg px-3 py-2 text-sm"  aria-label="Description"/>
                     <label className="text-xs text-gray-600 sm:col-span-3">Meal photo
                       <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => {
                         const file = e.target.files?.[0];

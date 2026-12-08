@@ -226,7 +226,7 @@ export function DeliveriesPage() {
       </div>
 
       <div className="flex gap-3 items-center">
-        <label className="text-sm text-gray-500">Filter:</label>
+        <label className="text-sm text-gray-500">Filter:
         <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="input w-auto">
           <option value="">All statuses</option>
           <option value="Pending">Pending</option>
@@ -234,7 +234,7 @@ export function DeliveriesPage() {
           <option value="InTransit">In Transit</option>
           <option value="Delivered">Delivered</option>
           <option value="Failed">Failed</option>
-        </select>
+        </select></label>
       </div>
 
       {allDeliveries.length === 0 ? (
@@ -318,8 +318,8 @@ export function DeliveriesPage() {
         <Modal onClose={() => setShowCreate(false)} title="New Delivery">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Order ID *</label><input value={createForm.orderId} onChange={e => setCreateForm({ ...createForm, orderId: e.target.value })} className="input-field" placeholder="Order ID to deliver" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Delivery Address</label><input value={createForm.deliveryAddress} onChange={e => setCreateForm({ ...createForm, deliveryAddress: e.target.value })} className="input-field" placeholder="Street, city, notes..." /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Order ID *<input value={createForm.orderId} onChange={e => setCreateForm({ ...createForm, orderId: e.target.value })} className="input-field" placeholder="Order ID to deliver" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Delivery Address<input value={createForm.deliveryAddress} onChange={e => setCreateForm({ ...createForm, deliveryAddress: e.target.value })} className="input-field" placeholder="Street, city, notes..." /></label></div>
             <div>
               <label htmlFor="create-delivery-rider" className="mb-1.5 block text-sm font-medium text-gray-700">Assign rider now (optional)</label>
               <select id="create-delivery-rider" value={createForm.riderId} onChange={e => setCreateForm({ ...createForm, riderId: e.target.value })} className="input-field" disabled={riderDataLoading}>

@@ -151,72 +151,72 @@ export function StorefrontSettingsPage() {
           </div>
           <p className="mt-1 text-xs text-gray-500">Use lowercase letters, numbers, and single hyphens. Leave blank to keep the existing /shop/ address.</p>
         </div>
-        <div><label className={label}>Shop name</label><input className={input} maxLength={120} value={form.shopName ?? ''} onChange={text('shopName')} placeholder="Shown instead of your tenant name" /></div>
-        <div><label className={label}>Tagline / motto / slogan</label><input className={input} maxLength={160} value={form.tagline ?? ''} onChange={text('tagline')} /></div>
-        <div><label className={label}>Header content</label><textarea className={input} rows={2} maxLength={1000} value={form.headerContent ?? ''} onChange={text('headerContent')} placeholder="A short message shown beneath your shop name" /></div>
-        <div><label className={label}>About</label><textarea className={input} rows={3} maxLength={2000} value={form.description ?? ''} onChange={text('description')} /></div>
+        <div><label className={label}>Shop name<input className={input} maxLength={120} value={form.shopName ?? ''} onChange={text('shopName')} placeholder="Shown instead of your tenant name" /></label></div>
+        <div><label className={label}>Tagline / motto / slogan<input className={input} maxLength={160} value={form.tagline ?? ''} onChange={text('tagline')} /></label></div>
+        <div><label className={label}>Header content<textarea className={input} rows={2} maxLength={1000} value={form.headerContent ?? ''} onChange={text('headerContent')} placeholder="A short message shown beneath your shop name" /></label></div>
+        <div><label className={label}>About<textarea className={input} rows={3} maxLength={2000} value={form.description ?? ''} onChange={text('description')} /></label></div>
         <div>
-          <label className={label}>Logo image</label>
-          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className={input} onChange={uploadLogo} disabled={uploadingLogo} />
+          <label className={label}>Logo image
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className={input} onChange={uploadLogo} disabled={uploadingLogo} /></label>
           {uploadingLogo && <p className="mt-1 text-xs text-gray-500">Uploading logo…</p>}
           {form.logoUrl && <img src={form.logoUrl} alt="Current storefront logo" className="mt-2 h-16 w-16 rounded-lg border object-cover" />}
-          <label className={`${label} mt-3`}>Or provide an HTTPS image link or same-site upload path</label>
-          <input className={input} maxLength={500} value={form.logoUrl ?? ''} onChange={text('logoUrl')} />
+          <label className={`${label} mt-3`}>Or provide an HTTPS image link or same-site upload path
+          <input className={input} maxLength={500} value={form.logoUrl ?? ''} onChange={text('logoUrl')} /></label>
         </div>
         <div>
           <label className={label}>Brand colour</label>
           <div className="flex items-center gap-3">
-            <input type="color" value={form.primaryColor ?? '#2563eb'} onChange={text('primaryColor')} className="h-10 w-14 border rounded-sm" />
-            <input className={input} placeholder="#2563eb" maxLength={7} value={form.primaryColor ?? ''} onChange={text('primaryColor')} />
+            <input type="color" value={form.primaryColor ?? '#2563eb'} onChange={text('primaryColor')} className="h-10 w-14 border rounded-sm" aria-label="Brand colour picker" />
+            <input className={input} placeholder="#2563eb" maxLength={7} value={form.primaryColor ?? ''} onChange={text('primaryColor')} aria-label="Brand colour hex value" />
           </div>
         </div>
         <div>
-          <label className={label}>Banner image</label>
-          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className={input} onChange={uploadBanner} disabled={uploadingBanner} />
+          <label className={label}>Banner image
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className={input} onChange={uploadBanner} disabled={uploadingBanner} /></label>
           {uploadingBanner && <p className="mt-1 text-xs text-gray-500">Uploading banner…</p>}
           {form.bannerImageUrl && <img src={form.bannerImageUrl} alt="Current storefront banner" className="mt-2 h-36 w-full rounded-lg border object-cover" />}
-          <label className={`${label} mt-3`}>Or provide an HTTPS image link or same-site upload path</label>
-          <input type="text" className={input} maxLength={500} value={form.bannerImageUrl ?? ''} onChange={text('bannerImageUrl')} placeholder="https://…" />
+          <label className={`${label} mt-3`}>Or provide an HTTPS image link or same-site upload path
+          <input type="text" className={input} maxLength={500} value={form.bannerImageUrl ?? ''} onChange={text('bannerImageUrl')} placeholder="https://…" /></label>
         </div>
         <div>
-          <label className={label}>Storefront wallpaper</label>
-          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className={input} onChange={uploadWallpaper} disabled={uploadingWallpaper} />
+          <label className={label}>Storefront wallpaper
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className={input} onChange={uploadWallpaper} disabled={uploadingWallpaper} /></label>
           {uploadingWallpaper && <p className="mt-1 text-xs text-gray-500">Uploading wallpaper…</p>}
           {form.wallpaperUrl && <img src={form.wallpaperUrl} alt="Current storefront wallpaper" className="mt-2 h-28 w-full rounded-lg border object-cover" />}
-          <label className={`${label} mt-3`}>Or provide an HTTPS image link or same-site upload path</label>
-          <input type="text" className={input} maxLength={500} value={form.wallpaperUrl ?? ''} onChange={text('wallpaperUrl')} placeholder="https://…" />
+          <label className={`${label} mt-3`}>Or provide an HTTPS image link or same-site upload path
+          <input type="text" className={input} maxLength={500} value={form.wallpaperUrl ?? ''} onChange={text('wallpaperUrl')} placeholder="https://…" /></label>
         </div>
         <div>
-          <label className={label}>Product hover effect</label>
+          <label className={label}>Product hover effect
           <select className={input} value={form.productHoverEffect ?? 'lift'} onChange={event => setForm({ ...form, productHoverEffect: event.target.value as Settings['productHoverEffect'] })}>
             <option value="none">No hover effect</option>
             <option value="lift">Lift and highlight</option>
             <option value="reveal">Reveal product description</option>
             <option value="scale">Scale product card</option>
             <option value="glow">Highlight product card</option>
-          </select>
+          </select></label>
         </div>
         <div>
-          <label className={label}>Product transition</label>
+          <label className={label}>Product transition
           <select className={input} value={form.productTransition ?? 'smooth'} onChange={event => setForm({ ...form, productTransition: event.target.value as Settings['productTransition'] })}>
             <option value="none">No transition</option>
             <option value="fast">Fast</option>
             <option value="smooth">Smooth</option>
             <option value="slow">Relaxed</option>
-          </select>
+          </select></label>
         </div>
       </section>
 
       <section className="space-y-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Customer policies</h2>
-        <div><label className={label}>Footer content</label><textarea className={input} rows={3} maxLength={4000} value={form.footerContent ?? ''} onChange={text('footerContent')} placeholder="A closing message or additional customer information" /></div>
+        <div><label className={label}>Footer content<textarea className={input} rows={3} maxLength={4000} value={form.footerContent ?? ''} onChange={text('footerContent')} placeholder="A closing message or additional customer information" /></label></div>
         <div>
-          <label className={label}>Terms and conditions</label>
-          <textarea className={input} rows={6} maxLength={12000} value={form.termsAndConditions ?? ''} onChange={text('termsAndConditions')} />
+          <label className={label}>Terms and conditions
+          <textarea className={input} rows={6} maxLength={12000} value={form.termsAndConditions ?? ''} onChange={text('termsAndConditions')} /></label>
         </div>
         <div>
-          <label className={label}>Privacy policy</label>
-          <textarea className={input} rows={6} maxLength={12000} value={form.privacyPolicy ?? ''} onChange={text('privacyPolicy')} />
+          <label className={label}>Privacy policy
+          <textarea className={input} rows={6} maxLength={12000} value={form.privacyPolicy ?? ''} onChange={text('privacyPolicy')} /></label>
         </div>
         <p className="text-xs text-gray-500">Customers can view these as text pages from the storefront footer.</p>
       </section>
@@ -224,23 +224,23 @@ export function StorefrontSettingsPage() {
       <section className="space-y-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Contact</h2>
         <div className="grid sm:grid-cols-2 gap-4">
-          <div><label className={label}>Phone</label><input className={input} maxLength={32} value={form.contactPhone ?? ''} onChange={text('contactPhone')} /></div>
-          <div><label className={label}>Email</label><input type="email" className={input} maxLength={254} value={form.contactEmail ?? ''} onChange={text('contactEmail')} /></div>
+          <div><label className={label}>Phone<input className={input} maxLength={32} value={form.contactPhone ?? ''} onChange={text('contactPhone')} /></label></div>
+          <div><label className={label}>Email<input type="email" className={input} maxLength={254} value={form.contactEmail ?? ''} onChange={text('contactEmail')} /></label></div>
         </div>
-        <div><label className={label}>Address</label><input className={input} maxLength={300} value={form.address ?? ''} onChange={text('address')} /></div>
-        <div><label className={label}>Opening hours</label><input className={input} maxLength={500} placeholder="Mon–Fri 8am–9pm, Sat 10am–6pm" value={form.openingHours ?? ''} onChange={text('openingHours')} /></div>
+        <div><label className={label}>Address<input className={input} maxLength={300} value={form.address ?? ''} onChange={text('address')} /></label></div>
+        <div><label className={label}>Opening hours<input className={input} maxLength={500} placeholder="Mon–Fri 8am–9pm, Sat 10am–6pm" value={form.openingHours ?? ''} onChange={text('openingHours')} /></label></div>
       </section>
 
       <section className="space-y-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Ordering</h2>
-        <div><label className={label}>Minimum order amount</label>
-          <input type="number" min={0} step="0.01" className={input} value={form.minOrderAmount} onChange={(e) => setForm({ ...form, minOrderAmount: Number(e.target.value) })} /></div>
+        <div><label className={label}>Minimum order amount
+          <input type="number" min={0} step="0.01" className={input} value={form.minOrderAmount} onChange={(e) => setForm({ ...form, minOrderAmount: Number(e.target.value) })} /></label></div>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.orderingPaused} onChange={(e) => setForm({ ...form, orderingPaused: e.target.checked })} />
           Pause online ordering (customers can still browse)
         </label>
         {form.orderingPaused && (
-          <div><label className={label}>Message shown to customers</label><input className={input} maxLength={300} value={form.pausedMessage ?? ''} onChange={text('pausedMessage')} /></div>
+          <div><label className={label}>Message shown to customers<input className={input} maxLength={300} value={form.pausedMessage ?? ''} onChange={text('pausedMessage')} /></label></div>
         )}
       </section>
 

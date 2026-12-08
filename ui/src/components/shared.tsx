@@ -1,20 +1,35 @@
-import { useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { useId, useState, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { AlertCircle, Inbox, Loader2, RefreshCw, X } from 'lucide-react';
 import { venuesApi, type VenueDto } from '../lib/services';
 import { ModuleAccessNotice } from './entitlements/ModuleGate';
 
-type DialogRequest = {
+type DialogRequestBase = {
   id: number;
-  kind: 'confirm' | 'prompt';
   title: string;
   message: string;
   confirmLabel: string;
   danger: boolean;
-  placeholder?: string;
-  initialValue?: string;
-  required?: boolean;
-  inputType?: 'text' | 'number';
 };
+type DialogRequest =
+  | (DialogRequestBase & { kind: 'confirm' })
+  | (DialogRequestBase & {
+      kind: 'prompt';
+      inputLabel: string;
+      placeholder?: string;
+      inputType?: 'text' | 'number';
+      initialValue?: string;
+      required?: boolean;
+    });
+type DialogOptions =
+  | Omit<DialogRequestBase & { kind: 'confirm' }, 'id'>
+  | Omit<DialogRequestBase & {
+      kind: 'prompt';
+      inputLabel: string;
+      placeholder?: string;
+      inputType?: 'text' | 'number';
+      initialValue?: string;
+      required?: boolean;
+    }, 'id'>;
 type DialogEntry = { request: DialogRequest; resolve: (value: boolean | string | null) => void };
 type ErrorNotice = { id: number; message: string };
 let dialogId = 0;
@@ -71,7 +86,7 @@ export function useDialogAccessibility<T extends HTMLElement>(ref: React.RefObje
   }, [active]);
 }
 
-function requestDialog(options: Omit<DialogRequest, 'id'>) {
+function requestDialog(options: DialogOptions) {
   return new Promise<boolean | string | null>(resolve => {
     const entry: DialogEntry = { request: { ...options, id: ++dialogId }, resolve };
     if (activeDialog) dialogQueue.push(entry);
@@ -106,18 +121,19 @@ export function confirmAction(message: string, options?: { title?: string; confi
   return requestDialog({ kind: 'confirm', title: options?.title ?? inferred?.title ?? 'Please confirm', message, confirmLabel: options?.confirmLabel ?? inferred?.button ?? 'Continue', danger: options?.danger ?? isDangerous }).then(value => value === true);
 }
 
-export async function promptAction(message: string, options?: { title?: string; confirmLabel?: string; placeholder?: string; initialValue?: string; required?: boolean; inputType?: 'text' | 'number' }) {
-  const value = await requestDialog({ kind: 'prompt', title: options?.title ?? 'Enter a value', message, confirmLabel: options?.confirmLabel ?? 'Continue', danger: false, placeholder: options?.placeholder, initialValue: options?.initialValue, required: options?.required, inputType: options?.inputType });
+export async function promptAction(message: string, options: { inputLabel: string; title?: string; confirmLabel?: string; placeholder?: string; initialValue?: string; required?: boolean; inputType?: 'text' | 'number' }) {
+  const value = await requestDialog({ kind: 'prompt', title: options.title ?? 'Enter a value', message, confirmLabel: options.confirmLabel ?? 'Continue', danger: false, inputLabel: options.inputLabel, placeholder: options.placeholder, initialValue: options.initialValue, required: options.required, inputType: options.inputType });
   return typeof value === 'string' ? value : null;
 }
 
 export function DialogProvider({ children }: { children: React.ReactNode }) {
   const request = useSyncExternalStore(subscribeDialogs, getDialogSnapshot, () => null);
   const errors = useSyncExternalStore(subscribeErrors, getErrorSnapshot, () => []);
+  const promptInputId = useId();
   const [value, setValue] = useState('');
   const [promptError, setPromptError] = useState('');
   const dialogRef = useRef<HTMLFormElement>(null);
-  useEffect(() => { setValue(request?.initialValue ?? ''); setPromptError(''); }, [request?.id]);
+  useEffect(() => { setValue(request?.kind === 'prompt' ? request.initialValue ?? '' : ''); setPromptError(''); }, [request?.id]);
   useLayoutEffect(() => {
     if (!request) return;
     const dialog = dialogRef.current;
@@ -171,7 +187,8 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
           <button type="button" onClick={() => finishDialog(request.kind === 'confirm' ? false : null)} className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700" aria-label="Close dialog"><X size={18} /></button>
         </div>
         {request.kind === 'prompt' && <>
-          <input autoFocus type={request.inputType ?? 'text'} value={value} onChange={event => { setValue(event.target.value); setPromptError(''); }} placeholder={request.placeholder} className="input-field mt-4" />
+          <label htmlFor={promptInputId} className="mt-4 block text-sm font-medium text-gray-700">{request.inputLabel}</label>
+          <input id={promptInputId} autoFocus type={request.inputType ?? 'text'} value={value} onChange={event => { setValue(event.target.value); setPromptError(''); }} placeholder={request.placeholder} className="input-field mt-1" />
           {promptError && <p role="alert" className="mt-2 text-sm text-red-700">{promptError}</p>}
         </>}
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -333,6 +350,7 @@ export function VenueSelector({ value, onChange, className }: { value?: string; 
 
   return (
     <select
+      aria-label="Venue"
       value={selected}
       onChange={e => { setSelected(e.target.value); onChange(e.target.value); }}
       className={`input-field w-full min-w-[220px] max-w-full sm:w-auto ${className || ''}`}

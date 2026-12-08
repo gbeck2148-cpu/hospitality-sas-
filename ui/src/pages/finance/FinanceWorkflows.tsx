@@ -488,15 +488,15 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
           <div className="card space-y-3 p-5">
             <h2 className="font-semibold">Configure bank account</h2>
             <div className="grid gap-3 md:grid-cols-6">
-              <input className="input-field" placeholder="Account name" value={bankAccountForm.name} onChange={event => setBankAccountForm(form => ({ ...form, name: event.target.value }))} />
-              <select className="input-field" value={bankAccountForm.glAccountId} onChange={event => setBankAccountForm(form => ({ ...form, glAccountId: event.target.value }))}>
+              <input className="input-field" placeholder="Account name" value={bankAccountForm.name} onChange={event => setBankAccountForm(form => ({ ...form, name: event.target.value }))}  aria-label="Account name"/>
+              <select className="input-field" value={bankAccountForm.glAccountId} onChange={event => setBankAccountForm(form => ({ ...form, glAccountId: event.target.value }))} aria-label="General ledger account">
                 <option value="">GL cash account</option>{accountsOfType('Asset').filter(account => account.normalBalance === 'Debit').map(account => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}
               </select>
-              <input className="input-field" placeholder="Account mask (optional)" value={bankAccountForm.accountNumberMask} onChange={event => setBankAccountForm(form => ({ ...form, accountNumberMask: event.target.value }))} />
-              <select required className="input-field" value={bankAccountForm.currencyCode} onChange={event => setBankAccountForm(form => ({ ...form, currencyCode: event.target.value }))}>
+              <input className="input-field" placeholder="Account mask (optional)" value={bankAccountForm.accountNumberMask} onChange={event => setBankAccountForm(form => ({ ...form, accountNumberMask: event.target.value }))}  aria-label="Account mask (optional)"/>
+              <select required className="input-field" value={bankAccountForm.currencyCode} onChange={event => setBankAccountForm(form => ({ ...form, currencyCode: event.target.value }))} aria-label="Bank account currency">
                 <option value="">Select currency...</option>{currencies.map(currency => <option key={currency.code} value={currency.code}>{currency.code}</option>)}
               </select>
-              <input className="input-field" type="number" step="0.0001" placeholder="Opening balance" value={bankAccountForm.openingBalance} onChange={event => setBankAccountForm(form => ({ ...form, openingBalance: event.target.value }))} />
+              <input className="input-field" type="number" step="0.0001" placeholder="Opening balance" value={bankAccountForm.openingBalance} onChange={event => setBankAccountForm(form => ({ ...form, openingBalance: event.target.value }))}  aria-label="Opening balance"/>
               <button className="btn-primary" disabled={saving || !bankAccountForm.name.trim() || !bankAccountForm.glAccountId || !bankAccountForm.currencyCode} onClick={createBankAccount}><Plus size={15} className="mr-1 inline" />Add bank</button>
             </div>
           </div>
@@ -517,13 +517,13 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
           <div className="card space-y-3 p-5">
             <h2 className="font-semibold">Start statement reconciliation</h2>
             <div className="grid gap-3 md:grid-cols-6">
-              <select className="input-field" value={reconciliationForm.bankAccountId} onChange={event => setReconciliationForm(form => ({ ...form, bankAccountId: event.target.value }))}>
+              <select className="input-field" value={reconciliationForm.bankAccountId} onChange={event => setReconciliationForm(form => ({ ...form, bankAccountId: event.target.value }))} aria-label="Bank account to reconcile">
                 <option value="">Bank account</option>{activeBankAccounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currencyCode})</option>)}
               </select>
-              <input className="input-field" type="date" value={reconciliationForm.statementFrom} onChange={event => setReconciliationForm(form => ({ ...form, statementFrom: event.target.value }))} />
-              <input className="input-field" type="date" value={reconciliationForm.statementTo} onChange={event => setReconciliationForm(form => ({ ...form, statementTo: event.target.value }))} />
-              <input className="input-field" type="number" step="0.0001" placeholder="Opening balance" value={reconciliationForm.openingBalance} onChange={event => setReconciliationForm(form => ({ ...form, openingBalance: event.target.value }))} />
-              <input className="input-field" type="number" step="0.0001" placeholder="Closing balance" value={reconciliationForm.closingBalance} onChange={event => setReconciliationForm(form => ({ ...form, closingBalance: event.target.value }))} />
+              <input className="input-field" type="date" value={reconciliationForm.statementFrom} onChange={event => setReconciliationForm(form => ({ ...form, statementFrom: event.target.value }))} aria-label="Statement period start date" />
+              <input className="input-field" type="date" value={reconciliationForm.statementTo} onChange={event => setReconciliationForm(form => ({ ...form, statementTo: event.target.value }))} aria-label="Statement period end date" />
+              <input className="input-field" type="number" step="0.0001" placeholder="Opening balance" value={reconciliationForm.openingBalance} onChange={event => setReconciliationForm(form => ({ ...form, openingBalance: event.target.value }))}  aria-label="Opening balance"/>
+              <input className="input-field" type="number" step="0.0001" placeholder="Closing balance" value={reconciliationForm.closingBalance} onChange={event => setReconciliationForm(form => ({ ...form, closingBalance: event.target.value }))}  aria-label="Closing balance"/>
               <button className="btn-primary" disabled={saving || !reconciliationForm.bankAccountId || !reconciliationForm.statementFrom || !reconciliationForm.statementTo} onClick={createReconciliation}>Start reconciliation</button>
             </div>
           </div>
@@ -552,10 +552,10 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
                 </div>
                 {selectedReconciliation.status === 'Draft' && (
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <input className="input-field" type="date" value={statementForm.transactionDate} min={selectedReconciliation.statementFrom} max={selectedReconciliation.statementTo} onChange={event => setStatementForm(form => ({ ...form, transactionDate: event.target.value }))} />
-                    <input className="input-field" type="number" step="0.0001" placeholder="Signed amount (+ deposit, - withdrawal)" value={statementForm.amount} onChange={event => setStatementForm(form => ({ ...form, amount: event.target.value }))} />
-                    <input className="input-field" placeholder="Description" value={statementForm.description} onChange={event => setStatementForm(form => ({ ...form, description: event.target.value }))} />
-                    <input className="input-field" placeholder="External reference" value={statementForm.externalReference} onChange={event => setStatementForm(form => ({ ...form, externalReference: event.target.value }))} />
+                    <input className="input-field" type="date" value={statementForm.transactionDate} min={selectedReconciliation.statementFrom} max={selectedReconciliation.statementTo} onChange={event => setStatementForm(form => ({ ...form, transactionDate: event.target.value }))} aria-label="Statement transaction date" />
+                    <input className="input-field" type="number" step="0.0001" placeholder="Signed amount (+ deposit, - withdrawal)" value={statementForm.amount} onChange={event => setStatementForm(form => ({ ...form, amount: event.target.value }))}  aria-label="Signed amount (+ deposit, - withdrawal)"/>
+                    <input className="input-field" placeholder="Description" value={statementForm.description} onChange={event => setStatementForm(form => ({ ...form, description: event.target.value }))}  aria-label="Description"/>
+                    <input className="input-field" placeholder="External reference" value={statementForm.externalReference} onChange={event => setStatementForm(form => ({ ...form, externalReference: event.target.value }))}  aria-label="External reference"/>
                     <button className="btn-secondary sm:col-span-2" disabled={saving || !statementForm.transactionDate || !statementForm.amount || Number(statementForm.amount) === 0} onClick={importTransaction}>Import statement transaction</button>
                   </div>
                 )}
@@ -571,7 +571,7 @@ export function FinanceWorkflows({ accounts, currencies, settings, venues, selec
                           <button className="btn-ghost text-sm" disabled={saving} onClick={() => void loadMatchOptions(item.id)}>Find posted journal lines</button>
                           {(matchOptions[item.id]?.length ?? 0) > 0 ? (
                             <>
-                              <select className="input-field min-w-64 flex-1" value={selectedMatches[item.id] ?? ''} onChange={event => setSelectedMatches(current => ({ ...current, [item.id]: event.target.value }))}>
+                              <select className="input-field min-w-64 flex-1" value={selectedMatches[item.id] ?? ''} onChange={event => setSelectedMatches(current => ({ ...current, [item.id]: event.target.value }))} aria-label="Item ID">
                                 <option value="">Select exact match</option>{(matchOptions[item.id] ?? []).map(option => <option key={option.id} value={option.id}>{option.journalDate} · {option.code} {option.name} · {option.transactionCurrencyCode ?? 'base'} {option.transactionAmount ?? (option.debit - option.credit)}</option>)}
                               </select>
                               <button className="btn-secondary" disabled={saving || !selectedMatches[item.id]} onClick={() => matchTransaction(item.id)}><Check size={14} className="mr-1 inline" />Match</button>
@@ -625,12 +625,12 @@ function InvoiceEditor({
         <p className="text-xs text-gray-500">{basis} basis · FX uses the approved rate effective on the invoice date.</p>
       </div>
       <div className="grid gap-3 md:grid-cols-4">
-        <select className="input-field" value={form.partyId} onChange={event => update('partyId', event.target.value)}>
+        <select className="input-field" value={form.partyId} onChange={event => update('partyId', event.target.value)} aria-label="Party ID">
           <option value="">{type === 'ar' ? 'Customer' : 'Supplier'}</option>
           {parties.map(party => <option key={party.id} value={party.id}>{party.name}</option>)}
         </select>
-        <input className="input-field" placeholder="Invoice number" value={form.invoiceNumber} onChange={event => update('invoiceNumber', event.target.value)} />
-        <input className="input-field" type="date" value={form.invoiceDate} onChange={event => update('invoiceDate', event.target.value)} />
+        <input className="input-field" placeholder="Invoice number" value={form.invoiceNumber} onChange={event => update('invoiceNumber', event.target.value)}  aria-label="Invoice number"/>
+        <input className="input-field" type="date" value={form.invoiceDate} onChange={event => update('invoiceDate', event.target.value)}  aria-label="Invoice Date"/>
         {type === 'ap' && (
           <select className="input-field" aria-label="Received purchase order" value={purchaseOrderId}
             onChange={event => onPurchaseOrderChange?.(event.target.value)}>
@@ -642,24 +642,24 @@ function InvoiceEditor({
             ))}
           </select>
         )}
-        <select required className="input-field" value={form.currencyCode} disabled={Boolean(purchaseOrderId)} onChange={event => update('currencyCode', event.target.value)}>
+        <select required className="input-field" value={form.currencyCode} disabled={Boolean(purchaseOrderId)} onChange={event => update('currencyCode', event.target.value)} aria-label="Currency Code">
           <option value="">Select currency...</option>
           {currencies.map(currency => <option key={currency.code} value={currency.code}>{currency.code} — {currency.name}</option>)}
         </select>
-        <input className="input-field" type="number" min="0.0001" step="0.0001" placeholder="Subtotal" value={form.subtotal} disabled={Boolean(purchaseOrderId)} onChange={event => update('subtotal', event.target.value)} />
-        <input className="input-field" type="number" min="0" step="0.0001" placeholder="Tax" value={form.tax} onChange={event => update('tax', event.target.value)} />
+        <input className="input-field" type="number" min="0.0001" step="0.0001" placeholder="Subtotal" value={form.subtotal} disabled={Boolean(purchaseOrderId)} onChange={event => update('subtotal', event.target.value)}  aria-label="Subtotal"/>
+        <input className="input-field" type="number" min="0" step="0.0001" placeholder="Tax" value={form.tax} onChange={event => update('tax', event.target.value)}  aria-label="Tax"/>
         <input className="input-field" type="date" aria-label="Due date" value={form.dueDate} onChange={event => update('dueDate', event.target.value)} />
-        <input className="input-field" placeholder="Memo (optional)" value={form.memo} onChange={event => update('memo', event.target.value)} />
-        <select className="input-field" value={form.operationAccountId} onChange={event => update('operationAccountId', event.target.value)}>
+        <input className="input-field" placeholder="Memo (optional)" value={form.memo} onChange={event => update('memo', event.target.value)}  aria-label="Memo (optional)"/>
+        <select className="input-field" value={form.operationAccountId} onChange={event => update('operationAccountId', event.target.value)} aria-label="Operation Account ID">
           <option value="">{type === 'ap' && purchaseOrderId ? 'Inventory asset account' : `${operationType} account`}</option>{accountOptions(operationType).map(account => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}
         </select>
         {basis === 'Accrual' && (
-          <select className="input-field" value={form.subledgerAccountId} onChange={event => update('subledgerAccountId', event.target.value)}>
+          <select className="input-field" value={form.subledgerAccountId} onChange={event => update('subledgerAccountId', event.target.value)} aria-label="Subledger Account ID">
             <option value="">{type === 'ar' ? 'Receivable account' : 'Payable account'}</option>{accountOptions(subledgerType).map(account => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}
           </select>
         )}
         {Number(form.tax) > 0 && (
-          <select className="input-field" value={form.taxAccountId} onChange={event => update('taxAccountId', event.target.value)}>
+          <select className="input-field" value={form.taxAccountId} onChange={event => update('taxAccountId', event.target.value)} aria-label="Tax Account ID">
             <option value="">{type === 'ar' ? 'Tax payable account' : 'Recoverable tax account'}</option>{accountOptions(taxType).map(account => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}
           </select>
         )}
@@ -727,14 +727,14 @@ function SettlementEditor({
       <h2 className="font-semibold">Settle invoice {invoice.invoiceNumber}</h2>
       <p className="text-sm text-gray-500">Outstanding {invoice.balance.toFixed(4)} {invoice.currencyCode}. Enter the amount received/paid in the selected bank account currency.</p>
       <div className="grid gap-3 md:grid-cols-5">
-        <input className="input-field" type="number" min="0.0001" step="0.0001" placeholder={`Applied (${invoice.currencyCode})`} value={form.invoiceAmount} onChange={event => onChange({ ...form, invoiceAmount: event.target.value })} />
-        <select className="input-field" value={form.bankAccountId} onChange={event => onChange({ ...form, bankAccountId: event.target.value })}>
+        <input className="input-field" type="number" min="0.0001" step="0.0001" placeholder={`Applied (${invoice.currencyCode})`} value={form.invoiceAmount} onChange={event => onChange({ ...form, invoiceAmount: event.target.value })}  aria-label={`Applied (${invoice.currencyCode})`}/>
+        <select className="input-field" value={form.bankAccountId} onChange={event => onChange({ ...form, bankAccountId: event.target.value })} aria-label="Bank Account ID">
           <option value="">Bank account</option>{bankAccounts.map(account => <option key={account.id} value={account.id}>{account.name} ({account.currencyCode})</option>)}
         </select>
-        <input className="input-field" type="number" min="0.0001" step="0.0001" placeholder={bank ? `Amount (${bank.currencyCode})` : 'Amount'} value={form.amount} onChange={event => onChange({ ...form, amount: event.target.value })} />
-        <input className="input-field" type="date" value={form.transactionDate} onChange={event => onChange({ ...form, transactionDate: event.target.value })} />
-        <input className="input-field" placeholder="Method (optional)" value={form.paymentMethod} onChange={event => onChange({ ...form, paymentMethod: event.target.value })} />
-        <input className="input-field" placeholder="Reference (optional)" value={form.reference} onChange={event => onChange({ ...form, reference: event.target.value })} />
+        <input className="input-field" type="number" min="0.0001" step="0.0001" placeholder={bank ? `Amount (${bank.currencyCode})` : 'Amount'} value={form.amount} onChange={event => onChange({ ...form, amount: event.target.value })}  aria-label={bank ? `Amount (${bank.currencyCode})` : 'Amount'}/>
+        <input className="input-field" type="date" value={form.transactionDate} onChange={event => onChange({ ...form, transactionDate: event.target.value })}  aria-label="Transaction Date"/>
+        <input className="input-field" placeholder="Method (optional)" value={form.paymentMethod} onChange={event => onChange({ ...form, paymentMethod: event.target.value })}  aria-label="Method (optional)"/>
+        <input className="input-field" placeholder="Reference (optional)" value={form.reference} onChange={event => onChange({ ...form, reference: event.target.value })}  aria-label="Reference (optional)"/>
       </div>
       <button className="btn-primary" disabled={saving || !form.bankAccountId || !form.invoiceAmount || Number(form.invoiceAmount) <= 0 || !form.amount || Number(form.amount) <= 0} onClick={onSubmit}>Post settlement</button>
     </div>

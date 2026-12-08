@@ -150,7 +150,7 @@ export function TimeOffPage() {
         <div className="card overflow-hidden">
           <div className="p-4 border-b border-gray-100 flex items-center justify-between">
             <h4 className="font-semibold">All Requests ({allRequests.length})</h4>
-            <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-field w-auto text-sm py-1.5">
+            <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-field w-auto text-sm py-1.5" aria-label="Status Filter">
               <option value="all">All Status</option>
               <option value="Pending">Pending</option>
               <option value="Approved">Approved</option>
@@ -255,17 +255,17 @@ export function TimeOffPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Staff Member</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Staff Member
               <select value={form.staffMemberId} onChange={e => setForm({ ...form, staffMemberId: e.target.value })} className="input-field">
                 <option value="">Select staff member...</option>
                 {activeStaff.map(s => (<option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>))}
-              </select>
+              </select></label>
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Start Date</label><input type="date" value={form.startsAt} onChange={e => setForm({ ...form, startsAt: e.target.value })} className="input-field" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">End Date</label><input type="date" value={form.endsAt} onChange={e => setForm({ ...form, endsAt: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Start Date<input type="date" value={form.startsAt} onChange={e => setForm({ ...form, startsAt: e.target.value })} className="input-field" /></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">End Date<input type="date" value={form.endsAt} onChange={e => setForm({ ...form, endsAt: e.target.value })} className="input-field" /></label></div>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reason (optional)</label><textarea value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} className="input-field" rows={2} placeholder="e.g. Family event, vacation..." /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reason (optional)<textarea value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })} className="input-field" rows={2} placeholder="e.g. Family event, vacation..." /></label></div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
               <button onClick={handleRequest} disabled={submitting || !form.staffMemberId || !form.startsAt || !form.endsAt} className="btn-primary">{submitting ? 'Submitting...' : 'Submit Request'}</button>
@@ -286,7 +286,7 @@ export function TimeOffPage() {
                 <XCircle size={18} /> Reject
               </button>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Notes (optional)</label><textarea value={reviewForm.notes} onChange={e => setReviewForm({ ...reviewForm, notes: e.target.value })} className="input-field" rows={2} placeholder="Add notes..." /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Notes (optional)<textarea value={reviewForm.notes} onChange={e => setReviewForm({ ...reviewForm, notes: e.target.value })} className="input-field" rows={2} placeholder="Add notes..." /></label></div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setReviewRequest(null)} className="btn-secondary">Cancel</button>
               <button onClick={handleReview} disabled={submitting} className={`btn-primary ${!reviewForm.approve ? 'bg-red-600 hover:bg-red-700' : ''}`}>{submitting ? 'Processing...' : reviewForm.approve ? 'Approve' : 'Reject'}</button>

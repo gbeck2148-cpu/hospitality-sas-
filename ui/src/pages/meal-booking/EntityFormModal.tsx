@@ -157,30 +157,30 @@ export function EntityFormModal({ open, onClose, onCreated, existing }: Props) {
           {/* Basic Info */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Entity Name *</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Entity Name *
               <input required value={form.name} onChange={e => update('name', e.target.value)}
-                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. Hubtel Ghana" />
+                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. Hubtel Ghana" /></label>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Entity Type *</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Entity Type *
                 <select value={form.entityType} onChange={e => changeEntityType(e.target.value as ContractEntityType)}
                 className="w-full border rounded-lg px-3 py-2 text-sm">
                 <option value="CORPORATE">Corporate / Institutional</option>
                   <option value="FAMILY">Family / Group</option>
                   <option value="OTHER">Other dedicated customer</option>
-              </select>
+              </select></label>
             </div>
           </div>
 
           <div className="rounded-lg border border-blue-100 bg-blue-50 p-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Start from a contract plan</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Start from a contract plan
             <select value={form.contractMealPlanId} onChange={e => applyPlan(e.target.value)}
               className="w-full border rounded-lg px-3 py-2 text-sm">
               <option value="">Set terms manually</option>
               {plans.filter(plan => plan.entityType === form.entityType).map(plan => (
                 <option key={plan.id} value={plan.id}>{plan.name} · {plan.billingMode}</option>
               ))}
-            </select>
+            </select></label>
             <p className="mt-1 text-xs text-gray-600">Plan terms are copied into this contract. Future plan edits will not change this contract.</p>
             {planError && <p role="alert" className="mt-1 text-xs text-amber-700">Could not load plans: {planError}</p>}
           </div>
@@ -191,23 +191,23 @@ export function EntityFormModal({ open, onClose, onCreated, existing }: Props) {
             <p className="text-xs text-amber-700">Allowance and co-pay are saved as contract terms but do not currently change order charges. The entity is billed the full order total; member co-pay is not collected.</p>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Billing Mode</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Billing Mode
                 <select value={form.billingMode} onChange={e => update('billingMode', e.target.value as 'PREPAID' | 'POSTPAID' | 'PAY_AS_YOU_EAT')}
                   className="w-full border rounded-lg px-3 py-2 text-sm">
                   <option value="PREPAID">Prepaid credit</option>
                   <option value="POSTPAID">Postpaid / Invoiced</option>
                   <option value="PAY_AS_YOU_EAT">Pay as you eat</option>
-                </select>
+                </select></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Credit Limit</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Credit Limit
                 <input type="number" min={form.billingMode === 'POSTPAID' ? 0.01 : 0} step="0.01" required={form.billingMode === 'POSTPAID'} value={form.creditLimit} onChange={e => update('creditLimit', +e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm" />
+                  className="w-full border rounded-lg px-3 py-2 text-sm" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Currency</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Currency
                 <input maxLength={3} value={form.currency} onChange={e => update('currency', e.target.value.toUpperCase())}
-                  className="w-full border rounded-lg px-3 py-2 text-sm" />
+                  className="w-full border rounded-lg px-3 py-2 text-sm" /></label>
                 {!existing && !form.contractMealPlanId && <p className="mt-1 text-xs text-gray-500">Leave blank to use the tenant’s configured currency.</p>}
               </div>
             </div>
@@ -223,19 +223,19 @@ export function EntityFormModal({ open, onClose, onCreated, existing }: Props) {
             )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Allowance Amount</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Allowance Amount
                 <input type="number" step="0.01" value={form.allowanceAmount} onChange={e => update('allowanceAmount', +e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm" />
+                  className="w-full border rounded-lg px-3 py-2 text-sm" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Allowance Period</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Allowance Period
                 <select value={form.allowancePeriod} onChange={e => update('allowancePeriod', e.target.value)}
                   className="w-full border rounded-lg px-3 py-2 text-sm">
                   <option value="">None</option>
                   <option value="DAILY">Daily</option>
                   <option value="WEEKLY">Weekly</option>
                   <option value="MONTHLY">Monthly</option>
-                </select>
+                </select></label>
               </div>
               <div className="flex items-end">
                 <label className="flex items-center gap-2 text-sm">
@@ -252,21 +252,21 @@ export function EntityFormModal({ open, onClose, onCreated, existing }: Props) {
             <h3 className="font-semibold text-sm text-gray-900">Ordering Configuration</h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Cut-off (hours before)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Cut-off (hours before)
                 <input type="number" min={0} max={168} required={!existing && !form.contractMealPlanId}
                   value={form.cutoffHoursBefore ?? ''}
                   onChange={e => update('cutoffHoursBefore', e.target.value === '' ? null : Number(e.target.value))}
-                  className="w-full border rounded-lg px-3 py-2 text-sm" />
+                  className="w-full border rounded-lg px-3 py-2 text-sm" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Meals / Member / Week (cap)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Meals / Member / Week (cap)
                 <input type="number" value={form.mealTimesPerWeek ?? ''} onChange={e => update('mealTimesPerWeek', e.target.value ? +e.target.value : null)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Unlimited" />
+                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Unlimited" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Meals / Member / Month (cap)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Meals / Member / Month (cap)
                 <input type="number" value={form.mealTimesPerMonth ?? ''} onChange={e => update('mealTimesPerMonth', e.target.value ? +e.target.value : null)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Unlimited" />
+                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Unlimited" /></label>
               </div>
             </div>
             <div>
@@ -290,24 +290,24 @@ export function EntityFormModal({ open, onClose, onCreated, existing }: Props) {
             <h3 className="font-semibold text-sm text-gray-900">Admin Contact</h3>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Admin Name</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Admin Name
                 <input value={form.adminName} onChange={e => update('adminName', e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Optional" />
+                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Optional" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Contact Address</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Contact Address
                 <textarea value={form.contactAddress} onChange={event => update('contactAddress', event.target.value)}
-                  maxLength={500} rows={2} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Optional" />
+                  maxLength={500} rows={2} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Optional" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Admin Email</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Admin Email
                 <input type="email" value={form.adminEmail} onChange={e => update('adminEmail', e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Optional" />
+                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Optional" /></label>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Admin Phone</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Admin Phone
                 <input value={form.adminPhone} onChange={e => update('adminPhone', e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Optional" />
+                  className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Optional" /></label>
               </div>
             </div>
           </div>

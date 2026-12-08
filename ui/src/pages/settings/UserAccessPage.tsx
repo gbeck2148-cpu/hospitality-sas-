@@ -567,7 +567,7 @@ export function UserAccessPage() {
                               </td>
                               <td className="px-3 py-2">
                                 <div className="flex items-center gap-2">
-                                  <select aria-label={`${controller} ${item.action} ${item.httpMethod} permission`} value={item.overrideAllowed === null ? 'default' : item.overrideAllowed ? 'allow' : 'deny'} onChange={event => updatePermission(key, event.target.value === 'default' ? null : event.target.value === 'allow')} className="rounded-md border-gray-300 text-xs">
+                                  <select aria-label={`Permission override for ${item.controller} ${item.action} ${item.httpMethod}`} value={item.overrideAllowed === null ? 'default' : item.overrideAllowed ? 'allow' : 'deny'} onChange={event => updatePermission(key, event.target.value === 'default' ? null : event.target.value === 'allow')} className="rounded-md border-gray-300 text-xs">
                                     <option value="default">Default ({item.defaultAllowed ? 'allow' : 'deny'})</option>
                                     <option value="allow">Allow</option>
                                     <option value="deny">Deny</option>

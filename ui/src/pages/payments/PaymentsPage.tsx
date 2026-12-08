@@ -102,7 +102,7 @@ export function PaymentsPage() {
 
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold">Payments</h3>
-        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-field w-auto text-sm py-1.5">
+        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-field w-auto text-sm py-1.5" aria-label="Status Filter">
           <option value="all">All Status</option>
           <option value="Pending">Pending</option>
           <option value="Succeeded">Succeeded</option>

@@ -35,9 +35,9 @@ export function KitchenSummaryPage() {
       {/* Date Picker */}
       <div className="flex gap-3 items-end">
         <div>
-          <label className="block text-sm font-medium mb-1">Delivery Date</label>
+          <label className="block text-sm font-medium mb-1">Delivery Date
           <input type="date" value={date} onChange={e => setDate(e.target.value)}
-            className="border rounded-lg px-3 py-2 text-sm" />
+            className="border rounded-lg px-3 py-2 text-sm" /></label>
         </div>
         <button onClick={loadSummary} disabled={loading} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50">
           {loading ? 'Loading...' : 'Load Summary'}

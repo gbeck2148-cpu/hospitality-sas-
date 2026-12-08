@@ -142,7 +142,7 @@ export function EntityInvoicesPage() {
                   {invoice.status === 'PENDING' || invoice.status === 'OVERDUE' ? (
                     payingInvoiceId === invoice.id ? (
                       <div className="flex min-w-56 flex-col gap-2 text-left">
-                        <input autoFocus maxLength={200} required value={paymentReference} onChange={event => setPaymentReference(event.target.value)} placeholder="Payment reference" className="rounded-sm border px-2 py-1 text-xs" />
+                        <input autoFocus maxLength={200} required value={paymentReference} onChange={event => setPaymentReference(event.target.value)} placeholder="Payment reference" className="rounded-sm border px-2 py-1 text-xs"  aria-label="Payment reference"/>
                         <div className="flex justify-end gap-2">
                           <button type="button" onClick={() => { setPayingInvoiceId(null); setPaymentReference(''); }} className="text-xs text-gray-600">Cancel</button>
                           <button type="button" onClick={() => markPaid(invoice.id)} disabled={!paymentReference.trim()} className="text-xs font-medium text-green-700 disabled:opacity-50">Record paid</button>

@@ -160,9 +160,9 @@ export function MenuItemsPage() {
         <div className="flex items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-sm">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search menu..." className="input-field pl-10" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search menu..." className="input-field pl-10"  aria-label="Search menu..."/>
           </div>
-          <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className="input-field w-auto">
+          <select value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)} className="input-field w-auto" aria-label="Category Filter">
             {categories.map(c => <option key={c} value={c}>{c === 'all' ? 'All Categories' : c}</option>)}
           </select>
         </div>
@@ -196,7 +196,7 @@ export function MenuItemsPage() {
                 </span>
                 <div className="flex gap-1">
                   <button onClick={() => { setEditItem(item); setEditPhoto(null); setEditForm({ name: item.name, sku: item.sku ?? '', category: item.category ?? '', menuCategoryId: item.menuCategoryId ?? '', price: String(item.price), description: item.description ?? '' }); setFormError(null); }} className="btn-ghost text-xs py-1 flex items-center gap-0.5"><Edit2 size={10} /> Edit</button>
-                  <button onClick={() => handleDeactivate(item)} className="btn-ghost text-xs py-1 text-red-600 flex items-center gap-0.5"><Trash2 size={10} /></button>
+                  <button onClick={() => handleDeactivate(item)} aria-label={`Deactivate ${item.name}`} className="btn-ghost text-xs py-1 text-red-600 flex items-center gap-0.5"><Trash2 size={10} aria-hidden="true" /></button>
                 </div>
               </div>
             </div>
@@ -209,15 +209,15 @@ export function MenuItemsPage() {
         <Modal onClose={() => setShowModal(false)} title="Add Menu Item">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Name</label><input value={newItem.name} onChange={e => setNewItem({ ...newItem, name: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">SKU (optional)</label><input value={newItem.sku} onChange={e => setNewItem({ ...newItem, sku: e.target.value })} className="input-field" maxLength={100} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Name<input value={newItem.name} onChange={e => setNewItem({ ...newItem, name: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">SKU (optional)<input value={newItem.sku} onChange={e => setNewItem({ ...newItem, sku: e.target.value })} className="input-field" maxLength={100} /></label></div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Managed Category</label><select value={newItem.menuCategoryId} onChange={e => setNewItem({ ...newItem, menuCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(managedCategories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Price</label><input type="number" min="0" step="0.01" required value={newItem.price} onChange={e => setNewItem({ ...newItem, price: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Managed Category<select value={newItem.menuCategoryId} onChange={e => setNewItem({ ...newItem, menuCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(managedCategories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Price<input type="number" min="0" step="0.01" required value={newItem.price} onChange={e => setNewItem({ ...newItem, price: e.target.value })} className="input-field" /></label></div>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Legacy category text (optional)</label><input value={newItem.category} onChange={e => setNewItem({ ...newItem, category: e.target.value })} className="input-field" placeholder="Existing free-text classification" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Description</label><textarea value={newItem.description} onChange={e => setNewItem({ ...newItem, description: e.target.value })} className="input-field" rows={2} /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Menu photo</label><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => setNewPhoto(e.target.files?.[0] ?? null)} className="input-field" />{newPhoto && <p className="mt-1 text-xs text-gray-500">{newPhoto.name}</p>}</div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Legacy category text (optional)<input value={newItem.category} onChange={e => setNewItem({ ...newItem, category: e.target.value })} className="input-field" placeholder="Existing free-text classification" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Description<textarea value={newItem.description} onChange={e => setNewItem({ ...newItem, description: e.target.value })} className="input-field" rows={2} /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Menu photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => setNewPhoto(e.target.files?.[0] ?? null)} className="input-field" /></label>{newPhoto && <p className="mt-1 text-xs text-gray-500">{newPhoto.name}</p>}</div>
             <div className="flex justify-end gap-3 pt-2"><button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button><button onClick={handleCreate} disabled={creating} className="btn-primary">{creating ? 'Creating...' : 'Create Item'}</button></div>
           </div>
         </Modal>
@@ -227,17 +227,17 @@ export function MenuItemsPage() {
         <Modal onClose={() => setEditItem(null)} title="Edit Menu Item">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Name</label><input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">SKU</label><input value={editForm.sku} onChange={e => setEditForm({ ...editForm, sku: e.target.value })} className="input-field" maxLength={100} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Name<input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">SKU<input value={editForm.sku} onChange={e => setEditForm({ ...editForm, sku: e.target.value })} className="input-field" maxLength={100} /></label></div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Managed Category</label><select value={editForm.menuCategoryId} onChange={e => setEditForm({ ...editForm, menuCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(managedCategories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Price</label><input type="number" min="0" step="0.01" required value={editForm.price} onChange={e => setEditForm({ ...editForm, price: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Managed Category<select value={editForm.menuCategoryId} onChange={e => setEditForm({ ...editForm, menuCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(managedCategories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Price<input type="number" min="0" step="0.01" required value={editForm.price} onChange={e => setEditForm({ ...editForm, price: e.target.value })} className="input-field" /></label></div>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Legacy category text (optional)</label><input value={editForm.category} onChange={e => setEditForm({ ...editForm, category: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Description</label><textarea value={editForm.description} onChange={e => setEditForm({ ...editForm, description: e.target.value })} className="input-field" rows={2} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Legacy category text (optional)<input value={editForm.category} onChange={e => setEditForm({ ...editForm, category: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Description<textarea value={editForm.description} onChange={e => setEditForm({ ...editForm, description: e.target.value })} className="input-field" rows={2} /></label></div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Menu photo</label>
-              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => setEditPhoto(e.target.files?.[0] ?? null)} className="input-field" />
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Menu photo
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => setEditPhoto(e.target.files?.[0] ?? null)} className="input-field" /></label>
               {editPhoto && <p className="mt-1 text-xs text-gray-500">{editPhoto.name}</p>}
               {!editPhoto && editItem.photoUrl && <img src={editItem.photoUrl} alt={editItem.name} className="mt-2 h-24 w-32 rounded-md object-cover" />}
             </div>

@@ -36,9 +36,9 @@ export function ResetPasswordPage() {
       <h1 className="text-xl font-semibold mb-6">Choose a new password</h1>
       <form onSubmit={submit} className="space-y-4">
         <input type="password" minLength={8} required className="w-full border rounded-lg px-3 py-2" placeholder="New password (8+ characters)"
-          value={password} onChange={(e) => setPassword(e.target.value)} />
+          value={password} onChange={(e) => setPassword(e.target.value)}  aria-label="New password (8+ characters)"/>
         <input type="password" minLength={8} required className="w-full border rounded-lg px-3 py-2" placeholder="Confirm new password"
-          value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          value={confirm} onChange={(e) => setConfirm(e.target.value)}  aria-label="Confirm new password"/>
         {error && <p role="alert" className="text-sm">{error}</p>}
         <button disabled={busy} className="w-full bg-brand-600 text-white rounded-lg py-2.5 font-medium disabled:opacity-50">
           {busy ? 'Saving…' : 'Change password'}

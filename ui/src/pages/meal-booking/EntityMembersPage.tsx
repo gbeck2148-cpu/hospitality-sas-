@@ -61,7 +61,7 @@ export function EntityMembersPage() {
       <div className="relative">
         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search members..."
-          className="w-full pl-10 pr-4 py-2 border rounded-lg text-sm" />
+          className="w-full pl-10 pr-4 py-2 border rounded-lg text-sm"  aria-label="Search members..."/>
       </div>
 
       {/* Members Table */}
@@ -164,28 +164,28 @@ function AddMemberModal({ entityId, onClose, onCreated }: { entityId: string; on
         <h2 id="add-member-dialog-title" className="text-lg font-bold mb-4">Add Member</h2>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="block text-sm font-medium mb-1">First Name *</label>
-              <input required value={form.firstName} onChange={e => setForm(p => ({ ...p, firstName: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
-            <div><label className="block text-sm font-medium mb-1">Last Name *</label>
-              <input required value={form.lastName} onChange={e => setForm(p => ({ ...p, lastName: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
+            <div><label className="block text-sm font-medium mb-1">First Name *
+              <input required value={form.firstName} onChange={e => setForm(p => ({ ...p, firstName: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></label></div>
+            <div><label className="block text-sm font-medium mb-1">Last Name *
+              <input required value={form.lastName} onChange={e => setForm(p => ({ ...p, lastName: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></label></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="block text-sm font-medium mb-1">Email</label>
-              <input type="email" value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
-            <div><label className="block text-sm font-medium mb-1">Phone</label>
-              <input value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
+            <div><label className="block text-sm font-medium mb-1">Email
+              <input type="email" value={form.email} onChange={e => setForm(p => ({ ...p, email: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></label></div>
+            <div><label className="block text-sm font-medium mb-1">Phone
+              <input value={form.phone} onChange={e => setForm(p => ({ ...p, phone: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></label></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="block text-sm font-medium mb-1">External ID</label>
-              <input value={form.externalId} onChange={e => setForm(p => ({ ...p, externalId: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Staff ID" /></div>
-            <div><label className="block text-sm font-medium mb-1">Department</label>
-              <input value={form.department} onChange={e => setForm(p => ({ ...p, department: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
+            <div><label className="block text-sm font-medium mb-1">External ID
+              <input value={form.externalId} onChange={e => setForm(p => ({ ...p, externalId: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Staff ID" /></label></div>
+            <div><label className="block text-sm font-medium mb-1">Department
+              <input value={form.department} onChange={e => setForm(p => ({ ...p, department: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" /></label></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="block text-sm font-medium mb-1">Shift Pattern</label>
-              <input value={form.shiftPattern} onChange={e => setForm(p => ({ ...p, shiftPattern: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. DAY_SHIFT" /></div>
-            <div><label className="block text-sm font-medium mb-1">Relationship</label>
-              <input value={form.relationship} onChange={e => setForm(p => ({ ...p, relationship: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. SPOUSE, CHILD" /></div>
+            <div><label className="block text-sm font-medium mb-1">Shift Pattern
+              <input value={form.shiftPattern} onChange={e => setForm(p => ({ ...p, shiftPattern: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. DAY_SHIFT" /></label></div>
+            <div><label className="block text-sm font-medium mb-1">Relationship
+              <input value={form.relationship} onChange={e => setForm(p => ({ ...p, relationship: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. SPOUSE, CHILD" /></label></div>
           </div>
           <div className="flex justify-end gap-3 pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Cancel</button>
@@ -241,7 +241,7 @@ function BulkImportModal({ entityId, onClose, onImported }: { entityId: string; 
         {error && <div role="alert" className="bg-red-50 text-red-700 p-3 rounded-lg mb-4 text-sm">{error}</div>}
         <textarea value={csv} onChange={e => setCsv(e.target.value)} rows={10}
           className="w-full border rounded-lg px-3 py-2 text-sm font-mono"
-          placeholder={"firstName,lastName,email,department\nJohn,Doe,john@example.com,Engineering\nJane,Smith,jane@example.com,Marketing"} />
+          placeholder={"firstName,lastName,email,department\nJohn,Doe,john@example.com,Engineering\nJane,Smith,jane@example.com,Marketing"} aria-label="Member import CSV data" />
         <div className="flex justify-end gap-3 mt-4">
           <button onClick={onClose} className="px-4 py-2 border rounded-lg text-sm hover:bg-gray-50">Cancel</button>
           <button onClick={handleImport} disabled={saving || !csv.trim()} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 disabled:opacity-50">
@@ -315,25 +315,25 @@ function PreferencesModal({ memberId, member, onClose, onSaved }: { memberId: st
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Salt Level</label>
+              <label className="block text-sm font-medium mb-1">Salt Level
               <select value={form.saltLevel} onChange={e => setForm(p => ({ ...p, saltLevel: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm">
                 <option value="NONE">None</option><option value="LOW">Low</option><option value="NORMAL">Normal</option><option value="HIGH">High</option>
-              </select>
+              </select></label>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Pepper Level</label>
+              <label className="block text-sm font-medium mb-1">Pepper Level
               <select value={form.pepperLevel} onChange={e => setForm(p => ({ ...p, pepperLevel: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm">
                 <option value="NONE">None</option><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option>
-              </select>
+              </select></label>
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">Allergies</label>
-            <textarea value={form.allergies} onChange={e => setForm(p => ({ ...p, allergies: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" rows={2} placeholder="List any allergies..." />
+            <label className="block text-sm font-medium mb-1">Allergies
+            <textarea value={form.allergies} onChange={e => setForm(p => ({ ...p, allergies: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" rows={2} placeholder="List any allergies..." /></label>
           </div>
           <div>
-            <label className="block text-sm font-medium mb-1">Notes</label>
-            <textarea value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" rows={2} placeholder="Additional notes..." />
+            <label className="block text-sm font-medium mb-1">Notes
+            <textarea value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" rows={2} placeholder="Additional notes..." /></label>
           </div>
         </div>
         <div className="flex justify-end gap-3 mt-4">

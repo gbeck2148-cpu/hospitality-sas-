@@ -279,9 +279,9 @@ export function TeamPage() {
         <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Invite someone</h2>
         <form onSubmit={createInvite} className="space-y-3 rounded-2xl border bg-white p-4 shadow-sm sm:p-5">
           <input className="w-full border rounded-lg px-3 py-2" placeholder="Member name or label — optional"
-            value={label} onChange={(e) => setLabel(e.target.value)} maxLength={100} />
+            value={label} onChange={(e) => setLabel(e.target.value)} maxLength={100}  aria-label="Member name or label — optional"/>
           <input type="email" className="w-full border rounded-lg px-3 py-2" placeholder="Member email (one-time enrollment link)"
-            value={invitedEmail} onChange={(e) => setInvitedEmail(e.target.value)} required />
+            value={invitedEmail} onChange={(e) => setInvitedEmail(e.target.value)} required  aria-label="Member email (one-time enrollment link)"/>
           <button disabled={busy} className="bg-brand-600 text-white rounded-lg px-4 py-2 font-medium disabled:opacity-50">
             {busy ? 'Creating…' : 'Create member link'}
           </button>

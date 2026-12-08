@@ -111,10 +111,10 @@ export function SettingsPage() {
             {addMode ? (
               <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg mt-3">
                 <div className="flex-1">
-                  <input value={newCategory} onChange={e => setNewCategory(e.target.value)} className="input-field" placeholder="Category (leave empty for default)" />
+                  <input value={newCategory} onChange={e => setNewCategory(e.target.value)} className="input-field" placeholder="Category (leave empty for default)"  aria-label="Category (leave empty for default)"/>
                 </div>
                 <div className="flex items-center gap-2">
-                  <input type="number" step="0.01" value={newRate} onChange={e => setNewRate(e.target.value)} className="input-field w-24 text-right" placeholder="8.25" />
+                  <input type="number" step="0.01" value={newRate} onChange={e => setNewRate(e.target.value)} className="input-field w-24 text-right" placeholder="8.25" aria-label="New tax rate percentage" />
                   <span className="text-sm text-gray-500">%</span>
                 </div>
                 <button onClick={handleAddRate} disabled={saving} className="btn-primary text-sm py-2">{saving ? 'Saving...' : 'Save'}</button>
@@ -162,7 +162,7 @@ function TaxRateRow({ rate, onSave, saving }: { rate: TaxRateDto; onSave: (rate:
       {editing ? (
         <>
           <div className="flex items-center gap-2">
-            <input type="number" step="0.01" value={value} onChange={e => setValue(e.target.value)} className="input-field w-24 text-right" />
+            <input type="number" step="0.01" value={value} onChange={e => setValue(e.target.value)} className="input-field w-24 text-right" aria-label={rate.category ? `Tax rate percentage for ${rate.category}` : 'Default tax rate percentage'} />
             <span className="text-sm text-gray-500">%</span>
           </div>
           <button onClick={() => { onSave(parseFloat(value)); setEditing(false); }} disabled={saving} className="btn-primary text-xs py-2">{saving ? '...' : 'Save'}</button>

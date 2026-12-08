@@ -164,7 +164,7 @@ export function GlobalSearch({ scope }: GlobalSearchProps) {
             aria-expanded={open && !loading && results.length > 0}
             aria-controls={results.length > 0 ? `global-search-results-${scope}` : undefined}
             aria-activedescendant={results[activeIndex] && !loading ? `global-search-option-${activeIndex}` : undefined}
-            aria-label={scope === 'platformAdmin' ? 'Search platform records' : 'Search workspace records'}
+            aria-label={scope === 'platformAdmin' ? 'Search tenants, admins, subscriptions…' : 'Search customers, orders, staff, and more…'}
             placeholder={scope === 'platformAdmin' ? 'Search tenants, admins, subscriptions…' : 'Search customers, orders, staff, and more…'}
             value={query}
             maxLength={100}

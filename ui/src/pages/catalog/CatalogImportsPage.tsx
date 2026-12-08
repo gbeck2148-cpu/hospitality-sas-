@@ -236,7 +236,7 @@ export function CatalogImportsPage() {
                     {columns.map(column => (
                       <td key={column} className="min-w-36 px-3 py-2">
                         <input
-                          aria-label={`Row ${row.rowNumber} ${column}`}
+                          aria-label={`Value for ${column}, row ${rowIndex + 1}`}
                           className="w-full min-w-32 rounded border px-2 py-1"
                           value={row.values[column] ?? ''}
                           onChange={event => updateCell(rowIndex, column, event.target.value)}

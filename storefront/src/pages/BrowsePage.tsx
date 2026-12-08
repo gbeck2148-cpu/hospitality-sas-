@@ -944,11 +944,11 @@ export function BrowsePage() {
         <div className="fixed bottom-0 left-0 right-0 border-t bg-white px-4 sm:px-6 py-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] max-h-[55vh] overflow-y-auto">
           <div className="max-w-3xl mx-auto flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-3">
-              <label className="text-sm text-gray-700">Fulfillment:</label>
+              <label className="text-sm text-gray-700">Fulfillment:
               <select value={fulfillmentType} onChange={(e) => setFulfillmentType(e.target.value as 'Pickup' | 'Delivery')} className="border rounded-lg px-2 py-1 text-sm">
                 <option value="Pickup">Pickup</option>
                 <option value="Delivery">Delivery</option>
-              </select>
+              </select></label>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <label className="text-sm text-gray-700">

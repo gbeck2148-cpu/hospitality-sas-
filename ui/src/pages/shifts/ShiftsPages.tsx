@@ -195,18 +195,18 @@ export function ShiftsPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Staff Member</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Staff Member
               <select value={form.staffMemberId} onChange={e => setForm({ ...form, staffMemberId: e.target.value })} className="input-field">
                 <option value="">Select staff member...</option>
                 {activeStaff.map(s => (<option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>))}
-              </select>
+              </select></label>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Shift Template</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Shift Template
               <select value={form.shiftId} onChange={e => setForm({ ...form, shiftId: e.target.value })} className="input-field">
                 <option value="">Select a shift...</option>
                 {(shiftTemplates ?? []).map(shift => <option key={shift.id} value={shift.id}>{shift.label} — {new Date(shift.startsAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</option>)}
-              </select>
+              </select></label>
             </div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
@@ -464,7 +464,7 @@ export function ShiftSwapsPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Scheduled Shift</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Scheduled Shift
               <select
                 value={form.shiftAssignmentId}
                 onChange={event => {
@@ -489,7 +489,7 @@ export function ShiftSwapsPage() {
                     </option>
                   );
                 })}
-              </select>
+              </select></label>
               {eligibleAssignments.length === 0 && <p className="mt-1 text-sm text-gray-500">No upcoming scheduled or confirmed shifts with active staff are available to swap.</p>}
             </div>
             <div>
@@ -497,11 +497,11 @@ export function ShiftSwapsPage() {
               <p className="text-sm text-gray-700">{selectedRequester ? `${selectedRequester.firstName} ${selectedRequester.lastName}` : 'Choose a scheduled shift first.'}</p>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Target Staff (optional)</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Target Staff (optional)
               <select value={form.targetStaffId} onChange={e => setForm({ ...form, targetStaffId: e.target.value })} className="input-field">
                 <option value="">Any available staff</option>
                 {activeStaff.filter(s => s.id !== form.requestingStaffId).map(s => (<option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>))}
-              </select>
+              </select></label>
             </div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
@@ -515,7 +515,7 @@ export function ShiftSwapsPage() {
         <Modal onClose={() => setRejectSwap(null)} title="Reject Swap">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Manager Notes (optional)</label><textarea value={rejectNotes} onChange={e => setRejectNotes(e.target.value)} className="input-field" rows={3} placeholder="Reason for rejection..." /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Manager Notes (optional)<textarea value={rejectNotes} onChange={e => setRejectNotes(e.target.value)} className="input-field" rows={3} placeholder="Reason for rejection..." /></label></div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setRejectSwap(null)} className="btn-secondary">Cancel</button>
               <button onClick={handleReject} className="btn-primary bg-red-600 hover:bg-red-700">Confirm Reject</button>

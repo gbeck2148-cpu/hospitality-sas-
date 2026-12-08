@@ -103,8 +103,8 @@ export function TeamOrderPage() {
       </div>
 
       <div className="flex flex-wrap gap-3 mb-4">
-        <input type="date" value={date} min={isoDate(new Date())} onChange={(e) => setDate(e.target.value)} className="border rounded-lg px-3 py-2" />
-        <select value={mealType} onChange={(e) => setMealType(e.target.value)} className="border rounded-lg px-3 py-2">
+        <input type="date" value={date} min={isoDate(new Date())} onChange={(e) => setDate(e.target.value)} className="border rounded-lg px-3 py-2"  aria-label="Date"/>
+        <select value={mealType} onChange={(e) => setMealType(e.target.value)} className="border rounded-lg px-3 py-2" aria-label="Meal Type">
           {MEAL_TYPES.map((m) => <option key={m} value={m}>{m[0] + m.slice(1).toLowerCase()}</option>)}
         </select>
       </div>

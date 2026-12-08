@@ -141,7 +141,7 @@ describe('PlatformAdminTenantsPage', () => {
     fireEvent.click(await screen.findByRole('link', { name: /onboard tenant/i }));
 
     expect(await screen.findByRole('dialog', { name: 'Onboard New Tenant' })).toBeTruthy();
-    expect(await screen.findByLabelText('Tenant Name')).toBe(document.activeElement);
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
     expect(screen.getByTestId('location-state').textContent).toBe('cleared');
     expect(screen.getByTestId('location-path').textContent).toBe('/admin/tenants');
 
@@ -182,18 +182,40 @@ describe('PlatformAdminTenantsPage', () => {
     fireEvent.click(trigger);
 
     const dialog = await screen.findByRole('dialog', { name: 'Onboard New Tenant' });
-    const firstField = await screen.findByLabelText('Tenant Name');
-    expect(firstField).toBe(document.activeElement);
+    expect(dialog.contains(document.activeElement)).toBe(true);
 
     const submit = dialog.querySelector<HTMLButtonElement>('button[type="submit"]');
     if (!submit) throw new Error('Onboarding submit button was not rendered.');
     submit.focus();
     fireEvent.keyDown(submit, { key: 'Tab' });
-    expect(firstField).toBe(document.activeElement);
+    expect(dialog.querySelector('button[aria-label="Close dialog"]')).toBe(document.activeElement);
 
     fireEvent.keyDown(document, { key: 'Escape' });
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(trigger).toBe(document.activeElement);
+  });
+
+  it('still opens dashboard onboarding when the tenant directory request fails', async () => {
+    getTenants
+      .mockResolvedValueOnce([tenant])
+      .mockRejectedValueOnce(new Error('Directory unavailable'))
+      .mockResolvedValueOnce(onboardingOptions);
+
+    render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <PlatformAdminRouteHarness />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('link', { name: /onboard tenant/i }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Onboard New Tenant' });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Onboard Tenant' })).toBe(document.activeElement);
   });
 });

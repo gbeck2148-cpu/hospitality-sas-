@@ -492,19 +492,19 @@ export function PayrollCompliance() {
         <p className="mt-2 text-xs text-gray-500">This prepares a report only. Submit through the revenue authority portal, then record its external reference.</p>
         <form className="mt-3 grid gap-3 md:grid-cols-4" onSubmit={event => { event.preventDefault(); void createFiling(); }}>
           <select className="input-field" required value={filingForm.jurisdictionId}
-            onChange={event => setFilingForm({ ...filingForm, jurisdictionId: event.target.value })}>
+            onChange={event => setFilingForm({ ...filingForm, jurisdictionId: event.target.value })} aria-label="Filing jurisdiction">
             <option value="">Jurisdiction</option>
             {approvedJurisdictions.map(item => <option key={item.id} value={item.id}>{item.countryCode} {item.taxYear}</option>)}
           </select>
           <input className="input-field" type="date" required value={filingForm.periodStart}
-            onChange={event => setFilingForm({ ...filingForm, periodStart: event.target.value })} />
+            onChange={event => setFilingForm({ ...filingForm, periodStart: event.target.value })} aria-label="Filing period start date" />
           <input className="input-field" type="date" required value={filingForm.periodEnd}
-            onChange={event => setFilingForm({ ...filingForm, periodEnd: event.target.value })} />
+            onChange={event => setFilingForm({ ...filingForm, periodEnd: event.target.value })} aria-label="Filing period end date" />
           <button disabled={busy} className="btn-primary">Prepare PAYE report</button>
         </form>
         <div className="mt-3 flex gap-2">
           <input className="input-field" placeholder="External submission reference" value={submissionReference}
-            onChange={event => setSubmissionReference(event.target.value)} />
+            onChange={event => setSubmissionReference(event.target.value)}  aria-label="External submission reference"/>
         </div>
         <ul className="mt-2 divide-y text-sm">
           {(filings ?? []).map(batch => (

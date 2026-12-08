@@ -406,7 +406,7 @@ export default function MealPortalPage() {
             {/* Member Selection */}
             {entity.members.length > 1 && (
               <div className="bg-white rounded-lg border p-4">
-                <label className="block text-sm font-medium mb-2">Select your profile</label>
+                <label className="block text-sm font-medium mb-2">Select your profile
                 <select value={selectedMember} onChange={e => {
                   const memberId = e.target.value;
                   setSelectedMember(memberId);
@@ -423,7 +423,7 @@ export default function MealPortalPage() {
                   {entity.members.map(m => (
                     <option key={m.id} value={m.id}>{m.firstName} {m.lastName}{m.externalId ? ` (${m.externalId})` : ''}</option>
                   ))}
-                </select>
+                </select></label>
               </div>
             )}
 
@@ -459,26 +459,26 @@ export default function MealPortalPage() {
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                   <div>
-                    <label className="block text-xs text-gray-500 mb-1">Salt level</label>
+                    <label className="block text-xs text-gray-500 mb-1">Salt level
                     <select value={prefsForm.saltLevel} onChange={e => setPrefsForm(f => ({ ...f, saltLevel: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm">
                       <option value="None">None</option><option value="Low">Low</option><option value="Normal">Normal</option><option value="High">High</option>
-                    </select>
+                    </select></label>
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-500 mb-1">Pepper level</label>
+                    <label className="block text-xs text-gray-500 mb-1">Pepper level
                     <select value={prefsForm.pepperLevel} onChange={e => setPrefsForm(f => ({ ...f, pepperLevel: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm">
                       <option value="None">None</option><option value="Low">Low</option><option value="Normal">Normal</option><option value="High">High</option>
-                    </select>
+                    </select></label>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
                   <div>
-                    <label className="block text-xs text-gray-500 mb-1">Allergies</label>
-                    <input value={prefsForm.allergies || ''} onChange={e => setPrefsForm(f => ({ ...f, allergies: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. peanuts, shellfish" />
+                    <label className="block text-xs text-gray-500 mb-1">Allergies
+                    <input value={prefsForm.allergies || ''} onChange={e => setPrefsForm(f => ({ ...f, allergies: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. peanuts, shellfish" /></label>
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-500 mb-1">Notes</label>
-                    <input value={prefsForm.notes || ''} onChange={e => setPrefsForm(f => ({ ...f, notes: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Additional notes" />
+                    <label className="block text-xs text-gray-500 mb-1">Notes
+                    <input value={prefsForm.notes || ''} onChange={e => setPrefsForm(f => ({ ...f, notes: e.target.value }))} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Additional notes" /></label>
                   </div>
                 </div>
                 <div className="mt-3 flex justify-end">
@@ -527,9 +527,8 @@ export default function MealPortalPage() {
             <div className="bg-white rounded-lg border p-4">
               <label className="block text-sm font-medium mb-2 flex items-center gap-2">
                 <Calendar className="w-4 h-4" /> Select meal date
-              </label>
               <input type="date" value={date} onChange={e => setDate(e.target.value)} min={new Date().toISOString().split('T')[0]}
-                className="w-full border rounded-lg px-3 py-2 text-sm" />
+                className="w-full border rounded-lg px-3 py-2 text-sm" /></label>
             </div>
 
             {/* Available Menus */}

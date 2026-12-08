@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { usePlatformAdminAuth } from '../../hooks/usePlatformAdminAuth';
 import { Shield, AlertCircle, Server } from 'lucide-react';
 import { ThemeToggle } from '../../components/shared/ThemeToggle';
 
 export function PlatformAdminLoginPage() {
   const { login } = usePlatformAdminAuth();
+  const emailId = useId();
+  const passwordId = useId();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -84,8 +86,9 @@ export function PlatformAdminLoginPage() {
             )}
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+              <label htmlFor={emailId} className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
               <input
+                id={emailId}
                 type="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
@@ -96,8 +99,9 @@ export function PlatformAdminLoginPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
+              <label htmlFor={passwordId} className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
               <input
+                id={passwordId}
                 type="password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}

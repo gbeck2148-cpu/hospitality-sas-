@@ -286,9 +286,9 @@ export function StaffPage() {
         <div className="flex items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-sm">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search staff..." className="input-field pl-10" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search staff..." className="input-field pl-10"  aria-label="Search staff..."/>
           </div>
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-field w-auto">
+          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-field w-auto" aria-label="Status Filter">
             <option value="all">All Status</option>
             <option value="Active">Active</option>
             <option value="OnLeave">On Leave</option>
@@ -367,14 +367,14 @@ export function StaffPage() {
             {venuesError && <ErrorBanner error={venuesError} />}
             {operationalRolesError && <ErrorBanner error={operationalRolesError} />}
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Venue</label>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Venue
                 <select value={newStaff.venueId} onChange={e => setNewStaff({ ...newStaff, venueId: e.target.value })} className="input-field" disabled={venuesLoading || !venues?.length}>
                   <option value="">Select a venue</option>
                   {venues?.map((venue: VenueDto) => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
-                </select>
+                </select></label>
               </div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Business position / title</label>
-                <input maxLength={120} value={newStaff.positionTitle} onChange={e => setNewStaff({ ...newStaff, positionTitle: e.target.value })} className="input-field" placeholder="e.g. Head Chef, CFO, Branch Manager" />
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Business position / title
+                <input maxLength={120} value={newStaff.positionTitle} onChange={e => setNewStaff({ ...newStaff, positionTitle: e.target.value })} className="input-field" placeholder="e.g. Head Chef, CFO, Branch Manager" /></label>
               </div>
             </div>
             <fieldset className="space-y-2">
@@ -400,21 +400,21 @@ export function StaffPage() {
                 </div>
               )}
               <div className="flex flex-col gap-2 sm:flex-row">
-                <input value={customRoleName} onChange={event => setCustomRoleName(event.target.value)} maxLength={100} className="input-field" placeholder="Add a custom operational role" />
+                <input value={customRoleName} onChange={event => setCustomRoleName(event.target.value)} maxLength={100} className="input-field" placeholder="Add a custom operational role"  aria-label="Add a custom operational role"/>
                 <button type="button" className="btn-secondary shrink-0" disabled={creatingRole || !customRoleName.trim()} onClick={() => void createOperationalRole()}>
                   {creatingRole ? 'Adding…' : 'Add role'}
                 </button>
               </div>
             </fieldset>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">First Name</label><input required value={newStaff.firstName} onChange={e => setNewStaff({ ...newStaff, firstName: e.target.value })} className="input-field" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Last Name</label><input required value={newStaff.lastName} onChange={e => setNewStaff({ ...newStaff, lastName: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">First Name<input required value={newStaff.firstName} onChange={e => setNewStaff({ ...newStaff, firstName: e.target.value })} className="input-field" /></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Last Name<input required value={newStaff.lastName} onChange={e => setNewStaff({ ...newStaff, lastName: e.target.value })} className="input-field" /></label></div>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label><input type="email" required value={newStaff.email} onChange={e => setNewStaff({ ...newStaff, email: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Employment Type</label>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Email<input type="email" required value={newStaff.email} onChange={e => setNewStaff({ ...newStaff, email: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Employment Type
               <select value={newStaff.employmentType} onChange={e => setNewStaff({ ...newStaff, employmentType: e.target.value })} className="input-field">
                 <option>FullTime</option><option>PartTime</option><option>Seasonal</option><option>Contractor</option>
-              </select>
+              </select></label>
             </div>
             <fieldset className="space-y-3">
               <legend className="mb-1.5 text-sm font-medium text-gray-700">Login setup</legend>
@@ -433,8 +433,8 @@ export function StaffPage() {
               </div>
               {newStaff.accountMode === 'manual' ? (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Initial Password</label>
-                  <input type="password" required minLength={12} autoComplete="new-password" value={newStaff.initialPassword} onChange={e => setNewStaff({ ...newStaff, initialPassword: e.target.value })} className="input-field" />
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Initial Password
+                  <input type="password" required minLength={12} autoComplete="new-password" value={newStaff.initialPassword} onChange={e => setNewStaff({ ...newStaff, initialPassword: e.target.value })} className="input-field" /></label>
                   <p className="mt-1 text-xs text-gray-500">Use at least 12 characters.</p>
                 </div>
               ) : (
@@ -470,15 +470,15 @@ export function StaffPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">First Name</label><input value={editForm.firstName} onChange={e => setEditForm({ ...editForm, firstName: e.target.value })} className="input-field" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Last Name</label><input value={editForm.lastName} onChange={e => setEditForm({ ...editForm, lastName: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">First Name<input value={editForm.firstName} onChange={e => setEditForm({ ...editForm, firstName: e.target.value })} className="input-field" /></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Last Name<input value={editForm.lastName} onChange={e => setEditForm({ ...editForm, lastName: e.target.value })} className="input-field" /></label></div>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label><input type="email" value={editForm.email} onChange={e => setEditForm({ ...editForm, email: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Business position / title</label><input maxLength={120} value={editForm.positionTitle} onChange={e => setEditForm({ ...editForm, positionTitle: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Employment Type</label>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Email<input type="email" value={editForm.email} onChange={e => setEditForm({ ...editForm, email: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Business position / title<input maxLength={120} value={editForm.positionTitle} onChange={e => setEditForm({ ...editForm, positionTitle: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Employment Type
               <select value={editForm.employmentType} onChange={e => setEditForm({ ...editForm, employmentType: e.target.value })} className="input-field">
                 <option>FullTime</option><option>PartTime</option><option>Seasonal</option><option>Contractor</option>
-              </select>
+              </select></label>
             </div>
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-gray-700">Operational qualifications</legend>
@@ -516,8 +516,8 @@ export function StaffPage() {
             <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">
               This will set the staff member's status to Terminated. They will no longer be able to be assigned shifts or clock in.
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Termination Date</label><input type="date" value={terminateForm.terminationDate} onChange={e => setTerminateForm({ ...terminateForm, terminationDate: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reason</label><textarea value={terminateForm.reason} onChange={e => setTerminateForm({ ...terminateForm, reason: e.target.value })} className="input-field" rows={2} placeholder="Reason for termination..." /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Termination Date<input type="date" value={terminateForm.terminationDate} onChange={e => setTerminateForm({ ...terminateForm, terminationDate: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reason<textarea value={terminateForm.reason} onChange={e => setTerminateForm({ ...terminateForm, reason: e.target.value })} className="input-field" rows={2} placeholder="Reason for termination..." /></label></div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setTerminateMember(null)} className="btn-secondary">Cancel</button>
               <button onClick={handleTerminate} disabled={saving || !terminateForm.terminationDate || !terminateForm.reason.trim()} className="btn-primary bg-red-600 hover:bg-red-700">{saving ? 'Processing...' : 'Confirm Termination'}</button>
@@ -552,7 +552,7 @@ export function StaffPage() {
                 <div className="border-t pt-4 space-y-3">
                   <h4 className="font-medium flex items-center gap-2"><Upload size={14} /> Photo</h4>
                   <div className="flex items-center gap-2">
-                    <input type="file" accept="image/*" onChange={e => setPhotoFile(e.target.files?.[0] || null)} className="text-sm" />
+                    <input type="file" accept="image/*" onChange={e => setPhotoFile(e.target.files?.[0] || null)} className="text-sm" aria-label="Staff member photo" />
                     <button onClick={handleUploadPhoto} disabled={!photoFile || detailSaving} className="btn-secondary text-sm">{detailSaving ? 'Uploading...' : 'Upload Photo'}</button>
                   </div>
                 </div>
@@ -561,7 +561,7 @@ export function StaffPage() {
                   <div className="border-t pt-4 space-y-3">
                     <h4 className="font-medium flex items-center gap-2"><RotateCcw size={14} /> Rehire</h4>
                     <div className="flex items-end gap-2">
-                      <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Rehire Date</label><input type="date" value={rehireDate} onChange={e => setRehireDate(e.target.value)} className="input-field" /></div>
+                      <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Rehire Date<input type="date" value={rehireDate} onChange={e => setRehireDate(e.target.value)} className="input-field" /></label></div>
                       <button onClick={handleRehire} disabled={detailSaving || !rehireDate} className="btn-primary">{detailSaving ? 'Processing...' : 'Rehire'}</button>
                     </div>
                   </div>
@@ -571,12 +571,12 @@ export function StaffPage() {
                   <h4 className="font-medium flex items-center gap-2"><DollarSign size={14} /> Compensation</h4>
                   {compError && <div role="alert" className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">{compError} (Compensation actions/history may be restricted to Owners.)</div>}
                   <div className="grid grid-cols-2 gap-3">
-                    <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Pay Type</label><select value={compForm.payType} onChange={e => setCompForm({ ...compForm, payType: e.target.value as 'Hourly' | 'Salary' })} className="input-field"><option value="Hourly">Hourly</option><option value="Salary">Salary</option></select></div>
-                    <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Effective From</label><input type="date" value={compForm.effectiveFrom} onChange={e => setCompForm({ ...compForm, effectiveFrom: e.target.value })} className="input-field" /></div>
+                    <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Pay Type<select value={compForm.payType} onChange={e => setCompForm({ ...compForm, payType: e.target.value as 'Hourly' | 'Salary' })} className="input-field"><option value="Hourly">Hourly</option><option value="Salary">Salary</option></select></label></div>
+                    <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Effective From<input type="date" value={compForm.effectiveFrom} onChange={e => setCompForm({ ...compForm, effectiveFrom: e.target.value })} className="input-field" /></label></div>
                     {compForm.payType === 'Hourly' ? (
-                      <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Hourly Rate</label><input type="number" min="0" step="0.01" value={compForm.hourlyRate} onChange={e => setCompForm({ ...compForm, hourlyRate: e.target.value })} className="input-field" /></div>
+                      <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Hourly Rate<input type="number" min="0" step="0.01" value={compForm.hourlyRate} onChange={e => setCompForm({ ...compForm, hourlyRate: e.target.value })} className="input-field" /></label></div>
                     ) : (
-                      <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Annual Salary</label><input type="number" min="0" step="0.01" value={compForm.annualSalary} onChange={e => setCompForm({ ...compForm, annualSalary: e.target.value })} className="input-field" /></div>
+                      <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Annual Salary<input type="number" min="0" step="0.01" value={compForm.annualSalary} onChange={e => setCompForm({ ...compForm, annualSalary: e.target.value })} className="input-field" /></label></div>
                     )}
                     <div className="flex items-end"><button onClick={handleSetCompensation} disabled={detailSaving || !compForm.effectiveFrom} className="btn-primary">Set Compensation</button></div>
                   </div>

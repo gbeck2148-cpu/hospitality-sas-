@@ -230,14 +230,14 @@ export function DeliveryRiderPortalPage() {
               {mode === 'register' && (
                 <>
                   <div className="grid gap-4 sm:grid-cols-2">
-                    <div><label className="mb-1 block text-sm font-medium">First name</label><input required value={form.firstName} onChange={e => setForm({ ...form, firstName: e.target.value })} className="input-field" autoComplete="given-name" /></div>
-                    <div><label className="mb-1 block text-sm font-medium">Last name</label><input required value={form.lastName} onChange={e => setForm({ ...form, lastName: e.target.value })} className="input-field" autoComplete="family-name" /></div>
+                    <div><label className="mb-1 block text-sm font-medium">First name<input required value={form.firstName} onChange={e => setForm({ ...form, firstName: e.target.value })} className="input-field" autoComplete="given-name" /></label></div>
+                    <div><label className="mb-1 block text-sm font-medium">Last name<input required value={form.lastName} onChange={e => setForm({ ...form, lastName: e.target.value })} className="input-field" autoComplete="family-name" /></label></div>
                   </div>
-                  <div><label className="mb-1 block text-sm font-medium">Phone number</label><input required type="tel" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className="input-field" autoComplete="tel" /></div>
+                  <div><label className="mb-1 block text-sm font-medium">Phone number<input required type="tel" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className="input-field" autoComplete="tel" /></label></div>
                 </>
               )}
-              <div><label className="mb-1 block text-sm font-medium">Email</label><input required type="email" value={mode === 'login' ? email : form.email} onChange={e => mode === 'login' ? setEmail(e.target.value) : setForm({ ...form, email: e.target.value })} className="input-field" autoComplete="email" /></div>
-              <div><label className="mb-1 block text-sm font-medium">Password</label><input required minLength={mode === 'register' ? 10 : undefined} type="password" value={mode === 'login' ? password : form.password} onChange={e => mode === 'login' ? setPassword(e.target.value) : setForm({ ...form, password: e.target.value })} className="input-field" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />{mode === 'register' && <p className="mt-1 text-xs text-gray-500">Use at least 10 characters.</p>}</div>
+              <div><label className="mb-1 block text-sm font-medium">Email<input required type="email" value={mode === 'login' ? email : form.email} onChange={e => mode === 'login' ? setEmail(e.target.value) : setForm({ ...form, email: e.target.value })} className="input-field" autoComplete="email" /></label></div>
+              <div><label className="mb-1 block text-sm font-medium">Password<input required minLength={mode === 'register' ? 10 : undefined} type="password" value={mode === 'login' ? password : form.password} onChange={e => mode === 'login' ? setPassword(e.target.value) : setForm({ ...form, password: e.target.value })} className="input-field" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} /></label>{mode === 'register' && <p className="mt-1 text-xs text-gray-500">Use at least 10 characters.</p>}</div>
               {mode === 'register' && (
                 <fieldset className="space-y-2">
                   <legend className="mb-2 text-sm font-medium">Choose tenants to apply to</legend>

@@ -617,11 +617,11 @@ export function ReservationsPage() {
         </section>}
         <div className="card p-4 space-y-3">
           <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-[180px]"><label className="block text-xs text-gray-500 mb-1">Availability date</label><input type="date" value={availabilityForm.date} onChange={e => setAvailabilityForm({ ...availabilityForm, date: e.target.value })} className="input-field" /></div>
-            <div className="w-24"><label className="block text-xs text-gray-500 mb-1">Party</label><input type="number" min="1" value={availabilityForm.partySize} onChange={e => setAvailabilityForm({ ...availabilityForm, partySize: e.target.value })} className="input-field" /></div>
-            <div className="w-32"><label className="block text-xs text-gray-500 mb-1">Window start</label><input type="time" value={availabilityForm.windowStart} onChange={e => setAvailabilityForm({ ...availabilityForm, windowStart: e.target.value })} className="input-field" /></div>
-            <div className="w-32"><label className="block text-xs text-gray-500 mb-1">Window end</label><input type="time" value={availabilityForm.windowEnd} onChange={e => setAvailabilityForm({ ...availabilityForm, windowEnd: e.target.value })} className="input-field" /></div>
-            <div className="w-28"><label className="block text-xs text-gray-500 mb-1">Duration (min)</label><input type="number" min="15" step="15" value={availabilityForm.durationMinutes} onChange={e => setAvailabilityForm({ ...availabilityForm, durationMinutes: e.target.value })} className="input-field" /></div>
+            <div className="min-w-[180px]"><label className="block text-xs text-gray-500 mb-1">Availability date<input type="date" value={availabilityForm.date} onChange={e => setAvailabilityForm({ ...availabilityForm, date: e.target.value })} className="input-field" /></label></div>
+            <div className="w-24"><label className="block text-xs text-gray-500 mb-1">Party<input type="number" min="1" value={availabilityForm.partySize} onChange={e => setAvailabilityForm({ ...availabilityForm, partySize: e.target.value })} className="input-field" /></label></div>
+            <div className="w-32"><label className="block text-xs text-gray-500 mb-1">Window start<input type="time" value={availabilityForm.windowStart} onChange={e => setAvailabilityForm({ ...availabilityForm, windowStart: e.target.value })} className="input-field" /></label></div>
+            <div className="w-32"><label className="block text-xs text-gray-500 mb-1">Window end<input type="time" value={availabilityForm.windowEnd} onChange={e => setAvailabilityForm({ ...availabilityForm, windowEnd: e.target.value })} className="input-field" /></label></div>
+            <div className="w-28"><label className="block text-xs text-gray-500 mb-1">Duration (min)<input type="number" min="15" step="15" value={availabilityForm.durationMinutes} onChange={e => setAvailabilityForm({ ...availabilityForm, durationMinutes: e.target.value })} className="input-field" /></label></div>
             <button onClick={handleCheckAvailability} disabled={checkingAvailability || !availabilityForm.date} className="btn-secondary">{checkingAvailability ? 'Checking...' : 'Check Availability'}</button>
           </div>
           {availabilitySlots.length > 0 && (
@@ -666,7 +666,7 @@ export function ReservationsPage() {
                   <td className="px-6 py-4"><span className={`badge ${statusBadge[r.status] ?? 'bg-gray-100 text-gray-700'}`}>{r.status}</span></td>
                   <td className="px-6 py-4 text-sm text-gray-500">{r.customerPhone || '—'}</td>
                   <td className="px-6 py-4 flex gap-1">
-                    <button onClick={() => setDetailId(r.id)} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><Eye size={10} /></button>
+                    <button onClick={() => setDetailId(r.id)} aria-label={`View reservation for ${r.customerName}`} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><Eye size={10} aria-hidden="true" /></button>
                     {!['Completed', 'Cancelled', 'NoShow'].includes(r.status) && (
                       <button onClick={() => { setEditRes({ id: r.id, customerName: r.customerName, customerPhone: r.customerPhone ?? '', partySize: r.partySize, reservationTime: r.reservationTime, notes: r.notes ?? '' }); setEditForm({ customerName: r.customerName, customerPhone: r.customerPhone ?? '', partySize: String(r.partySize), reservationTime: localDateTimeValue(r.reservationTime), notes: r.notes ?? '' }); setFormError(null); }} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><Edit2 size={10} /> Edit</button>
                     )}
@@ -688,13 +688,13 @@ export function ReservationsPage() {
         <Modal onClose={() => setShowCreate(false)} title="New Reservation">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Customer Name *</label><input value={form.customerName} onChange={e => setForm({ ...form, customerName: e.target.value })} className="input-field" placeholder="John Smith" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Customer Name *<input value={form.customerName} onChange={e => setForm({ ...form, customerName: e.target.value })} className="input-field" placeholder="John Smith" /></label></div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Phone</label><input value={form.customerPhone} onChange={e => setForm({ ...form, customerPhone: e.target.value })} className="input-field" placeholder="+1 (555) 123-4567" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Party Size</label><input type="number" min="1" max="20" value={form.partySize} onChange={e => setForm({ ...form, partySize: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Phone<input value={form.customerPhone} onChange={e => setForm({ ...form, customerPhone: e.target.value })} className="input-field" placeholder="+1 (555) 123-4567" /></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Party Size<input type="number" min="1" max="20" value={form.partySize} onChange={e => setForm({ ...form, partySize: e.target.value })} className="input-field" /></label></div>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Date & Time *</label><input type="datetime-local" value={form.reservationTime} onChange={e => setForm({ ...form, reservationTime: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Notes</label><textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} className="input-field" rows={2} placeholder="Allergies, special occasions, seating preferences..." /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Date & Time *<input type="datetime-local" value={form.reservationTime} onChange={e => setForm({ ...form, reservationTime: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Notes<textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} className="input-field" rows={2} placeholder="Allergies, special occasions, seating preferences..." /></label></div>
             {paymentSettingsForm.tableDepositEnabled && (
               <section className="rounded-lg border border-amber-200 bg-amber-50/60 p-4 space-y-3">
                 <div>
@@ -852,12 +852,12 @@ export function ReservationsPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Dining table</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Dining table
               <select value={seatTableId} onChange={e => setSeatTableId(e.target.value)} className="input-field">
                 <option value="">Select a table...</option>
                 {(tables ?? []).filter(t => t.status === 'Available').map(t => <option key={t.id} value={t.id}>{t.label} (capacity {t.seatCapacity})</option>)}
                 {(tables ?? []).filter(t => t.status !== 'Available').map(t => <option key={t.id} value={t.id}>{t.label} ({t.status}, capacity {t.seatCapacity})</option>)}
-              </select>
+              </select></label>
             </div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setSeatRes(null)} className="btn-secondary">Cancel</button>
@@ -871,13 +871,13 @@ export function ReservationsPage() {
         <Modal onClose={() => setEditRes(null)} title="Edit Reservation">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Customer Name</label><input value={editForm.customerName} onChange={e => setEditForm({ ...editForm, customerName: e.target.value })} className="input-field" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Customer Name<input value={editForm.customerName} onChange={e => setEditForm({ ...editForm, customerName: e.target.value })} className="input-field" /></label></div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Phone</label><input value={editForm.customerPhone} onChange={e => setEditForm({ ...editForm, customerPhone: e.target.value })} className="input-field" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Party Size</label><input type="number" min="1" max="20" value={editForm.partySize} onChange={e => setEditForm({ ...editForm, partySize: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Phone<input value={editForm.customerPhone} onChange={e => setEditForm({ ...editForm, customerPhone: e.target.value })} className="input-field" /></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Party Size<input type="number" min="1" max="20" value={editForm.partySize} onChange={e => setEditForm({ ...editForm, partySize: e.target.value })} className="input-field" /></label></div>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Date & Time</label><input type="datetime-local" value={editForm.reservationTime} onChange={e => setEditForm({ ...editForm, reservationTime: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Notes</label><textarea value={editForm.notes} onChange={e => setEditForm({ ...editForm, notes: e.target.value })} className="input-field" rows={2} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Date & Time<input type="datetime-local" value={editForm.reservationTime} onChange={e => setEditForm({ ...editForm, reservationTime: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Notes<textarea value={editForm.notes} onChange={e => setEditForm({ ...editForm, notes: e.target.value })} className="input-field" rows={2} /></label></div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setEditRes(null)} className="btn-secondary">Cancel</button>
               <button onClick={handleUpdate} disabled={saving} className="btn-primary">{saving ? 'Saving...' : 'Save Changes'}</button>

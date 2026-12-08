@@ -259,7 +259,15 @@ export function PlatformAdminTenantsPage() {
   }
 
   if (tenantList.data === null) {
-    return <div className="space-y-5">{errorBanner}</div>;
+    return (
+      <div className="space-y-5">
+        {errorBanner}
+        <button ref={onboardButtonRef} onClick={openOnboard} className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-sm font-semibold shadow-xs shadow-indigo-200 transition">
+          <Plus size={16} aria-hidden="true" /> Onboard Tenant
+        </button>
+        {showOnboard && <OnboardTenantModal onClose={() => setShowOnboard(false)} onDone={() => { setShowOnboard(false); load(); }} />}
+      </div>
+    );
   }
 
   const tenants = tenantList.data;
@@ -374,19 +382,19 @@ function OnboardTenantModal({ onClose, onDone }: { onClose: () => void; onDone: 
         {loadingOptions && <p className="text-sm text-slate-500">Loading setup options…</p>}
         <p className="text-sm text-slate-600">Operating jurisdiction and currency are set for every tenant. Detailed payroll rules can be configured later when payroll is included in the tenant’s subscription.</p>
         <div className="grid grid-cols-2 gap-4">
-          <Input label="Tenant Name" value={form.tenantName} onChange={v => update('tenantName', v)} required />
-          <Input label="Subdomain" value={form.subdomain} onChange={v => update('subdomain', v)} required />
+          <Input label="Tenant Name" value={form.tenantName} onChange={v => update('tenantName', v)} required  aria-label="Tenant Name"/>
+          <Input label="Subdomain" value={form.subdomain} onChange={v => update('subdomain', v)} required  aria-label="Subdomain"/>
           <label className="block text-sm font-medium text-slate-700">Plan
             <select value={form.planTier} onChange={e => update('planTier', e.target.value)} required disabled={loadingOptions || !options?.plans.length} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm">
               <option value="">Select a plan</option>
               {options?.plans.map(plan => <option key={plan.planKey} value={plan.planKey}>{plan.displayName}</option>)}
             </select>
           </label>
-          <Select label="Default Venue Type" value={form.venueTypeDefault} onChange={v => update('venueTypeDefault', v)} options={options?.venueTypes ?? []} />
-          <Input label="Owner Email" value={form.ownerEmail} onChange={v => update('ownerEmail', v)} type="email" required />
-          <Input label="Owner Password" value={form.ownerPassword} onChange={v => update('ownerPassword', v)} type="password" required />
-          <Input label="First Venue Name" value={form.firstVenueName} onChange={v => update('firstVenueName', v)} placeholder="Leave blank for auto" />
-          <Select label="First Venue Type" value={form.firstVenueType} onChange={v => update('firstVenueType', v)} options={options?.venueTypes ?? []} required />
+          <Select label="Default Venue Type" value={form.venueTypeDefault} onChange={v => update('venueTypeDefault', v)} options={options?.venueTypes ?? []}  aria-label="Venue Type Default"/>
+          <Input label="Owner Email" value={form.ownerEmail} onChange={v => update('ownerEmail', v)} type="email" required  aria-label="Owner Email"/>
+          <Input label="Owner Password" value={form.ownerPassword} onChange={v => update('ownerPassword', v)} type="password" required  aria-label="Owner Password"/>
+          <Input label="First Venue Name" value={form.firstVenueName} onChange={v => update('firstVenueName', v)} placeholder="Leave blank for auto"  aria-label="Leave blank for auto"/>
+          <Select label="First Venue Type" value={form.firstVenueType} onChange={v => update('firstVenueType', v)} options={options?.venueTypes ?? []} required  aria-label="First Venue Type"/>
           <label className="block text-sm font-medium text-slate-700">Operating jurisdiction (ISO 3166-1 alpha-2)
             <input value={form.countryCode} onChange={event => update('countryCode', event.target.value.toUpperCase())} placeholder="e.g. GH" required maxLength={2} pattern="[A-Za-z]{2}" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm" />
           </label>
@@ -493,8 +501,8 @@ function TenantDetailModal({ tenantId, onClose, onRefresh }: { tenantId: string;
               return (
                 <div key={key} className="flex items-center justify-between py-1.5">
                   <span className="text-sm text-slate-600">{key.replace(/_/g, ' ')}</span>
-                  <button onClick={() => toggleFlag(key, !enabled)} className={`w-10 h-5 rounded-full transition-colors ${enabled ? 'bg-indigo-500' : 'bg-slate-300'}`}>
-                    <span className={`block w-4 h-4 rounded-full bg-white shadow-xs transform transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                  <button onClick={() => toggleFlag(key, !enabled)} aria-label={key.replace(/_/g, ' ')} aria-pressed={enabled} className={`w-10 h-5 rounded-full transition-colors ${enabled ? 'bg-indigo-500' : 'bg-slate-300'}`}>
+                    <span aria-hidden="true" className={`block w-4 h-4 rounded-full bg-white shadow-xs transform transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
                   </button>
                 </div>
               );
@@ -590,7 +598,7 @@ export function PlatformAdminAdminsPage() {
                       value={a.role}
                       onChange={e => updateRole(a.id, e.target.value as PlatformAdminRole)}
                       className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-700"
-                    >
+                      aria-label={`Role for ${a.email}`}>
                       {PLATFORM_ADMIN_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
                     </select>
                   ) : (
@@ -648,13 +656,13 @@ function CreateAdminModal({ onClose, onDone }: { onClose: () => void; onDone: ()
     <Modal title="Create Platform Admin" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && <div role="alert" className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm"><AlertCircle size={16} />{error}</div>}
-        <Input label="Email" value={email} onChange={setEmail} type="email" required />
-        <Input label="Password" value={password} onChange={setPassword} type="password" required />
+        <Input label="Email" value={email} onChange={setEmail} type="email" required  aria-label="Email"/>
+        <Input label="Password" value={password} onChange={setPassword} type="password" required  aria-label="Password"/>
         <div>
-          <label className="block text-sm font-medium text-slate-700 mb-1">Platform Role</label>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Platform Role
           <select value={role} onChange={e => setRole(e.target.value as PlatformAdminRole)} className="w-full px-3 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 bg-white">
             {PLATFORM_ADMIN_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
-          </select>
+          </select></label>
           {selectedRole && <p className="text-xs text-slate-400 mt-1.5">{selectedRole.description}</p>}
         </div>
         <div className="bg-slate-50 border border-slate-200/60 rounded-xl p-3 text-xs text-slate-500">
@@ -936,7 +944,7 @@ export function PlatformAdminPaymentGatewaysPage() {
   return (
     <div className="space-y-5">
       <div>
-        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Select Tenant</label>
+        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Select Tenant
         <select
           value={selectedTenantId}
           onChange={e => setSelectedTenantId(e.target.value)}
@@ -944,7 +952,7 @@ export function PlatformAdminPaymentGatewaysPage() {
         >
           <option value="">Choose a tenant...</option>
           {tenants.map(t => <option key={t.id} value={t.id}>{t.name} ({t.subdomain})</option>)}
-        </select>
+        </select></label>
       </div>
 
       {selectedTenantId && (
@@ -1200,10 +1208,10 @@ export function PlatformAdminPaymentGatewaysPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">{formError}</div>}
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Provider</label>
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Provider
               <select value={form.provider} onChange={e => setForm(f => ({ ...f, provider: e.target.value }))} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 bg-white">
                 {PROVIDERS.map(p => <option key={p} value={p}>{p}</option>)}
-              </select>
+              </select></label>
             </div>
             <Input label="Service Label (optional)" value={form.serviceLabel} onChange={v => setForm(f => ({ ...f, serviceLabel: v }))} placeholder="e.g. USD 3DS" />
             {form.provider === 'Eganow' && <Input label="Production API Base URL" value={form.apiBaseUrl} onChange={v => setForm(f => ({ ...f, apiBaseUrl: v }))} placeholder="https://your-production-eganow-host" />}
@@ -1368,7 +1376,7 @@ export function PlatformAdminIntegrationsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Select Tenant</label>
+        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Select Tenant
         <select
           value={selectedTenantId}
           onChange={e => setSelectedTenantId(e.target.value)}
@@ -1376,7 +1384,7 @@ export function PlatformAdminIntegrationsPage() {
         >
           <option value="">Choose a tenant...</option>
           {tenants.map(t => <option key={t.id} value={t.id}>{t.name} ({t.subdomain})</option>)}
-        </select>
+        </select></label>
       </div>
 
       {selectedTenantId && (
@@ -1435,16 +1443,16 @@ export function PlatformAdminIntegrationsPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-3 py-2 rounded-lg text-sm">{formError}</div>}
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Integration Type</label>
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Integration Type
               <select value={form.integrationType} onChange={e => handleTypeChange(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 bg-white" disabled={!!editId}>
                 {INTEGRATION_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </select></label>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Provider</label>
+              <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Provider
               <select value={form.provider} onChange={e => setForm(f => ({ ...f, provider: e.target.value, configFields: {} }))} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 bg-white" disabled={!!editId}>
                 {(PROVIDERS_BY_TYPE[form.integrationType] ?? []).map(p => <option key={p} value={p}>{p}</option>)}
-              </select>
+              </select></label>
             </div>
             {configFieldDefs.map(field => (
               <Input
@@ -1454,7 +1462,7 @@ export function PlatformAdminIntegrationsPage() {
                 onChange={v => setForm(f => ({ ...f, configFields: { ...f.configFields, [field.key]: v } }))}
                 type={field.type ?? 'text'}
                 placeholder={editId ? '(leave blank to keep current)' : ''}
-              />
+               aria-label={editId ? '(leave blank to keep current)' : ''}/>
             ))}
             <div className="flex gap-3 pt-2">
               <button onClick={handleSave} disabled={saving} className="flex-1 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-sm font-semibold disabled:opacity-50">

@@ -180,7 +180,7 @@ export function OrderSplitPlanBuilder({
                         {plan.labels.map((_, index) => (
                           <td key={index} className="px-3 py-2">
                             <input
-                              aria-label={`${line.itemName} quantity for ${plan.labels[index] || `Check ${index + 1}`}`}
+                              aria-label="ID index"
                               type="number"
                               min={0}
                               max={line.quantity}
@@ -366,7 +366,7 @@ export function OrderSplitsPanel({ order, currencyCode }: { order: OrderDetail; 
                           <td className="px-3 py-2">{line.quantity}</td>
                           {labels.map((_, index) => (
                             <td key={index} className="px-3 py-2">
-                              <input aria-label={`${line.menuItemNameSnapshot} quantity for ${labels[index] || `Check ${index + 1}`}`} type="number" min={0} max={line.quantity} step={1} value={allocations[line.id]?.[index] ?? 0} onChange={event => updateAllocation(line.id, index, Number(event.target.value))} className="input-field w-20" />
+                              <input aria-label="ID index" type="number" min={0} max={line.quantity} step={1} value={allocations[line.id]?.[index] ?? 0} onChange={event => updateAllocation(line.id, index, Number(event.target.value))} className="input-field w-20" />
                             </td>
                           ))}
                         </tr>

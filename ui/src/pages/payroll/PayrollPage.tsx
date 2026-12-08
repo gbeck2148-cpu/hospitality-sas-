@@ -191,7 +191,7 @@ export function PayrollPage() {
   };
 
   const handleSubmitFiling = async (id: string) => {
-    const submissionReference = await promptAction('Enter the authority or filing reference that confirms this payroll submission.', { title: 'Submit payroll filing', confirmLabel: 'Submit filing', placeholder: 'Submission reference', required: true });
+    const submissionReference = await promptAction('Enter the authority or filing reference that confirms this payroll submission.', { inputLabel: 'Payroll filing submission reference', title: 'Submit payroll filing', confirmLabel: 'Submit filing', placeholder: 'Submission reference', required: true });
     if (submissionReference === null) return;
     const trimmed = submissionReference.trim();
     if (!trimmed) { setFormError('Submission reference is required.'); return; }
@@ -358,15 +358,15 @@ export function PayrollPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Period Start</label><input type="date" value={form.periodStart} onChange={e => setForm({ ...form, periodStart: e.target.value })} className="input-field" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Period End</label><input type="date" value={form.periodEnd} onChange={e => setForm({ ...form, periodEnd: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Period Start<input type="date" value={form.periodStart} onChange={e => setForm({ ...form, periodStart: e.target.value })} className="input-field" /></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Period End<input type="date" value={form.periodEnd} onChange={e => setForm({ ...form, periodEnd: e.target.value })} className="input-field" /></label></div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Payroll Currency</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Payroll Currency
               <select value={form.currencyCode} onChange={e => setForm({ ...form, currencyCode: e.target.value })} className="input-field" required>
                 <option value="">Select a currency</option>
                 {(runCurrencies ?? []).map(currency => <option key={currency} value={currency}>{currency}</option>)}
-              </select>
+              </select></label>
               {runCurrenciesError && <p role="alert" className="mt-1 text-sm text-red-700">{String(runCurrenciesError)}</p>}
               <p className="mt-1 text-xs text-gray-500">Create separate runs for different currencies. FX uses approved rates effective on the period end.</p>
             </div>
@@ -383,8 +383,8 @@ export function PayrollPage() {
           <div className="space-y-4">
             {salaryPaymentError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{salaryPaymentError}</div>}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Payment Date</label>
-              <input type="date" value={paymentDate} onChange={event => setPaymentDate(event.target.value)} className="input-field" required />
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Payment Date
+              <input type="date" value={paymentDate} onChange={event => setPaymentDate(event.target.value)} className="input-field" required /></label>
             </div>
             <p className="text-sm text-gray-600">
               One dashboard action sends one payout per employee through the tenant's active configured provider. The payroll run is marked Paid only after all transfers are confirmed and its payment journal posts.

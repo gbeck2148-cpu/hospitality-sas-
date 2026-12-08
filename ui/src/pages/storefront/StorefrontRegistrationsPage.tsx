@@ -174,7 +174,7 @@ export function StorefrontRegistrationsPage() {
                               className="w-full border rounded-lg px-3 py-2 text-sm"
                               rows={2} maxLength={1000} placeholder="Reason (shown to the applicant's team, required)"
                               value={reason} onChange={(e) => setReason(e.target.value)}
-                            />
+                             aria-label="Reason (shown to the applicant's team, required)"/>
                             <div className="flex gap-2">
                               <button disabled={busyId === r.id || !reason.trim()} onClick={() => reject(r)}
                                 className="px-4 py-2 rounded-lg bg-red-600 text-white text-sm disabled:opacity-50">Confirm rejection</button>

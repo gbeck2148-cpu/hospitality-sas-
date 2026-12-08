@@ -1,5 +1,5 @@
 import { confirmAction } from '../../components/shared';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Receipt, Settings, CreditCard, FileText, RefreshCw, XCircle, AlertCircle, Boxes, ArrowLeftRight } from 'lucide-react';
 import { usePlatformAdminAuth } from '../../hooks/usePlatformAdminAuth';
 import { api } from '../../lib/api';
@@ -7,9 +7,57 @@ import type { SubscriptionPlan, TenantSubscription, SubscriptionInvoice, Platfor
 
 const API_BASE = '/api/v1';
 
+type BillingTabKey = 'subscriptions' | 'plans' | 'modules' | 'invoices' | 'transactions' | 'config';
+type BillingResourceKey = 'plans' | 'subscriptions' | 'invoices' | 'billingConfig' | 'settlementConfig' | 'modules' | 'bundles';
+
+const SHARED_BILLING_RESOURCES: BillingResourceKey[] = ['plans', 'subscriptions', 'modules', 'bundles'];
+const BILLING_TAB_RESOURCES: Record<BillingTabKey, BillingResourceKey[]> = {
+  subscriptions: ['subscriptions'],
+  plans: ['plans', 'modules', 'bundles'],
+  modules: ['plans', 'subscriptions', 'modules', 'bundles'],
+  invoices: ['invoices'],
+  transactions: ['invoices'],
+  config: ['billingConfig', 'settlementConfig'],
+};
+const BILLING_RESOURCE_PATHS: Record<BillingResourceKey, string> = {
+  plans: '/platform-admin/subscriptions/plans',
+  subscriptions: '/platform-admin/subscriptions',
+  invoices: '/platform-admin/subscriptions/invoices',
+  billingConfig: '/platform-admin/subscriptions/billing-config',
+  settlementConfig: '/platform-admin/subscriptions/billing-config/beneficiary',
+  modules: '/platform-admin/subscriptions/modules',
+  bundles: '/platform-admin/subscriptions/bundles',
+};
+const BILLING_RESOURCE_LABELS: Record<BillingResourceKey, string> = {
+  plans: 'Plans',
+  subscriptions: 'Subscriptions',
+  invoices: 'Invoices',
+  billingConfig: 'Billing config',
+  settlementConfig: 'Platform beneficiary',
+  modules: 'Modules',
+  bundles: 'Base bundles',
+};
+
+async function fetchBillingResource(resource: BillingResourceKey): Promise<unknown> {
+  const response = await api.fetchRaw(`${API_BASE}${BILLING_RESOURCE_PATHS[resource]}`, {
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (resource === 'billingConfig' && response.status === 404) return null;
+  if (!response.ok) {
+    const data = await response.json().catch(() => null) as { error?: unknown; message?: unknown } | null;
+    const details = typeof data?.error === 'string'
+      ? data.error
+      : typeof data?.message === 'string' ? data.message : `Request failed (${response.status})`;
+    throw new Error(`${BILLING_RESOURCE_LABELS[resource]}: ${details}`);
+  }
+  return response.json();
+}
+
 export function PlatformAdminBillingPage() {
   const { admin } = usePlatformAdminAuth();
-  const [activeTab, setActiveTab] = useState<'subscriptions' | 'plans' | 'modules' | 'invoices' | 'transactions' | 'config'>('subscriptions');
+  const headers = { 'Content-Type': 'application/json' };
+  const [activeTab, setActiveTab] = useState<BillingTabKey>('subscriptions');
+  const [visitedTabs, setVisitedTabs] = useState<Set<BillingTabKey>>(() => new Set(['subscriptions']));
   const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
   const [subscriptions, setSubscriptions] = useState<TenantSubscription[]>([]);
   const [invoices, setInvoices] = useState<SubscriptionInvoice[]>([]);
@@ -17,71 +65,104 @@ export function PlatformAdminBillingPage() {
   const [settlementConfig, setSettlementConfig] = useState<PlatformSettlementConfig | null>(null);
   const [modules, setModules] = useState<PlatformModuleCatalogItem[]>([]);
   const [bundles, setBundles] = useState<PlatformBundleCatalogItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadingResources, setLoadingResources] = useState<Set<BillingResourceKey>>(() => new Set(SHARED_BILLING_RESOURCES));
+  const [resourceErrors, setResourceErrors] = useState<Partial<Record<BillingResourceKey, string>>>({});
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-
-  const headers = { 'Content-Type': 'application/json' };
+  const loadedResources = useRef(new Set<BillingResourceKey>());
+  const inFlightResources = useRef(new Map<BillingResourceKey, { version: number; promise: Promise<unknown> }>());
+  const resourceVersions = useRef(new Map<BillingResourceKey, number>());
+  const lifecycleVersion = useRef(0);
 
   useEffect(() => {
-    loadAll();
-  }, [activeTab]);
+    const generation = ++lifecycleVersion.current;
+    void loadResources(SHARED_BILLING_RESOURCES, generation);
+    return () => { lifecycleVersion.current += 1; };
+  }, []);
 
-  async function loadAll() {
-    setLoading(true);
-    setError(null);
-    try {
-      const [plansRes, subsRes, invoicesRes, configRes, settlementRes, modulesRes, bundlesRes] = await Promise.all([
-        api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/plans`, { headers }),
-        api.fetchRaw(`${API_BASE}/platform-admin/subscriptions`, { headers }),
-        api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/invoices`, { headers }),
-        api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/billing-config`, { headers }),
-        api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/billing-config/beneficiary`, { headers }),
-        api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/modules`, { headers }),
-        api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/bundles`, { headers }),
-      ]);
-
-      if ([plansRes, subsRes, invoicesRes, configRes, settlementRes, modulesRes, bundlesRes].some(response => response.status === 401)) {
-        setLoading(false);
-        return;
-      }
-
-      const failures: string[] = [];
-      const readError = async (res: Response, label: string) => {
-        if (res.ok) return null;
-        if (res.status === 404 && label === 'Billing config') return null;
-        const data = await res.json().catch(() => ({}));
-        return `${label}: ${data.error || data.message || `Request failed (${res.status})`}`;
-      };
-
-      if (plansRes.ok) setPlans(await plansRes.json());
-      else failures.push((await readError(plansRes, 'Plans')) || 'Plans: failed to load');
-
-      if (subsRes.ok) setSubscriptions(await subsRes.json());
-      else failures.push((await readError(subsRes, 'Subscriptions')) || 'Subscriptions: failed to load');
-
-      if (invoicesRes.ok) setInvoices(await invoicesRes.json());
-      else failures.push((await readError(invoicesRes, 'Invoices')) || 'Invoices: failed to load');
-
-      if (configRes.ok) setBillingConfig(await configRes.json());
-      else {
-        setBillingConfig(null);
-        const configFailure = await readError(configRes, 'Billing config');
-        if (configFailure) failures.push(configFailure);
-      }
-      if (settlementRes.ok) setSettlementConfig(await settlementRes.json());
-      else failures.push((await readError(settlementRes, 'Platform beneficiary')) || 'Platform beneficiary: failed to load');
-      if (modulesRes.ok) setModules(await modulesRes.json());
-      else failures.push((await readError(modulesRes, 'Modules')) || 'Modules: failed to load');
-      if (bundlesRes.ok) setBundles(await bundlesRes.json());
-      else failures.push((await readError(bundlesRes, 'Base bundles')) || 'Base bundles: failed to load');
-
-      if (failures.length) setError(failures.join('\n'));
-    } catch (e: any) {
-      setError(e?.message || 'Failed to load billing data.');
+  function applyResource(resource: BillingResourceKey, data: unknown) {
+    switch (resource) {
+      case 'plans': setPlans(data as SubscriptionPlan[]); break;
+      case 'subscriptions': setSubscriptions(data as TenantSubscription[]); break;
+      case 'invoices': setInvoices(data as SubscriptionInvoice[]); break;
+      case 'billingConfig': setBillingConfig(data as PlatformBillingConfig | null); break;
+      case 'settlementConfig': setSettlementConfig(data as PlatformSettlementConfig); break;
+      case 'modules': setModules(data as PlatformModuleCatalogItem[]); break;
+      case 'bundles': setBundles(data as PlatformBundleCatalogItem[]); break;
     }
-    setLoading(false);
+  }
+
+  function getResourceRequest(resource: BillingResourceKey, force: boolean) {
+    const current = inFlightResources.current.get(resource);
+    if (current && !force) return current;
+
+    const version = (resourceVersions.current.get(resource) ?? 0) + 1;
+    resourceVersions.current.set(resource, version);
+    const request = { version, promise: fetchBillingResource(resource) };
+    inFlightResources.current.set(resource, request);
+    return request;
+  }
+
+  async function loadResources(resources: readonly BillingResourceKey[], generation = lifecycleVersion.current, force = false) {
+    if (generation !== lifecycleVersion.current) return;
+    const needed = [...new Set(resources)].filter(resource => force || !loadedResources.current.has(resource));
+    if (!needed.length) return;
+
+    const requests = needed.map(resource => ({ resource, ...getResourceRequest(resource, force) }));
+    setLoadingResources(current => new Set([...current, ...needed]));
+    setResourceErrors(current => {
+      const next = { ...current };
+      requests.forEach(({ resource, version }) => {
+        if (resourceVersions.current.get(resource) === version) delete next[resource];
+      });
+      return next;
+    });
+
+    const results = await Promise.allSettled(requests.map(request => request.promise));
+    requests.forEach(request => {
+      const current = inFlightResources.current.get(request.resource);
+      if (current?.version === request.version && current.promise === request.promise) {
+        inFlightResources.current.delete(request.resource);
+      }
+    });
+    if (generation !== lifecycleVersion.current) return;
+
+    const completed: BillingResourceKey[] = [];
+    const errors: Partial<Record<BillingResourceKey, string>> = {};
+    results.forEach((result, index) => {
+      const request = requests[index];
+      if (!request || resourceVersions.current.get(request.resource) !== request.version) return;
+      completed.push(request.resource);
+      if (result.status === 'fulfilled') {
+        applyResource(request.resource, result.value);
+        loadedResources.current.add(request.resource);
+      } else {
+        errors[request.resource] = result.reason instanceof Error
+          ? result.reason.message
+          : String(result.reason);
+      }
+    });
+
+    setLoadingResources(current => {
+      const next = new Set(current);
+      completed.forEach(resource => next.delete(resource));
+      return next;
+    });
+    setResourceErrors(current => {
+      const next = { ...current };
+      completed.forEach(resource => {
+        const error = errors[resource];
+        if (error) next[resource] = error;
+        else delete next[resource];
+      });
+      return next;
+    });
+  }
+
+  function activateTab(tab: BillingTabKey) {
+    setActiveTab(tab);
+    setVisitedTabs(current => new Set(current).add(tab));
+    void loadResources(BILLING_TAB_RESOURCES[tab]);
   }
 
   async function cancelSubscription(subscriptionId: string) {
@@ -94,7 +175,7 @@ export function PlatformAdminBillingPage() {
       });
       if (res.ok) {
         setActionMessage('Subscription cancelled.');
-        loadAll();
+        await loadResources(['subscriptions'], lifecycleVersion.current, true);
       } else {
         const data = await res.json().catch(() => ({}));
         setActionError(data.error || data.message || 'Failed to cancel subscription.');
@@ -114,7 +195,7 @@ export function PlatformAdminBillingPage() {
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setActionMessage(data.message || 'Payment processed.');
-        loadAll();
+        await loadResources(['subscriptions'], lifecycleVersion.current, true);
       } else {
         setActionError(data.error || data.message || 'Failed to renew subscription.');
       }
@@ -139,13 +220,13 @@ export function PlatformAdminBillingPage() {
         return;
       }
       setActionMessage(data.message || 'Payment reconciled.');
-      await loadAll();
+      await loadResources(['invoices', 'subscriptions'], lifecycleVersion.current, true);
     } catch (e: any) {
       setActionError(e?.message || 'Failed to reconcile subscription payment.');
     }
   }
 
-  const tabs = [
+  const tabs: { key: BillingTabKey; label: string; icon: React.ReactNode }[] = [
     { key: 'subscriptions', label: 'Subscriptions', icon: <CreditCard size={16} /> },
     { key: 'plans', label: 'Plans', icon: <Receipt size={16} /> },
     { key: 'modules', label: 'Modules & Entitlements', icon: <Boxes size={16} /> },
@@ -153,6 +234,10 @@ export function PlatformAdminBillingPage() {
     { key: 'transactions', label: 'Transactions', icon: <ArrowLeftRight size={16} /> },
     { key: 'config', label: 'Billing Config', icon: <Settings size={16} /> },
   ];
+
+  const updateInvoicesFromTransactions = async () => {
+    await loadResources(['invoices'], lifecycleVersion.current, true);
+  };
 
   return (
     <div className="space-y-6">
@@ -181,12 +266,6 @@ export function PlatformAdminBillingPage() {
         </div>
       </div>
 
-      {error && (
-        <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-xl">
-          <p className="text-sm font-medium text-red-800">Could not load some billing data</p>
-          <p className="mt-1 text-sm text-red-700 whitespace-pre-wrap wrap-break-word">{error}</p>
-        </div>
-      )}
       {actionError && (
         <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-xl">
           <p className="text-sm font-medium text-red-800">Action failed</p>
@@ -206,9 +285,9 @@ export function PlatformAdminBillingPage() {
             type="button"
             role="tab"
             aria-selected={activeTab === tab.key}
-            aria-controls="billing-tabpanel"
+            aria-controls={`billing-tabpanel-${tab.key}`}
             tabIndex={activeTab === tab.key ? 0 : -1}
-            onClick={() => setActiveTab(tab.key as any)}
+            onClick={() => activateTab(tab.key)}
             onKeyDown={event => {
               const nextIndex = event.key === 'ArrowRight' ? (index + 1) % tabs.length
                 : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length
@@ -217,7 +296,7 @@ export function PlatformAdminBillingPage() {
               event.preventDefault();
               const nextTab = tabs[nextIndex];
               if (!nextTab) return;
-              setActiveTab(nextTab.key as any);
+              activateTab(nextTab.key);
               document.getElementById(`billing-tab-${nextTab.key}`)?.focus();
             }}
             className="workspace-tab"
@@ -228,36 +307,82 @@ export function PlatformAdminBillingPage() {
         ))}
       </div>
 
-      <div id="billing-tabpanel" role="tabpanel" aria-labelledby={`billing-tab-${activeTab}`} tabIndex={0} className="min-w-0">
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <RefreshCw className="animate-spin text-indigo-500" size={24} />
-        </div>
-      ) : (
-        <>
-          {activeTab === 'subscriptions' && (
-            <SubscriptionsTab
-              subscriptions={subscriptions}
-              onCancel={cancelSubscription}
-              onRenew={renewSubscription}
-            />
-          )}
-          {activeTab === 'plans' && <PlansTab plans={plans} modules={modules} bundles={bundles} onChanged={loadAll} />}
-          {activeTab === 'modules' && <ModulesTab modules={modules} bundles={bundles} plans={plans} subscriptions={subscriptions} onChanged={loadAll} />}
-          {activeTab === 'invoices' && <InvoicesTab invoices={invoices} onReconcile={reconcileInvoice} />}
-          {activeTab === 'transactions' && <PlatformSettlementPanel />}
-          {activeTab === 'config' && (
-            <BillingConfigTab
-              config={billingConfig}
-              settlementConfig={settlementConfig}
-              readOnly={admin?.role === 'SupportViewer'}
-              onSaved={loadAll}
-              onBeneficiarySaved={setSettlementConfig}
-            />
-          )}
-        </>
-      )}
-      </div>
+      {tabs.map(tab => {
+        const resources = BILLING_TAB_RESOURCES[tab.key];
+        const isLoading = resources.some(resource => loadingResources.has(resource));
+        const errors = resources.map(resource => resourceErrors[resource]).filter((message): message is string => !!message);
+        return (
+          <div
+            key={tab.key}
+            id={`billing-tabpanel-${tab.key}`}
+            role="tabpanel"
+            aria-labelledby={`billing-tab-${tab.key}`}
+            tabIndex={activeTab === tab.key ? 0 : -1}
+            hidden={activeTab !== tab.key}
+            className="min-w-0"
+          >
+            {visitedTabs.has(tab.key) && isLoading && (
+              <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+                <RefreshCw className="animate-spin text-indigo-500" size={20} />
+                Loading {tab.label.toLowerCase()}…
+              </div>
+            )}
+            {visitedTabs.has(tab.key) && !isLoading && errors.length > 0 && (
+              <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4">
+                <p className="text-sm font-medium text-red-800">Could not load {tab.label.toLowerCase()}</p>
+                <ul className="mt-1 whitespace-pre-wrap text-sm text-red-700">
+                  {errors.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}
+                </ul>
+                <button type="button" className="mt-3 inline-flex items-center gap-2 text-sm font-medium text-red-800 hover:underline" onClick={() => void loadResources(resources)}>
+                  <RefreshCw size={14} aria-hidden="true" /> Retry
+                </button>
+              </div>
+            )}
+            {visitedTabs.has(tab.key) && !isLoading && errors.length === 0 && (
+              <>
+                {tab.key === 'subscriptions' && (
+                  <SubscriptionsTab
+                    subscriptions={subscriptions}
+                    onCancel={cancelSubscription}
+                    onRenew={renewSubscription}
+                  />
+                )}
+                {tab.key === 'plans' && (
+                  <PlansTab plans={plans} modules={modules} bundles={bundles} onChanged={() => {
+                    void loadResources(['plans'], lifecycleVersion.current, true);
+                  }} />
+                )}
+                {tab.key === 'modules' && (
+                  <ModulesTab
+                    modules={modules}
+                    bundles={bundles}
+                    plans={plans}
+                    subscriptions={subscriptions}
+                    onChanged={resource => { void loadResources([resource], lifecycleVersion.current, true); }}
+                  />
+                )}
+                {tab.key === 'invoices' && <InvoicesTab invoices={invoices} onReconcile={reconcileInvoice} />}
+                {tab.key === 'transactions' && (
+                  <PlatformSettlementPanel
+                    active={activeTab === 'transactions'}
+                    invoices={invoices}
+                    onInvoicesUpdated={updateInvoicesFromTransactions}
+                  />
+                )}
+                {tab.key === 'config' && (
+                  <BillingConfigTab
+                    config={billingConfig}
+                    settlementConfig={settlementConfig}
+                    readOnly={admin?.role === 'SupportViewer'}
+                    onSaved={() => { void loadResources(['billingConfig'], lifecycleVersion.current, true); }}
+                    onBeneficiarySaved={setSettlementConfig}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -569,7 +694,7 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
 
         <form onSubmit={handleSave} className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Plan key</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Plan key
             <input
               type="text"
               required
@@ -577,11 +702,11 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               onChange={e => setForm(f => ({ ...f, planKey: e.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               placeholder="e.g. starter"
-            />
+            /></label>
             <p className="mt-1 text-xs text-slate-400">Unique identifier (stored in lowercase).</p>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Display name</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Display name
             <input
               type="text"
               required
@@ -589,20 +714,20 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               onChange={e => setForm(f => ({ ...f, displayName: e.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               placeholder="e.g. Starter"
-            />
+            /></label>
           </div>
           <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-slate-700 mb-1">Description</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Description
             <textarea
               value={form.description}
               onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               rows={2}
               placeholder="Optional short description"
-            />
+            /></label>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Plan access type</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Plan access type
             <select
               value={form.planType}
               onChange={event => {
@@ -621,11 +746,11 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
             >
               <option value="paid">Paid package</option>
               <option value="free">Free plan</option>
-            </select>
+            </select></label>
             <p className="mt-1 text-xs text-slate-500">Free plans stay active until changed or canceled. Paid access requires confirmed payment unless a trial is started.</p>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Trial duration (days)</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Trial duration (days)
             <input
               type="number"
               min="1"
@@ -636,11 +761,11 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               onChange={event => setForm(current => ({ ...current, trialDays: event.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm disabled:bg-slate-50 disabled:text-slate-400"
               placeholder="No trial"
-            />
+            /></label>
             <p className="mt-1 text-xs text-slate-500">Optional, one trial per tenant for this package. New paid packages default to 14 days.</p>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Monthly price</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Monthly price
             <input
               type="number"
               min="0"
@@ -650,10 +775,10 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               onChange={e => setForm(f => ({ ...f, monthlyPrice: e.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-400"
               placeholder={form.planType === 'free' ? '0' : 'Set price later'}
-            />
+            /></label>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Annual price</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Annual price
             <input
               type="number"
               min="0"
@@ -663,10 +788,10 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               onChange={e => setForm(f => ({ ...f, annualPrice: e.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 disabled:bg-slate-50 disabled:text-slate-400"
               placeholder={form.planType === 'free' ? '0' : 'Optional'}
-            />
+            /></label>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Discount type</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Discount type
             <select
               value={form.discountType}
               disabled={form.planType === 'free'}
@@ -680,13 +805,12 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               <option value="none">No discount</option>
               <option value="percentage">Percentage</option>
               <option value="fixed">Fixed amount</option>
-            </select>
+            </select></label>
           </div>
           {form.discountType !== 'none' && (
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 {form.discountType === 'percentage' ? 'Discount percentage' : 'Discount amount'}
-              </label>
               <input
                 type="number"
                 min="0"
@@ -696,12 +820,12 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
                 value={form.discountValue}
                 onChange={event => setForm(current => ({ ...current, discountValue: event.target.value }))}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
-              />
+              /></label>
               <p className="mt-1 text-xs text-slate-500">Applies to the base plan price for each billing cycle, not separately billed add-ons.</p>
             </div>
           )}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Currency</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Currency
             <input
               type="text"
               required
@@ -711,10 +835,10 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               onChange={e => setForm(f => ({ ...f, currency: e.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               placeholder="ISO 4217 code"
-            />
+            /></label>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Sort order</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Sort order
             <input
               type="number"
               step="1"
@@ -722,10 +846,10 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               onChange={e => setForm(f => ({ ...f, sortOrder: e.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               placeholder="0"
-            />
+            /></label>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Max venues</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Max venues
             <input
               type="number"
               min="1"
@@ -734,10 +858,10 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               onChange={e => setForm(f => ({ ...f, maxVenues: e.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               placeholder="Leave blank for unlimited"
-            />
+            /></label>
           </div>
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Max staff</label>
+            <label className="block text-sm font-medium text-slate-700 mb-1">Max staff
             <input
               type="number"
               min="1"
@@ -746,11 +870,11 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               onChange={e => setForm(f => ({ ...f, maxStaff: e.target.value }))}
               className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
               placeholder="Leave blank for unlimited"
-            />
+            /></label>
           </div>
           {editingPlanId && (
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Plan status</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Plan status
               <select
                 value={form.isActive ? 'active' : 'archived'}
                 onChange={event => setForm(current => ({ ...current, isActive: event.target.value === 'active' }))}
@@ -758,7 +882,7 @@ function PlansTab({ plans, modules, bundles, onChanged }: {
               >
                 <option value="active">Active — offered to new subscribers</option>
                 <option value="archived">Archived — hidden from new subscribers</option>
-              </select>
+              </select></label>
             </div>
           )}
           <div className="md:col-span-2">
@@ -987,7 +1111,7 @@ function InvoicesTab({
                               placeholder="External reference (optional)"
                               value={externalReferences[inv.id] ?? ''}
                               onChange={event => setExternalReferences(current => ({ ...current, [inv.id]: event.target.value }))}
-                            />
+                             aria-label="External reference (optional)"/>
                             <button
                               type="button"
                               className="self-start rounded bg-emerald-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
@@ -1022,7 +1146,7 @@ function InvoicesTab({
 function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
   modules: PlatformModuleCatalogItem[]; bundles: PlatformBundleCatalogItem[];
   plans: SubscriptionPlan[]; subscriptions: TenantSubscription[];
-  onChanged: () => void;
+  onChanged: (resource: BillingResourceKey) => void;
 }) {
   const headers = { 'Content-Type': 'application/json' };
   const [planId, setPlanId] = useState('');
@@ -1036,10 +1160,13 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
   const [tenantModuleSubs, setTenantModuleSubs] = useState<TenantModuleSubscriptionItem[]>([]);
   const [entitlements, setEntitlements] = useState<TenantEntitlementsResult | null>(null);
   const [usage, setUsage] = useState<TenantUsageSummaryItem[]>([]);
+  const [tenantDetailsLoading, setTenantDetailsLoading] = useState(false);
+  const [tenantDetailsError, setTenantDetailsError] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [addonRequests, setAddonRequests] = useState<TenantAddonRequestItem[]>([]);
   const [priceDrafts, setPriceDrafts] = useState<Record<string, { monthly: string; annual: string; currency: string }>>({});
+  const tenantDetailsVersion = useRef(0);
   const selectedTenantSubscription = subscriptions.find(subscription =>
     subscription.tenantId === tenantId && subscription.status === 'active');
   const selectedTenantPlan = subscriptions.find(subscription =>
@@ -1068,39 +1195,69 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
   }, [planId, plans, bundles]);
   useEffect(() => { if (subscriptions[0] && !tenantId) setTenantId(subscriptions[0].tenantId); }, [subscriptions, tenantId]);
   useEffect(() => {
+    let active = true;
     void api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/addon-requests`, { headers })
       .then(async response => {
         if (!response.ok) throw new Error(`Could not load add-on requests (${response.status}).`);
-        setAddonRequests(await response.json());
+        return response.json() as Promise<TenantAddonRequestItem[]>;
       })
-      .catch(error => setMsg(error instanceof Error ? error.message : 'Could not load add-on requests.'));
+      .then(items => { if (active) setAddonRequests(items); })
+      .catch(error => { if (active) setMsg(error instanceof Error ? error.message : 'Could not load add-on requests.'); });
+    return () => { active = false; };
   }, []);
 
   const loadTenantDetails = async (tid: string) => {
+    const version = ++tenantDetailsVersion.current;
     if (!tid) {
       setTenantModuleSubs([]);
       setEntitlements(null);
       setUsage([]);
+      setTenantDetailsError('');
+      setTenantDetailsLoading(false);
       return;
     }
-    const [eRes, uRes, mRes] = await Promise.all([
-      api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/tenants/${tid}/entitlements`, { headers }),
-      api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/tenants/${tid}/usage`, { headers }),
-      api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/tenants/${tid}/module-subscriptions`, { headers }),
+    setTenantDetailsLoading(true);
+    setTenantDetailsError('');
+    const fetchTenantData = async <T,>(path: string, label: string): Promise<T> => {
+      const response = await api.fetchRaw(`${API_BASE}${path}`, { headers });
+      if (!response.ok) throw new Error(`${label} (${response.status}).`);
+      return response.json() as Promise<T>;
+    };
+    const results = await Promise.allSettled([
+      fetchTenantData<TenantEntitlementsResult>(`/platform-admin/subscriptions/tenants/${tid}/entitlements`, 'Could not load tenant entitlements'),
+      fetchTenantData<TenantUsageSummaryItem[]>(`/platform-admin/subscriptions/tenants/${tid}/usage`, 'Could not load tenant usage'),
+      fetchTenantData<TenantModuleSubscriptionItem[]>(`/platform-admin/subscriptions/tenants/${tid}/module-subscriptions`, 'Could not load tenant module subscriptions'),
     ]);
-    if (eRes.ok) setEntitlements(await eRes.json());
-    if (uRes.ok) setUsage(await uRes.json());
-    if (mRes.ok) setTenantModuleSubs(await mRes.json());
+    if (version !== tenantDetailsVersion.current) return;
+    const failures: string[] = [];
+    if (results[0]?.status === 'fulfilled') setEntitlements(results[0].value);
+    else failures.push(results[0]?.reason instanceof Error ? results[0].reason.message : 'Could not load tenant entitlements.');
+    if (results[1]?.status === 'fulfilled') setUsage(results[1].value);
+    else failures.push(results[1]?.reason instanceof Error ? results[1].reason.message : 'Could not load tenant usage.');
+    if (results[2]?.status === 'fulfilled') setTenantModuleSubs(results[2].value);
+    else failures.push(results[2]?.reason instanceof Error ? results[2].reason.message : 'Could not load tenant module subscriptions.');
+    setTenantDetailsError(failures.join('\n'));
+    setTenantDetailsLoading(false);
   };
-  useEffect(() => { void loadTenantDetails(tenantId); }, [tenantId]);
+  useEffect(() => {
+    void loadTenantDetails(tenantId);
+    return () => { tenantDetailsVersion.current += 1; };
+  }, [tenantId]);
 
   const savePlanModules = async () => {
     if (!planId) return; setBusy(true); setMsg(null);
     const res = await api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/plans/${planId}/entitlements`, {
       method: 'PUT', headers, body: JSON.stringify({ moduleKeys: planModuleKeys, bundleKeys: planBundleKeys }),
     });
-    setMsg(res.ok ? 'Plan entitlements updated.' : `Error: ${(await res.json().catch(() => ({}))).error || res.status}`);
-    setBusy(false); onChanged();
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setMsg(`Error: ${data.error || res.status}`);
+      setBusy(false);
+      return;
+    }
+    setMsg('Plan entitlements updated.');
+    setBusy(false);
+    onChanged('plans');
   };
   const saveBundleModules = async () => {
     if (!bundleKey) return;
@@ -1120,7 +1277,7 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || `Could not save bundle modules (${response.status}).`);
       setMsg(`${bundles.find(bundle => bundle.bundleKey === bundleKey)?.displayName || bundleKey} services updated.`);
-      onChanged();
+      onChanged('bundles');
     } catch (error) {
       setMsg(`Error: ${error instanceof Error ? error.message : 'Could not save bundle modules.'}`);
     } finally {
@@ -1140,7 +1297,7 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
       const requestsResponse = await api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/addon-requests`, { headers });
       if (!requestsResponse.ok) throw new Error(`Could not refresh add-on requests (${requestsResponse.status}).`);
       setAddonRequests(await requestsResponse.json());
-      onChanged();
+      onChanged('subscriptions');
     } catch (error) {
       setMsg(`Error: ${error instanceof Error ? error.message : 'Could not review add-on request.'}`);
     } finally {
@@ -1155,13 +1312,24 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
       setBusy(false);
       return;
     }
-    const res = await api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/tenants/${tenantId}/module-subscriptions`, {
-      method: 'PUT',
-      headers,
-      body: JSON.stringify({ moduleKey, billingCycle: selectedTenantSubscription?.billingCycle ?? addonCycle, source: 'addon' }),
-    });
-    setMsg(res.ok ? 'Tenant module add-on scheduled for the next billing period.' : `Error: ${(await res.json().catch(() => ({}))).error || res.status}`);
-    setBusy(false); onChanged(); await loadTenantDetails(tenantId);
+    try {
+      const res = await api.fetchRaw(`${API_BASE}/platform-admin/subscriptions/tenants/${tenantId}/module-subscriptions`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ moduleKey, billingCycle: selectedTenantSubscription?.billingCycle ?? addonCycle, source: 'addon' }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Request failed (${res.status})`);
+      }
+      setMsg('Tenant module add-on scheduled for the next billing period.');
+      onChanged('subscriptions');
+      await loadTenantDetails(tenantId);
+    } catch (error) {
+      setMsg(`Error: ${error instanceof Error ? error.message : 'Could not schedule tenant module add-on.'}`);
+    } finally {
+      setBusy(false);
+    }
   };
   const updatePriceDraft = (
     module: PlatformModuleCatalogItem,
@@ -1203,7 +1371,7 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || `Could not save module pricing (${response.status}).`);
       setMsg(`${module.displayName} pricing saved. Existing subscriptions retain their agreed amount.`);
-      onChanged();
+      onChanged('modules');
     } catch (error) {
       setMsg(`Error: ${error instanceof Error ? error.message : 'Could not save module pricing.'}`);
     } finally {
@@ -1214,6 +1382,8 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
   return (
     <div className="space-y-6">
       {msg && <div role={msg.startsWith('Error') ? 'alert' : 'status'} className={`p-3 rounded-lg text-sm ${msg.startsWith('Error') ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>{msg}</div>}
+      {tenantDetailsLoading && <p role="status" className="text-sm text-slate-500">Loading selected tenant details…</p>}
+      {tenantDetailsError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"><p className="whitespace-pre-wrap">{tenantDetailsError}</p><button type="button" className="mt-2 font-medium underline" disabled={tenantDetailsLoading} onClick={() => void loadTenantDetails(tenantId)}>Retry tenant details</button></div>}
       <div className="bg-white rounded-xl border border-slate-200 p-6">
         <h3 className="text-lg font-semibold text-slate-800">Module catalog</h3>
         <p className="text-sm text-slate-500 mb-4">DB-backed modules/add-ons seeded from the billing matrix. Usage is tracked/reported; base/add-on charges only.</p>
@@ -1231,9 +1401,9 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
                   <tr key={module.id}>
                     <td className="px-3 py-2"><div className="font-medium text-slate-800">{module.displayName}</div><div className="text-xs text-slate-400">{module.moduleKey}</div></td>
                     <td className="px-3 py-2 text-slate-600">{module.category} · {module.isAddon ? 'Add-on' : 'Core'}</td>
-                    <td className="px-3 py-2"><input aria-label={`${module.displayName} monthly price`} className="w-28 rounded border border-slate-300 px-2 py-1" type="number" min="0" step="0.01" value={draft.monthly} onChange={event => updatePriceDraft(module, 'monthly', event.target.value)} /></td>
-                    <td className="px-3 py-2"><input aria-label={`${module.displayName} annual price`} className="w-28 rounded border border-slate-300 px-2 py-1" type="number" min="0" step="0.01" value={draft.annual} onChange={event => updatePriceDraft(module, 'annual', event.target.value)} /></td>
-                    <td className="px-3 py-2"><input aria-label={`${module.displayName} currency`} className="w-20 rounded border border-slate-300 px-2 py-1 uppercase" maxLength={3} value={draft.currency} onChange={event => updatePriceDraft(module, 'currency', event.target.value)} /></td>
+                    <td className="px-3 py-2"><input aria-label={`Monthly price for ${module.displayName}`} className="w-28 rounded border border-slate-300 px-2 py-1" type="number" min="0" step="0.01" value={draft.monthly} onChange={event => updatePriceDraft(module, 'monthly', event.target.value)} /></td>
+                    <td className="px-3 py-2"><input aria-label={`Annual price for ${module.displayName}`} className="w-28 rounded border border-slate-300 px-2 py-1" type="number" min="0" step="0.01" value={draft.annual} onChange={event => updatePriceDraft(module, 'annual', event.target.value)} /></td>
+                    <td className="px-3 py-2"><input aria-label={`Currency for ${module.displayName}`} className="w-20 rounded border border-slate-300 px-2 py-1 uppercase" maxLength={3} value={draft.currency} onChange={event => updatePriceDraft(module, 'currency', event.target.value)} /></td>
                     <td className="px-3 py-2">{module.usageUnit || '—'}</td>
                     <td className="px-3 py-2 text-right"><button type="button" disabled={busy} onClick={() => void saveModulePricing(module)} className="rounded bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save'}</button></td>
                   </tr>
@@ -1270,7 +1440,7 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
                     <td className="px-3 py-2">{module.defaultMonthlyPrice == null ? '—' : `${module.currency} ${module.defaultMonthlyPrice}`}</td>
                     <td className="px-3 py-2">
                       <select
-                        aria-label={`${module.displayName} package treatment`}
+                        aria-label={`Bundle inclusion for ${module.displayName}`}
                         className="px-2 py-1 border border-slate-200 rounded-md"
                         value={bundleSelections[module.moduleKey] ? 'included' : 'addon'}
                         onChange={event => setBundleSelections(current => ({
@@ -1293,7 +1463,7 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
         <h3 className="text-lg font-semibold text-slate-800">Plan entitlements</h3>
         <p className="text-sm text-slate-500">Build a named tier from one or more base bundles; their default modules are included automatically.</p>
         <div className="flex gap-3 items-center">
-          <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm" value={planId} onChange={e => setPlanId(e.target.value)}>
+          <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm" value={planId} onChange={e => setPlanId(e.target.value)} aria-label="Plan ID">
             {plans.map(p => <option key={p.id} value={p.id}>{p.displayName} ({p.planKey})</option>)}
           </select>
           <button disabled={busy || !planId} onClick={savePlanModules} className="px-3 py-2 bg-indigo-600 text-white text-sm rounded-lg disabled:opacity-50">Save plan modules</button>
@@ -1352,15 +1522,15 @@ function ModulesTab({ modules, bundles, plans, subscriptions, onChanged }: {
       <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
         <h3 className="text-lg font-semibold text-slate-800">Tenant add-ons & entitlements</h3>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm" value={tenantId} onChange={e => setTenantId(e.target.value)}>
+          <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm" value={tenantId} onChange={e => setTenantId(e.target.value)} aria-label="Tenant ID">
             <option value="">Select tenant</option>
             {subscriptions.map(s => <option key={s.tenantId} value={s.tenantId}>{s.tenantName}</option>)}
           </select>
-          <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm" value={addonModuleId} onChange={e => setAddonModuleId(e.target.value)}>
+          <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm" value={addonModuleId} onChange={e => setAddonModuleId(e.target.value)} aria-label="Add-on module">
             <option value="">Select add-on module</option>
             {modules.filter(m => m.isAddon).map(m => <option key={m.id} value={m.id}>{m.displayName}</option>)}
           </select>
-          <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm" value={selectedTenantSubscription?.billingCycle ?? addonCycle} disabled={!!selectedTenantSubscription} onChange={e => setAddonCycle(e.target.value as 'monthly' | 'annual')}>
+          <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm" value={selectedTenantSubscription?.billingCycle ?? addonCycle} disabled={!!selectedTenantSubscription} onChange={e => setAddonCycle(e.target.value as 'monthly' | 'annual')} aria-label="Billing Cycle addon Cycle">
             <option value="monthly">Monthly</option><option value="annual">Annual</option>
           </select>
           <button disabled={busy || !tenantId || !addonModuleId} onClick={assignAddon} className="px-3 py-2 bg-indigo-600 text-white text-sm rounded-lg disabled:opacity-50">Assign add-on</button>
@@ -1737,25 +1907,25 @@ function BillingConfigTab({
           </label>
           <h4 className="text-sm font-semibold text-slate-800">Platform {form.provider} credentials</h4>
           {isEganow && <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Production API Base URL</label>
-            <input type="url" value={form.apiBaseUrl} onChange={e => setForm(f => ({ ...f, apiBaseUrl: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder="https://your-production-eganow-host" />
+            <label className="block text-sm font-medium text-slate-700 mb-1">Production API Base URL
+            <input type="url" value={form.apiBaseUrl} onChange={e => setForm(f => ({ ...f, apiBaseUrl: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder="https://your-production-eganow-host" /></label>
             <p className="text-xs text-slate-400 mt-1">Use the production host from your Eganow merchant documentation. Sandbox hosts are rejected.</p>
           </div>}
           {form.provider !== 'paystack' && <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">{isHubtel ? 'Hubtel API ID' : 'Eganow API Username'}</label>
-            <input type="text" value={form.apiUsername} onChange={e => setForm(f => ({ ...f, apiUsername: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder={isHubtel ? 'Hubtel API ID' : 'Eganow API username'} />
+            <label className="block text-sm font-medium text-slate-700 mb-1">{isHubtel ? 'Hubtel API ID' : 'Eganow API Username'}
+            <input type="text" value={form.apiUsername} onChange={e => setForm(f => ({ ...f, apiUsername: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder={isHubtel ? 'Hubtel API ID' : 'Eganow API username'} /></label>
           </div>}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">{form.provider === 'paystack' ? 'Paystack Secret Key' : isHubtel ? 'Hubtel API Key' : 'Eganow API Password'}</label>
-            <input type="password" value={form.apiPassword} onChange={e => setForm(f => ({ ...f, apiPassword: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder={selectedProviderConfigured && config?.hasApiPassword ? 'Leave blank to keep current' : `Enter ${form.provider} secret`} autoComplete="new-password" />
+            <label className="block text-sm font-medium text-slate-700 mb-1">{form.provider === 'paystack' ? 'Paystack Secret Key' : isHubtel ? 'Hubtel API Key' : 'Eganow API Password'}
+            <input type="password" value={form.apiPassword} onChange={e => setForm(f => ({ ...f, apiPassword: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder={selectedProviderConfigured && config?.hasApiPassword ? 'Leave blank to keep current' : `Enter ${form.provider} secret`} autoComplete="new-password" /></label>
           </div>
           {form.provider !== 'paystack' && <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">{isHubtel ? 'Hubtel collection account number' : 'Eganow x-Auth'}</label>
-            <input type="text" value={form.merchantCode} onChange={e => setForm(f => ({ ...f, merchantCode: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder={isHubtel ? 'Collection account number' : 'Eganow x-Auth value'} autoComplete="off" />
+            <label className="block text-sm font-medium text-slate-700 mb-1">{isHubtel ? 'Hubtel collection account number' : 'Eganow x-Auth'}
+            <input type="text" value={form.merchantCode} onChange={e => setForm(f => ({ ...f, merchantCode: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder={isHubtel ? 'Collection account number' : 'Eganow x-Auth value'} autoComplete="off" /></label>
           </div>}
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Webhook URL</label>
-            <input type="url" value={form.webhookUrl} onChange={e => setForm(f => ({ ...f, webhookUrl: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder={`https://your-domain.com/api/v1/platform-admin/subscriptions/webhook/${form.provider}`} />
+            <label className="block text-sm font-medium text-slate-700 mb-1">Webhook URL
+            <input type="url" value={form.webhookUrl} onChange={e => setForm(f => ({ ...f, webhookUrl: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" placeholder={`https://your-domain.com/api/v1/platform-admin/subscriptions/webhook/${form.provider}`} /></label>
             <p className="text-xs text-slate-400 mt-1">Register this provider-specific URL for both collection and payout events.</p>
           </div>
           {isHubtel && <label className="block text-sm font-medium text-slate-700">
@@ -1782,19 +1952,19 @@ function BillingConfigTab({
           </label>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Entitlement UI mode</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Entitlement UI mode
               <select value={form.entitlementUiMode} onChange={e => setForm(f => ({ ...f, entitlementUiMode: e.target.value as 'hide' | 'lock' }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm">
                 <option value="hide">Hide locked modules</option>
                 <option value="lock">Show locked modules with lock/CTA</option>
-              </select>
+              </select></label>
               <p className="text-xs text-slate-400 mt-1">Controls tenant navigation behavior. API enforcement always applies.</p>
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Usage billing mode</label>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Usage billing mode
               <select value={form.usageBillingMode} onChange={e => setForm(f => ({ ...f, usageBillingMode: e.target.value as 'tracked_only' | 'bill_overage' }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm">
                 <option value="tracked_only">Tracked only (not auto-charged)</option>
                 <option value="bill_overage">Bill overage (reserved, currently tracked only)</option>
-              </select>
+              </select></label>
               <p className="text-xs text-slate-400 mt-1">Overage charging is reserved; current runtime keeps usage non-billable.</p>
             </div>
           </div>
@@ -1859,12 +2029,21 @@ export function PlatformAdminTransactionsPage() {
   return <PlatformSettlementPanel />;
 }
 
-function PlatformSettlementPanel() {
+function PlatformSettlementPanel({
+  active = true,
+  invoices: providedInvoices,
+  onInvoicesUpdated,
+}: {
+  active?: boolean;
+  invoices?: SubscriptionInvoice[];
+  onInvoicesUpdated?: () => Promise<void>;
+} = {}) {
   const [config, setConfig] = useState<PlatformBillingConfig | null>(null);
   const [balances, setBalances] = useState<PlatformSettlementBalances | null>(null);
   const [payouts, setPayouts] = useState<PlatformSettlementPayout[]>([]);
   const [transfers, setTransfers] = useState<PlatformSettlementTransfer[]>([]);
-  const [invoices, setInvoices] = useState<SubscriptionInvoice[]>([]);
+  const [localInvoices, setLocalInvoices] = useState<SubscriptionInvoice[]>([]);
+  const invoices = providedInvoices ?? localInvoices;
   const [transferAmount, setTransferAmount] = useState('');
   const [payoutAmount, setPayoutAmount] = useState('');
   const [narration, setNarration] = useState('');
@@ -1872,6 +2051,9 @@ function PlatformSettlementPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(true);
+  const mounted = useRef(false);
+  const refreshVersion = useRef(0);
 
   const getJson = async <T,>(path: string): Promise<T> => {
     const response = await api.fetchRaw(`${API_BASE}${path}`);
@@ -1890,31 +2072,79 @@ function PlatformSettlementPanel() {
   };
 
   const refresh = async () => {
+    if (!mounted.current || !active) return;
+    const version = ++refreshVersion.current;
+    const isCurrent = () => mounted.current && active && refreshVersion.current === version;
     setError('');
-    try {
-      const [nextConfig, nextBalances, nextPayouts, nextTransfers, nextInvoices] = await Promise.all([
-        getJson<PlatformBillingConfig>('/platform-admin/subscriptions/billing-config'),
-        getJson<PlatformSettlementBalances>('/platform-admin/subscriptions/billing-config/settlement-balances'),
-        getJson<PlatformSettlementPayout[]>('/platform-admin/subscriptions/billing-config/payouts?limit=50'),
-        getJson<PlatformSettlementTransfer[]>('/platform-admin/subscriptions/billing-config/transfers?limit=50'),
+    setLoading(true);
+    const results = await Promise.allSettled([
+      getJson<PlatformBillingConfig>('/platform-admin/subscriptions/billing-config'),
+      getJson<PlatformSettlementBalances>('/platform-admin/subscriptions/billing-config/settlement-balances'),
+      getJson<PlatformSettlementPayout[]>('/platform-admin/subscriptions/billing-config/payouts?limit=50'),
+      getJson<PlatformSettlementTransfer[]>('/platform-admin/subscriptions/billing-config/transfers?limit=50'),
+    ]);
+    if (!isCurrent()) return;
+
+    const failures: string[] = [];
+    if (results[0]?.status === 'fulfilled') setConfig(results[0].value);
+    else failures.push(results[0]?.reason instanceof Error ? results[0].reason.message : 'Could not load billing configuration.');
+    if (results[1]?.status === 'fulfilled') setBalances(results[1].value);
+    else failures.push(results[1]?.reason instanceof Error ? results[1].reason.message : 'Could not load settlement balances.');
+    if (results[2]?.status === 'fulfilled') setPayouts(results[2].value);
+    else failures.push(results[2]?.reason instanceof Error ? results[2].reason.message : 'Could not load platform payouts.');
+    if (results[3]?.status === 'fulfilled') setTransfers(results[3].value);
+    else failures.push(results[3]?.reason instanceof Error ? results[3].reason.message : 'Could not load platform transfers.');
+
+    let nextLocalInvoices: SubscriptionInvoice[] | undefined;
+    if (providedInvoices === undefined) {
+      const [invoiceResult] = await Promise.allSettled([
         getJson<SubscriptionInvoice[]>('/platform-admin/subscriptions/invoices'),
       ]);
-      setConfig(nextConfig);
-      setBalances(nextBalances);
-      setPayouts(nextPayouts);
-      setTransfers(nextTransfers);
-      setInvoices(nextInvoices);
-      setSourceInvoiceId(current => current || nextInvoices.find(invoice => invoice.status === 'paid')?.id || '');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load platform balances and settlement history.');
+      if (invoiceResult?.status === 'fulfilled') {
+        nextLocalInvoices = invoiceResult.value;
+      } else {
+        failures.push(invoiceResult?.reason instanceof Error ? invoiceResult.reason.message : 'Could not load subscription invoices.');
+      }
     }
+
+    if (!isCurrent()) return;
+    if (nextLocalInvoices) {
+      setLocalInvoices(nextLocalInvoices);
+      setSourceInvoiceId(current => current || nextLocalInvoices.find(invoice => invoice.status === 'paid')?.id || '');
+    }
+    setError(failures.join('\n'));
+    setLoading(false);
   };
 
   useEffect(() => {
-    void refresh();
-    const timer = window.setInterval(() => { void refresh(); }, 25_000);
-    return () => window.clearInterval(timer);
+    mounted.current = true;
+    return () => { mounted.current = false; };
   }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    const timer = window.setInterval(() => { void refresh(); }, 25_000);
+    return () => {
+      window.clearInterval(timer);
+      refreshVersion.current += 1;
+    };
+  }, [active]);
+
+  useEffect(() => {
+    if (!active) {
+      refreshVersion.current += 1;
+      setLoading(false);
+    }
+  }, [active]);
+
+  useEffect(() => {
+    if (providedInvoices === undefined) return;
+    setSourceInvoiceId(current => current || providedInvoices.find(invoice => invoice.status === 'paid')?.id || '');
+  }, [providedInvoices]);
 
   const transfer = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -2014,6 +2244,7 @@ function PlatformSettlementPanel() {
     try {
       const result = await postJson<{ status: string }>(`/platform-admin/subscriptions/invoices/${invoice.id}/refresh`);
       setMessage(`Subscription collection status: ${result.status}.`);
+      await onInvoicesUpdated?.();
       await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not refresh subscription collection status.');
@@ -2026,10 +2257,11 @@ function PlatformSettlementPanel() {
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div><h3 className="font-semibold text-slate-800">Platform transactions</h3><p className="text-xs text-slate-500">These balances belong to the platform billing provider. Subscription payments are collected through this provider and their status is verified by callbacks and status checks. Platform GL mapping is not enabled.</p></div>
-        <button type="button" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" disabled={busy} onClick={() => void refresh()}>Refresh balances</button>
+        <button type="button" className="rounded-lg border border-slate-300 px-3 py-2 text-sm" disabled={busy || loading} onClick={() => void refresh()}>{loading ? 'Refreshing…' : 'Refresh balances'}</button>
       </div>
-      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {error && <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700"><p className="whitespace-pre-wrap">{error}</p><button type="button" className="mt-2 font-medium underline" disabled={loading} onClick={() => void refresh()}>Retry</button></div>}
       {message && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
+      {loading && !balances && <p role="status" className="text-sm text-slate-500">Loading platform transaction data…</p>}
       {balances && (
         <>
           <div className="grid gap-3 md:grid-cols-2">

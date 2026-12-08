@@ -272,7 +272,7 @@ export function InventoryPage() {
         <div className="flex w-full flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:flex-1">
           <div className="relative w-full max-w-sm flex-1">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search inventory..." className="input-field pl-10" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search inventory..." className="input-field pl-10"  aria-label="Search inventory..."/>
           </div>
           <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
             <input type="checkbox" checked={lowStockOnly} onChange={e => setLowStockOnly(e.target.checked)} className="rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500" />
@@ -322,9 +322,9 @@ export function InventoryPage() {
                     </td>
                     <td className="px-6 py-4 flex gap-1">
                       <button onClick={() => setAdjustItem({ id: item.id, name: item.name })} className="btn-ghost text-xs py-1.5">Adjust</button>
-                      <button onClick={() => setMovementsItem({ id: item.id, name: item.name })} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><History size={10} /></button>
-                      <button onClick={() => { setEditItem(item); setEditForm({ name: item.name, sku: item.sku ?? '', reorderThreshold: String(item.reorderThreshold), inventoryCategoryId: item.inventoryCategoryId ?? '' }); setFormError(null); }} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><Edit2 size={10} /></button>
-                      <button onClick={() => handleDeactivate(item)} className="btn-ghost text-xs py-1.5 text-red-600 flex items-center gap-0.5"><Trash2 size={10} /></button>
+                      <button onClick={() => setMovementsItem({ id: item.id, name: item.name })} aria-label={`View stock movements for ${item.name}`} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><History size={10} aria-hidden="true" /></button>
+                      <button onClick={() => { setEditItem(item); setEditForm({ name: item.name, sku: item.sku ?? '', reorderThreshold: String(item.reorderThreshold), inventoryCategoryId: item.inventoryCategoryId ?? '' }); setFormError(null); }} aria-label={`Edit ${item.name}`} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><Edit2 size={10} aria-hidden="true" /></button>
+                      <button onClick={() => handleDeactivate(item)} aria-label={`Deactivate ${item.name}`} className="btn-ghost text-xs py-1.5 text-red-600 flex items-center gap-0.5"><Trash2 size={10} aria-hidden="true" /></button>
                     </td>
                   </tr>
                 );
@@ -378,7 +378,7 @@ export function InventoryPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <p className="text-sm text-gray-600">Active inventory items at this venue will be included. Every item must be physically counted before the count can be completed.</p>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Notes</label><input value={countNotes} onChange={e => setCountNotes(e.target.value)} className="input-field" placeholder="Optional notes for this count" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Notes<input value={countNotes} onChange={e => setCountNotes(e.target.value)} className="input-field" placeholder="Optional notes for this count" /></label></div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setShowStartCount(false)} className="btn-secondary">Cancel</button>
               <button onClick={handleStartCount} disabled={creating} className="btn-primary">{creating ? 'Starting...' : 'Start Count'}</button>
@@ -415,7 +415,7 @@ export function InventoryPage() {
                         <td className="py-2 pr-2">{line.systemQuantity}</td>
                         <td className="py-2 pr-2">
                           <input
-                            aria-label={`Counted quantity for ${line.name}`}
+                            aria-label="Line inventory Item ID"
                             type="number"
                             min="0"
                             step="0.01"
@@ -459,15 +459,15 @@ export function InventoryPage() {
         <Modal onClose={() => setAdjustItem(null)} title={`Adjust Stock — ${adjustItem.name}`}>
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Movement Type</label>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Movement Type
               <select value={adjustForm.movementType} onChange={e => setAdjustForm({ ...adjustForm, movementType: e.target.value })} className="input-field">
                 <option value="Received">Received</option>
                 <option value="Wasted">Wasted</option>
                 <option value="Adjusted">Adjustment / correction</option>
-              </select>
+              </select></label>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">{adjustForm.movementType === 'Wasted' ? 'Quantity wasted' : 'Quantity (+/-)'}</label><input type="number" min={adjustForm.movementType === 'Wasted' ? '0.01' : undefined} step="0.01" value={adjustForm.quantityDelta} onChange={e => setAdjustForm({ ...adjustForm, quantityDelta: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">{adjustForm.movementType === 'Wasted' ? 'Reason (required)' : 'Notes'}</label><input value={adjustForm.notes} onChange={e => setAdjustForm({ ...adjustForm, notes: e.target.value })} className="input-field" placeholder={adjustForm.movementType === 'Wasted' ? 'e.g. Spoilage, breakage, expired' : 'e.g. Delivery received, correction...'} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">{adjustForm.movementType === 'Wasted' ? 'Quantity wasted' : 'Quantity (+/-)'}<input type="number" min={adjustForm.movementType === 'Wasted' ? '0.01' : undefined} step="0.01" value={adjustForm.quantityDelta} onChange={e => setAdjustForm({ ...adjustForm, quantityDelta: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">{adjustForm.movementType === 'Wasted' ? 'Reason (required)' : 'Notes'}<input value={adjustForm.notes} onChange={e => setAdjustForm({ ...adjustForm, notes: e.target.value })} className="input-field" placeholder={adjustForm.movementType === 'Wasted' ? 'e.g. Spoilage, breakage, expired' : 'e.g. Delivery received, correction...'} /></label></div>
             <div className="flex justify-end gap-3 pt-2"><button onClick={() => setAdjustItem(null)} className="btn-secondary">Cancel</button><button onClick={handleAdjust} disabled={creating} className="btn-primary">{creating ? (adjustForm.movementType === 'Wasted' ? 'Recording...' : 'Adjusting...') : (adjustForm.movementType === 'Wasted' ? 'Record Waste' : 'Adjust Stock')}</button></div>
           </div>
         </Modal>
@@ -477,10 +477,10 @@ export function InventoryPage() {
         <Modal onClose={() => setEditItem(null)} title="Edit Inventory Item">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Name</label><input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">SKU</label><input value={editForm.sku} onChange={e => setEditForm({ ...editForm, sku: e.target.value })} className="input-field" maxLength={100} /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reorder Threshold</label><input type="number" value={editForm.reorderThreshold} onChange={e => setEditForm({ ...editForm, reorderThreshold: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Category</label><select value={editForm.inventoryCategoryId} onChange={e => setEditForm({ ...editForm, inventoryCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(categories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Name<input value={editForm.name} onChange={e => setEditForm({ ...editForm, name: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">SKU<input value={editForm.sku} onChange={e => setEditForm({ ...editForm, sku: e.target.value })} className="input-field" maxLength={100} /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reorder Threshold<input type="number" value={editForm.reorderThreshold} onChange={e => setEditForm({ ...editForm, reorderThreshold: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Category<select value={editForm.inventoryCategoryId} onChange={e => setEditForm({ ...editForm, inventoryCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(categories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div>
             <div className="flex justify-end gap-3 pt-2"><button onClick={() => setEditItem(null)} className="btn-secondary">Cancel</button><button onClick={handleEdit} disabled={creating} className="btn-primary">{creating ? 'Saving...' : 'Save Changes'}</button></div>
           </div>
         </Modal>
@@ -524,13 +524,13 @@ export function InventoryPage() {
         <Modal onClose={() => setShowModal(false)} title="Add Inventory Item">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Name</label><input value={newItem.name} onChange={e => setNewItem({ ...newItem, name: e.target.value })} className="input-field" placeholder="e.g. San Marzano Tomatoes" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">SKU (optional)</label><input value={newItem.sku} onChange={e => setNewItem({ ...newItem, sku: e.target.value })} className="input-field" maxLength={100} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Name<input value={newItem.name} onChange={e => setNewItem({ ...newItem, name: e.target.value })} className="input-field" placeholder="e.g. San Marzano Tomatoes" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">SKU (optional)<input value={newItem.sku} onChange={e => setNewItem({ ...newItem, sku: e.target.value })} className="input-field" maxLength={100} /></label></div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Unit</label><select value={newItem.unit} onChange={e => setNewItem({ ...newItem, unit: e.target.value })} className="input-field"><option>Each</option><option>Kg</option><option>G</option><option>L</option><option>Ml</option><option>Oz</option><option>Lb</option></select></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reorder Threshold</label><input type="number" value={newItem.reorderThreshold} onChange={e => setNewItem({ ...newItem, reorderThreshold: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Unit<select value={newItem.unit} onChange={e => setNewItem({ ...newItem, unit: e.target.value })} className="input-field"><option>Each</option><option>Kg</option><option>G</option><option>L</option><option>Ml</option><option>Oz</option><option>Lb</option></select></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Reorder Threshold<input type="number" value={newItem.reorderThreshold} onChange={e => setNewItem({ ...newItem, reorderThreshold: e.target.value })} className="input-field" /></label></div>
             </div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Category</label><select value={newItem.inventoryCategoryId} onChange={e => setNewItem({ ...newItem, inventoryCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(categories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Category<select value={newItem.inventoryCategoryId} onChange={e => setNewItem({ ...newItem, inventoryCategoryId: e.target.value })} className="input-field"><option value="">Uncategorized</option>{(categories ?? []).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div>
             <div className="flex justify-end gap-3 pt-2"><button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button><button onClick={handleCreate} disabled={creating} className="btn-primary">{creating ? 'Creating...' : 'Create Item'}</button></div>
           </div>
         </Modal>

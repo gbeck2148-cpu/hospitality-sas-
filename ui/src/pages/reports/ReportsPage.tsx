@@ -148,9 +148,9 @@ export function ReportsPage() {
       <div className="flex flex-wrap items-end gap-4">
         <div className="flex items-center gap-4"><label className="text-sm font-medium text-gray-700">Venue:</label><VenueSelector value={venueId} onChange={setVenueId} /></div>
         <div className="flex items-center gap-2">
-          <input type="date" value={dates.from} onChange={e => setDates(d => ({ ...d, from: e.target.value }))} className="input-field w-auto text-sm" />
+          <input type="date" value={dates.from} onChange={e => setDates(d => ({ ...d, from: e.target.value }))} className="input-field w-auto text-sm"  aria-label="Dates from"/>
           <span className="text-sm text-gray-500">to</span>
-          <input type="date" value={dates.to} onChange={e => setDates(d => ({ ...d, to: e.target.value }))} className="input-field w-auto text-sm" />
+          <input type="date" value={dates.to} onChange={e => setDates(d => ({ ...d, to: e.target.value }))} className="input-field w-auto text-sm"  aria-label="Dates to"/>
         </div>
         {reportType === 'kitchen' && <label className="text-sm font-medium text-gray-700">SLA (min)<input type="number" min="1" value={slaMinutes} onChange={e => setSlaMinutes(e.target.value)} className="input-field w-24 mt-1" /></label>}
         {reportType === 'ltv' && <label className="text-sm font-medium text-gray-700">Top customers<input type="number" min="1" max="100" value={ltvTop} onChange={e => setLtvTop(e.target.value)} className="input-field w-24 mt-1" /></label>}

@@ -80,12 +80,12 @@ export function LoginPage() {
       <h1 className="text-xl font-semibold mb-6">Log in</h1>
       <form onSubmit={handleSubmit} className="space-y-4">
         <input className="w-full border rounded-lg px-3 py-2" placeholder="Email"
-          type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          type="email" value={email} onChange={(e) => setEmail(e.target.value)} required  aria-label="Email"/>
         {!codeMode && <input className="w-full border rounded-lg px-3 py-2" placeholder="Password"
-          type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />}
+          type="password" value={password} onChange={(e) => setPassword(e.target.value)} required  aria-label="Password"/>}
         {codeMode && codeRequested && <input className="w-full border rounded-lg px-3 py-2" placeholder="6-digit email code"
           inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6}
-          value={code} onChange={(e) => setCode(e.target.value)} required />}
+          value={code} onChange={(e) => setCode(e.target.value)} required  aria-label="6-digit email code"/>}
         {error && <p role="alert" className="text-sm">{error}</p>}
         <button type="submit" disabled={submitting}
           className="w-full bg-brand-600 text-white rounded-lg py-2.5 font-medium disabled:opacity-50">
@@ -164,9 +164,9 @@ function ForcedPasswordChange({ onDone }: { onDone: () => void }) {
       </p>
       <form onSubmit={handleSubmit} className="space-y-4">
         <input className="w-full border rounded-lg px-3 py-2" placeholder="Temporary password"
-          type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required />
+          type="password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required  aria-label="Temporary password"/>
         <input className="w-full border rounded-lg px-3 py-2" placeholder="New password"
-          type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8} />
+          type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required minLength={8}  aria-label="New password"/>
         {error && <p role="alert" className="text-sm">{error}</p>}
         <button type="submit" disabled={submitting}
           className="w-full bg-brand-600 text-white rounded-lg py-2.5 font-medium disabled:opacity-50">

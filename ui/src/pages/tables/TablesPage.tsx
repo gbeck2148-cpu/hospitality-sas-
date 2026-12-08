@@ -284,7 +284,7 @@ export function TablesPage() {
         <div className="flex flex-wrap justify-between items-center gap-3">
           <h3 className="text-lg font-semibold flex items-center gap-2"><Armchair size={18} /> Floor Plan</h3>
           <div className="flex flex-wrap items-center gap-2">
-            <select className="input-field w-auto text-sm" value={sectionFilter} onChange={e => setSectionFilter(e.target.value)}>
+            <select className="input-field w-auto text-sm" value={sectionFilter} onChange={e => setSectionFilter(e.target.value)} aria-label="Section Filter">
               <option value="all">All sections</option>
               <option value="none">Unassigned</option>
               {(sections ?? []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -315,7 +315,7 @@ export function TablesPage() {
                 <span className={`inline-block mt-2 text-xs font-medium px-2 py-0.5 rounded-full ${statusColors[table.status] ?? 'bg-gray-100 text-gray-700'}`}>{table.status}</span>
                 <div className="flex gap-1 mt-3 pt-2 border-t border-gray-100 justify-center">
                   <button onClick={() => { setEditTable(table); setEditPhoto(null); setEditForm({ label: table.label, seatCapacity: String(table.seatCapacity), sectionId: table.sectionId ?? '' }); setFormError(null); }} className="btn-ghost text-xs py-1 flex items-center gap-0.5"><Edit2 size={10} /> Edit</button>
-                  <button onClick={() => handleDelete(table)} className="btn-ghost text-xs py-1 text-red-600 flex items-center gap-0.5"><Trash2 size={10} /></button>
+                  <button onClick={() => handleDelete(table)} aria-label={`Delete ${table.label}`} className="btn-ghost text-xs py-1 text-red-600 flex items-center gap-0.5"><Trash2 size={10} aria-hidden="true" /></button>
                 </div>
                 <div className="flex gap-1 mt-1 justify-center flex-wrap">
                   {table.status !== 'Available' && <button onClick={() => handleStatusChange(table, 'Available')} className="btn-ghost text-[10px] py-0.5 text-green-600 flex items-center gap-0.5"><RefreshCw size={8} /> Free</button>}
@@ -349,7 +349,7 @@ export function TablesPage() {
           {sectionsLoading ? <LoadingSpinner message="Loading sections..." /> : (
             <>
               <div className="flex gap-2">
-                <input className="input-field flex-1" placeholder="Section name (e.g. Patio, Bar)" value={sectionForm.name} onChange={e => setSectionForm({ name: e.target.value })} />
+                <input className="input-field flex-1" placeholder="Section name (e.g. Patio, Bar)" value={sectionForm.name} onChange={e => setSectionForm({ name: e.target.value })}  aria-label="Section name (e.g. Patio, Bar)"/>
                 <button onClick={saveSection} disabled={!sectionForm.name.trim()} className="btn-primary text-sm">{editingSection ? 'Update' : 'Add'}</button>
                 {editingSection && <button onClick={() => { setEditingSection(null); setSectionForm({ name: '' }); }} className="btn-secondary text-sm">Cancel</button>}
               </div>
@@ -364,8 +364,8 @@ export function TablesPage() {
                         <p className="text-xs text-gray-500">{allTables.filter(t => t.sectionId === s.id).length} tables · {assignmentBySection.get(s.id)?.staffName ? `Server: ${assignmentBySection.get(s.id)!.staffName}` : 'No server assigned for selected date'}</p>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => { setEditingSection(s); setSectionForm({ name: s.name }); }} className="btn-ghost text-xs py-1"><Edit2 size={12} /></button>
-                        <button onClick={() => deleteSection(s)} className="btn-ghost text-xs py-1 text-red-600"><Trash2 size={12} /></button>
+                        <button onClick={() => { setEditingSection(s); setSectionForm({ name: s.name }); }} aria-label={`Edit ${s.name} section`} className="btn-ghost text-xs py-1"><Edit2 size={12} aria-hidden="true" /></button>
+                        <button onClick={() => deleteSection(s)} aria-label={`Delete ${s.name} section`} className="btn-ghost text-xs py-1 text-red-600"><Trash2 size={12} aria-hidden="true" /></button>
                       </div>
                     </div>
                   ))}
@@ -379,24 +379,24 @@ export function TablesPage() {
           <h3 className="text-lg font-semibold flex items-center gap-2"><Users size={18} /> Server Section Assignments</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
-              <input type="date" className="input-field" value={assignmentDate} onChange={e => setAssignmentDate(e.target.value)} />
+              <label className="block text-sm font-medium text-gray-700 mb-1">Date
+              <input type="date" className="input-field" value={assignmentDate} onChange={e => setAssignmentDate(e.target.value)} /></label>
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Section</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Section
               <select className="input-field" value={assignmentForm.sectionId} onChange={e => setAssignmentForm(f => ({ ...f, sectionId: e.target.value }))}>
                 <option value="">Select section</option>
                 {(sections ?? []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              </select></label>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Server (staff member)</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Server (staff member)
               <select className="input-field" value={assignmentForm.staffMemberId} onChange={e => setAssignmentForm(f => ({ ...f, staffMemberId: e.target.value }))}>
                 <option value="">Select staff</option>
                 {staffMembers.map(m => <option key={m.id} value={m.id}>{m.firstName} {m.lastName} {m.employmentStatus ? `(${m.employmentStatus})` : ''}</option>)}
-              </select>
+              </select></label>
             </div>
           </div>
           <button onClick={assignServer} disabled={!assignmentForm.sectionId || !assignmentForm.staffMemberId} className="btn-primary text-sm disabled:opacity-50">Assign / Replace for Date</button>
@@ -420,18 +420,18 @@ export function TablesPage() {
         <Modal onClose={() => setShowModal(false)} title="Add Dining Table">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Label</label><input value={form.label} onChange={e => setForm({ ...form, label: e.target.value })} className="input-field" placeholder="e.g. Table 11" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Seat Capacity</label><input type="number" className="input-field" min={1} value={form.seatCapacity} onChange={e => setForm({ ...form, seatCapacity: e.target.value })} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Label<input value={form.label} onChange={e => setForm({ ...form, label: e.target.value })} className="input-field" placeholder="e.g. Table 11" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Seat Capacity<input type="number" className="input-field" min={1} value={form.seatCapacity} onChange={e => setForm({ ...form, seatCapacity: e.target.value })} /></label></div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Section (optional)</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Section (optional)
               <select className="input-field" value={form.sectionId} onChange={e => setForm({ ...form, sectionId: e.target.value })}>
                 <option value="">No section</option>
                 {(sections ?? []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              </select></label>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Table photo</label>
-              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => setNewPhoto(event.target.files?.[0] ?? null)} className="input-field" />
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Table photo
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => setNewPhoto(event.target.files?.[0] ?? null)} className="input-field" /></label>
               {newPhoto && <p className="mt-1 text-xs text-gray-500">{newPhoto.name}</p>}
             </div>
             <div className="flex justify-end gap-3 pt-2">
@@ -446,18 +446,18 @@ export function TablesPage() {
         <Modal onClose={() => setEditTable(null)} title="Edit Table">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Label</label><input value={editForm.label} onChange={e => setEditForm({ ...editForm, label: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Seat Capacity</label><input type="number" className="input-field" min={1} value={editForm.seatCapacity} onChange={e => setEditForm({ ...editForm, seatCapacity: e.target.value })} /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Label<input value={editForm.label} onChange={e => setEditForm({ ...editForm, label: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Seat Capacity<input type="number" className="input-field" min={1} value={editForm.seatCapacity} onChange={e => setEditForm({ ...editForm, seatCapacity: e.target.value })} /></label></div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Section</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Section
               <select className="input-field" value={editForm.sectionId} onChange={e => setEditForm({ ...editForm, sectionId: e.target.value })}>
                 <option value="">No section</option>
                 {(sections ?? []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              </select></label>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Table photo</label>
-              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => setEditPhoto(event.target.files?.[0] ?? null)} className="input-field" />
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Table photo
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={event => setEditPhoto(event.target.files?.[0] ?? null)} className="input-field" /></label>
               {editPhoto && <p className="mt-1 text-xs text-gray-500">{editPhoto.name}</p>}
               {!editPhoto && editTable.photoUrl && <img src={editTable.photoUrl} alt={editTable.label} className="mt-2 h-28 w-40 rounded-md object-cover" />}
               {editTable.photoUrl && <button type="button" onClick={async () => {

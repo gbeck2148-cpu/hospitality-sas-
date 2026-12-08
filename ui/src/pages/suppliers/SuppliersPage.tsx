@@ -254,13 +254,13 @@ export function SuppliersPage() {
       {showCreateSupplier && (
         <Modal title="Add Supplier" onClose={() => setShowCreateSupplier(false)}>
           <div className="space-y-3">
-            <input placeholder="Supplier name *" value={supplierForm.name} onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })} className="input" />
-            <input placeholder="Contact name" value={supplierForm.contactName} onChange={(e) => setSupplierForm({ ...supplierForm, contactName: e.target.value })} className="input" />
+            <input placeholder="Supplier name *" value={supplierForm.name} onChange={(e) => setSupplierForm({ ...supplierForm, name: e.target.value })} className="input"  aria-label="Supplier name"/>
+            <input placeholder="Contact name" value={supplierForm.contactName} onChange={(e) => setSupplierForm({ ...supplierForm, contactName: e.target.value })} className="input"  aria-label="Contact name"/>
             <div className="grid grid-cols-2 gap-3">
-              <input placeholder="Email" type="email" value={supplierForm.email} onChange={(e) => setSupplierForm({ ...supplierForm, email: e.target.value })} className="input" />
-              <input placeholder="Phone" value={supplierForm.phone} onChange={(e) => setSupplierForm({ ...supplierForm, phone: e.target.value })} className="input" />
+              <input placeholder="Email" type="email" value={supplierForm.email} onChange={(e) => setSupplierForm({ ...supplierForm, email: e.target.value })} className="input"  aria-label="Email"/>
+              <input placeholder="Phone" value={supplierForm.phone} onChange={(e) => setSupplierForm({ ...supplierForm, phone: e.target.value })} className="input"  aria-label="Phone"/>
             </div>
-            <input placeholder="Address" value={supplierForm.address} onChange={(e) => setSupplierForm({ ...supplierForm, address: e.target.value })} className="input" />
+            <input placeholder="Address" value={supplierForm.address} onChange={(e) => setSupplierForm({ ...supplierForm, address: e.target.value })} className="input"  aria-label="Address"/>
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setShowCreateSupplier(false)} className="btn-secondary">Cancel</button>
               <button onClick={handleCreateSupplier} disabled={creating} className="btn-primary">{creating ? 'Creating...' : 'Create'}</button>
@@ -273,15 +273,15 @@ export function SuppliersPage() {
       {showCreatePO && (
         <Modal title="New Purchase Order" onClose={() => setShowCreatePO(false)}>
           <div className="space-y-3">
-            <select value={poForm.supplierId} onChange={(e) => setPoForm({ ...poForm, supplierId: e.target.value })} className="input">
+            <select value={poForm.supplierId} onChange={(e) => setPoForm({ ...poForm, supplierId: e.target.value })} className="input" aria-label="Purchase order supplier">
               <option value="">Select supplier *</option>
               {allSuppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
             <div>
-              <label className="text-xs text-gray-500">Expected delivery date *</label>
-              <input type="date" value={poForm.expectedDeliveryDate} onChange={(e) => setPoForm({ ...poForm, expectedDeliveryDate: e.target.value })} className="input" />
+              <label className="text-xs text-gray-500">Expected delivery date *
+              <input type="date" value={poForm.expectedDeliveryDate} onChange={(e) => setPoForm({ ...poForm, expectedDeliveryDate: e.target.value })} className="input" /></label>
             </div>
-            <input placeholder="Notes" value={poForm.notes} onChange={(e) => setPoForm({ ...poForm, notes: e.target.value })} className="input" />
+            <input placeholder="Notes" value={poForm.notes} onChange={(e) => setPoForm({ ...poForm, notes: e.target.value })} className="input"  aria-label="Notes"/>
 
             <div>
               <div className="flex justify-between items-center mb-2">
@@ -290,14 +290,14 @@ export function SuppliersPage() {
               </div>
               {poLines.map((line, idx) => (
                 <div key={idx} className="flex gap-2 mb-2">
-                  <select value={line.inventoryItemId} onChange={(e) => updatePOLine(idx, 'inventoryItemId', e.target.value)} className="input flex-1">
+                  <select value={line.inventoryItemId} onChange={(e) => updatePOLine(idx, 'inventoryItemId', e.target.value)} className="input flex-1" aria-label="Line inventory Item ID">
                     <option value="">Select item</option>
                     {allItems.map(i => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
                   </select>
-                  <input type="number" placeholder="Qty" value={line.quantityOrdered} onChange={(e) => updatePOLine(idx, 'quantityOrdered', e.target.value)} className="input w-20" />
-                  <input type="number" step="0.01" placeholder="Cost" value={line.unitCost} onChange={(e) => updatePOLine(idx, 'unitCost', e.target.value)} className="input w-24" />
+                  <input type="number" placeholder="Qty" value={line.quantityOrdered} onChange={(e) => updatePOLine(idx, 'quantityOrdered', e.target.value)} className="input w-20"  aria-label="Line quantity Ordered"/>
+                  <input type="number" step="0.01" placeholder="Cost" value={line.unitCost} onChange={(e) => updatePOLine(idx, 'unitCost', e.target.value)} className="input w-24"  aria-label="Line unit Cost"/>
                   {poLines.length > 1 && (
-                    <button onClick={() => removePOLine(idx)} className="text-red-500 hover:text-red-700"><XCircle size={16} /></button>
+                    <button onClick={() => removePOLine(idx)} aria-label="Remove purchase order line" className="text-red-500 hover:text-red-700"><XCircle size={16} aria-hidden="true" /></button>
                   )}
                 </div>
               ))}

@@ -440,25 +440,25 @@ function GenerateLinkModal({ entityId, mealTypes, onClose, onCreated }: { entity
         <h2 id="generate-link-title" className="text-lg font-bold mb-4">Generate Access Link</h2>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="block text-sm font-medium mb-1">Link Name (optional)</label>
+            <label className="block text-sm font-medium mb-1">Link Name (optional)
             <input value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))}
-              className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. Week 34 Staff Ordering" />
+              className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. Week 34 Staff Ordering" /></label>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="block text-sm font-medium mb-1">Valid From</label>
+            <div><label className="block text-sm font-medium mb-1">Valid From
               <input type="date" value={form.validFrom} onChange={e => setForm(p => ({ ...p, validFrom: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
-            <div><label className="block text-sm font-medium mb-1">Valid To</label>
+                className="w-full border rounded-lg px-3 py-2 text-sm" /></label></div>
+            <div><label className="block text-sm font-medium mb-1">Valid To
               <input type="date" value={form.validTo} onChange={e => setForm(p => ({ ...p, validTo: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm" /></div>
+                className="w-full border rounded-lg px-3 py-2 text-sm" /></label></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="block text-sm font-medium mb-1">Max Uses (blank=unlimited)</label>
+            <div><label className="block text-sm font-medium mb-1">Max Uses (blank=unlimited)
               <input type="number" value={form.maxUses ?? ''} onChange={e => setForm(p => ({ ...p, maxUses: e.target.value ? +e.target.value : null }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Unlimited" /></div>
-            <div><label className="block text-sm font-medium mb-1">Target Shift</label>
+                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Unlimited" /></label></div>
+            <div><label className="block text-sm font-medium mb-1">Target Shift
               <input value={form.targetShift} onChange={e => setForm(p => ({ ...p, targetShift: e.target.value }))}
-                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. DAY_SHIFT" /></div>
+                className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. DAY_SHIFT" /></label></div>
           </div>
           <fieldset>
             <legend className="block text-sm font-medium mb-2">Allowed Meal Types</legend>
@@ -599,9 +599,9 @@ function DepositModal({ entityId, currency, onClose, onDeposited }: { entityId: 
         {redirectHtml && <iframe title="Secure payment verification" sandbox="allow-forms allow-scripts allow-top-navigation-by-user-activation" srcDoc={redirectHtml} className="mb-3 h-72 w-full rounded-md border" />}
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="block text-sm font-medium mb-1">Amount ({currency}) *</label>
+            <label className="block text-sm font-medium mb-1">Amount ({currency}) *
             <input type="number" min="0.01" step="0.01" required value={form.amount} onChange={e => setForm(current => ({ ...current, amount: e.target.value }))}
-              className={fieldClass} placeholder="0.00" />
+              className={fieldClass} placeholder="0.00" /></label>
           </div>
           <div className="flex gap-2">
             {(['momo', 'card'] as const).map(type => <button key={type} type="button" aria-pressed={paymentType === type}

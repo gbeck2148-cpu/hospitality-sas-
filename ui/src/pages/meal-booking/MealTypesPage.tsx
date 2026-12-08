@@ -117,7 +117,7 @@ export function MealTypesPage() {
                       });
                     }}
                     className="w-full max-w-xs rounded border px-2 py-1 font-medium"
-                    aria-label={`Meal type name for ${option.displayName}`}
+                    aria-label={`Display name for ${option.displayName}`}
                   />
                 </td>
                 <td className="p-3 font-mono text-xs text-gray-500">{option.code}</td>

@@ -384,7 +384,7 @@ export function WaitlistPage() {
                 {(entry.status === 'Waiting' || entry.status === 'Notified') && (
                   <button onClick={() => handleAction(() => waitlistApi.cancel(entry.id))} className="btn-ghost text-xs py-1.5 text-red-600"><XCircle size={12} className="mr-1" /> Cancel</button>
                 )}
-                <button onClick={() => void handleDelete(entry)} className="btn-ghost text-xs py-1.5 text-red-600"><Trash2 size={12} /></button>
+                <button onClick={() => void handleDelete(entry)} aria-label={`Remove ${entry.customerName} from the waitlist`} className="btn-ghost text-xs py-1.5 text-red-600"><Trash2 size={12} aria-hidden="true" /></button>
               </div>
             </div>
           ))}
@@ -396,12 +396,12 @@ export function WaitlistPage() {
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Dining table</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Dining table
               <select value={seatTableId} onChange={e => setSeatTableId(e.target.value)} className="input-field">
                 <option value="">Select an available table...</option>
                 {availableTables.map(t => <option key={t.id} value={t.id}>{t.label} (capacity {t.seatCapacity})</option>)}
                 {(tables ?? []).filter(t => t.status !== 'Available').map(t => <option key={t.id} value={t.id}>{t.label} ({t.status}, capacity {t.seatCapacity})</option>)}
-              </select>
+              </select></label>
               {availableTables.length === 0 && <p className="text-xs text-amber-700 mt-1">No tables are currently marked Available; you can still select another table if appropriate.</p>}
             </div>
             <div className="flex justify-end gap-3 pt-2">
@@ -416,11 +416,11 @@ export function WaitlistPage() {
         <Modal onClose={() => setShowModal(false)} title="Add to Waitlist">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Customer Name</label><input value={form.customerName} onChange={e => setForm({ ...form, customerName: e.target.value })} className="input-field" placeholder="e.g. John Smith" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Phone (optional)</label><input value={form.customerPhone} onChange={e => setForm({ ...form, customerPhone: e.target.value })} className="input-field" placeholder="555-0100" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Customer Name<input value={form.customerName} onChange={e => setForm({ ...form, customerName: e.target.value })} className="input-field" placeholder="e.g. John Smith" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Phone (optional)<input value={form.customerPhone} onChange={e => setForm({ ...form, customerPhone: e.target.value })} className="input-field" placeholder="555-0100" /></label></div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Party Size</label><input type="number" min={1} value={form.partySize} onChange={e => setForm({ ...form, partySize: e.target.value })} className="input-field" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Est. Wait (min)</label><input type="number" min={0} value={form.quotedWait} onChange={e => setForm({ ...form, quotedWait: e.target.value })} className="input-field" placeholder="20" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Party Size<input type="number" min={1} value={form.partySize} onChange={e => setForm({ ...form, partySize: e.target.value })} className="input-field" /></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Est. Wait (min)<input type="number" min={0} value={form.quotedWait} onChange={e => setForm({ ...form, quotedWait: e.target.value })} className="input-field" placeholder="20" /></label></div>
             </div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
@@ -434,11 +434,11 @@ export function WaitlistPage() {
         <Modal onClose={() => setEditEntry(null)} title="Edit Waitlist Entry">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Customer Name</label><input value={editForm.customerName} onChange={e => setEditForm({ ...editForm, customerName: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Phone</label><input value={editForm.customerPhone} onChange={e => setEditForm({ ...editForm, customerPhone: e.target.value })} className="input-field" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Customer Name<input value={editForm.customerName} onChange={e => setEditForm({ ...editForm, customerName: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Phone<input value={editForm.customerPhone} onChange={e => setEditForm({ ...editForm, customerPhone: e.target.value })} className="input-field" /></label></div>
             <div className="grid grid-cols-2 gap-4">
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Party Size</label><input type="number" min={1} value={editForm.partySize} onChange={e => setEditForm({ ...editForm, partySize: e.target.value })} className="input-field" /></div>
-              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Est. Wait (min)</label><input type="number" min={0} value={editForm.quotedWait} onChange={e => setEditForm({ ...editForm, quotedWait: e.target.value })} className="input-field" /></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Party Size<input type="number" min={1} value={editForm.partySize} onChange={e => setEditForm({ ...editForm, partySize: e.target.value })} className="input-field" /></label></div>
+              <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Est. Wait (min)<input type="number" min={0} value={editForm.quotedWait} onChange={e => setEditForm({ ...editForm, quotedWait: e.target.value })} className="input-field" /></label></div>
             </div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setEditEntry(null)} className="btn-secondary">Cancel</button>

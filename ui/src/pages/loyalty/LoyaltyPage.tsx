@@ -76,7 +76,7 @@ export function LoyaltyPage() {
   };
 
   const handleEarnPoints = async (accountId: string) => {
-    const amount = await promptAction('Enter the customer’s order total to calculate points earned.', { title: 'Record points earned', confirmLabel: 'Calculate points', placeholder: 'Order total', inputType: 'number', required: true });
+    const amount = await promptAction('Enter the customer’s order total to calculate points earned.', { inputLabel: 'Order total', title: 'Record points earned', confirmLabel: 'Calculate points', placeholder: 'Order total', inputType: 'number', required: true });
     if (!amount) return;
     try {
       const result = await loyaltyApi.earnPoints(accountId, parseFloat(amount));
@@ -246,19 +246,19 @@ export function LoyaltyPage() {
       {showCreateProgram && (
         <Modal title="Create Loyalty Program" onClose={() => setShowCreateProgram(false)}>
           <div className="space-y-3">
-            <input placeholder="Program name *" value={programForm.name} onChange={(e) => setProgramForm({ ...programForm, name: e.target.value })} className="input" />
+            <input placeholder="Program name *" value={programForm.name} onChange={(e) => setProgramForm({ ...programForm, name: e.target.value })} className="input"  aria-label="Program name"/>
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="text-xs text-gray-500">Points per $</label>
-                <input type="number" step="0.1" value={programForm.pointsPerDollar} onChange={(e) => setProgramForm({ ...programForm, pointsPerDollar: e.target.value })} className="input" />
+                <label className="text-xs text-gray-500">Points per $
+                <input type="number" step="0.1" value={programForm.pointsPerDollar} onChange={(e) => setProgramForm({ ...programForm, pointsPerDollar: e.target.value })} className="input" /></label>
               </div>
               <div>
-                <label className="text-xs text-gray-500">Points per reward</label>
-                <input type="number" value={programForm.pointsPerReward} onChange={(e) => setProgramForm({ ...programForm, pointsPerReward: e.target.value })} className="input" />
+                <label className="text-xs text-gray-500">Points per reward
+                <input type="number" value={programForm.pointsPerReward} onChange={(e) => setProgramForm({ ...programForm, pointsPerReward: e.target.value })} className="input" /></label>
               </div>
               <div>
-                <label className="text-xs text-gray-500">Reward ($)</label>
-                <input type="number" step="0.5" value={programForm.rewardAmount} onChange={(e) => setProgramForm({ ...programForm, rewardAmount: e.target.value })} className="input" />
+                <label className="text-xs text-gray-500">Reward ($)
+                <input type="number" step="0.5" value={programForm.rewardAmount} onChange={(e) => setProgramForm({ ...programForm, rewardAmount: e.target.value })} className="input" /></label>
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -273,7 +273,7 @@ export function LoyaltyPage() {
       {showEnroll && (
         <Modal title="Enroll Customer" onClose={() => setShowEnroll(false)}>
           <div className="space-y-3">
-            <input placeholder="Customer ID" value={enrollCustomerId} onChange={(e) => setEnrollCustomerId(e.target.value)} className="input" />
+            <input placeholder="Customer ID" value={enrollCustomerId} onChange={(e) => setEnrollCustomerId(e.target.value)} className="input"  aria-label="Customer ID"/>
             <p className="text-xs text-gray-500">Enter the customer ID to enroll in {selectedProgram?.name}.</p>
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setShowEnroll(false)} className="btn-secondary">Cancel</button>

@@ -258,7 +258,7 @@
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color var(--motion-duration-feedback) ease, border-color var(--motion-duration-feedback) ease;
 }
 
 .venue-board__action:hover {
@@ -893,7 +893,7 @@
   border: 2px solid #c8d3d5;
   border-top-color: var(--board-teal);
   border-radius: 50%;
-  animation: platform-board-spin 800ms linear infinite;
+  animation: platform-board-spin var(--motion-duration-loading) linear infinite;
 }
 
 @keyframes platform-board-spin {
@@ -1050,10 +1050,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .platform-overview__spinner {
-    animation-duration: 1800ms;
+    animation: reduced-motion-opacity-pulse var(--motion-duration-loading) ease-in-out infinite;
   }
 
   .venue-board__action {
-    transition: none;
+    transition-duration: var(--motion-duration-feedback);
   }
 }

@@ -180,7 +180,7 @@ export function PromotionsPage() {
                       <div className="flex justify-end gap-1">
                         <button type="button" className="btn-ghost text-xs" onClick={() => { setEditing(promotion); setDescription(promotion.description ?? ''); setMaxRedemptions(promotion.maxRedemptions == null ? '' : String(promotion.maxRedemptions)); setFormError(''); }}><Pencil size={13} className="mr-1" />Edit</button>
                         <button type="button" className="btn-ghost text-xs" onClick={() => void toggle(promotion)}>{promotion.isActive ? <ToggleRight size={15} className="mr-1" /> : <ToggleLeft size={15} className="mr-1" />}{promotion.isActive ? 'Disable' : 'Enable'}</button>
-                        <button type="button" className="btn-ghost text-xs text-red-600" onClick={() => void remove(promotion)}><Trash2 size={13} /></button>
+                        <button type="button" className="btn-ghost text-xs text-red-600" aria-label={`Delete promotion ${promotion.code}`} onClick={() => void remove(promotion)}><Trash2 size={13} aria-hidden="true" /></button>
                       </div>
                     </td>
                   </tr>

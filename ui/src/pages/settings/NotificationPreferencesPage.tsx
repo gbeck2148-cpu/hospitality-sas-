@@ -85,6 +85,7 @@ export function NotificationPreferencesPage() {
                         <button
                           type="button"
                           role="switch"
+                          aria-label={`${meta.label} for ${category}`}
                           aria-checked={p.isEnabled}
                           disabled={savingKey === key || !meta.supported}
                           onClick={() => handleToggle(p)}

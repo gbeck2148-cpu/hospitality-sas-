@@ -197,7 +197,7 @@ export function SecuritySettingsPage() {
                 placeholder="6-digit code"
                 className="input-field flex-1"
                 maxLength={6}
-              />
+               aria-label="6-digit code"/>
               <button onClick={confirmEnroll} disabled={busy || confirmCode.length < 6} className="btn-primary">Confirm</button>
             </div>
           </div>
@@ -213,7 +213,7 @@ export function SecuritySettingsPage() {
                 onChange={e => setDisablePassword(e.target.value)}
                 placeholder="Current password"
                 className="input-field flex-1"
-              />
+               aria-label="Current password"/>
               <button onClick={disable} disabled={busy} className="btn-secondary">Confirm</button>
             </div>
           </div>

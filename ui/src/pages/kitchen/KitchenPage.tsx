@@ -313,7 +313,7 @@ export function KitchenPage() {
   };
 
   const handleVoidTicket = async (ticket: KitchenTicketDto) => {
-    const reason = await promptAction(`Add a reason for voiding kitchen ticket #${ticket.orderNumber}.`, { title: 'Void kitchen ticket', confirmLabel: 'Void ticket', placeholder: 'Reason for voiding', required: true });
+    const reason = await promptAction(`Add a reason for voiding kitchen ticket #${ticket.orderNumber}.`, { inputLabel: 'Reason for voiding kitchen ticket', title: 'Void kitchen ticket', confirmLabel: 'Void ticket', placeholder: 'Reason for voiding', required: true });
     if (reason === null) return;
     const trimmed = reason.trim();
     if (!trimmed) {
@@ -523,7 +523,7 @@ export function KitchenPage() {
     let reason: string | undefined;
     if (newStatus === 'Voided') {
       const answer = await promptAction(`Why is "${ticket.title}" being removed from the kitchen queue?`, {
-        title: 'Void manual ticket', confirmLabel: 'Void ticket', placeholder: 'Reason', required: true,
+        inputLabel: 'Reason for removing manual ticket', title: 'Void manual ticket', confirmLabel: 'Void ticket', placeholder: 'Reason', required: true,
       });
       if (answer === null) return;
       reason = answer.trim();
@@ -985,13 +985,13 @@ export function KitchenPage() {
             <p className="text-sm text-gray-500">Post shared updates against an order ticket, manual prep ticket, or the venue.</p>
           </div>
           {canOperateKitchen && <div className="space-y-2">
-            <select value={messageContext} onChange={event => setMessageContext(event.target.value)} className="input-field">
+            <select value={messageContext} onChange={event => setMessageContext(event.target.value)} className="input-field" aria-label="Message Context">
               <option value="general">Venue-wide update</option>
               {activeTickets.map(ticket => <option key={ticket.id} value={`ticket:${ticket.id}`}>Order #{ticket.orderNumber} · {ticket.stationName ?? 'Unassigned'}</option>)}
               {(manualTickets ?? []).filter(ticket => !['Bumped', 'Voided'].includes(ticket.status)).map(ticket => <option key={ticket.id} value={`manual:${ticket.id}`}>Prep · {ticket.title}</option>)}
             </select>
             <div className="flex gap-2">
-              <input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} maxLength={2000} className="input-field" placeholder="Allergy, timing, substitution, or handoff update" />
+              <input value={messageDraft} onChange={event => setMessageDraft(event.target.value)} maxLength={2000} className="input-field" placeholder="Allergy, timing, substitution, or handoff update"  aria-label="Allergy, timing, substitution, or handoff update"/>
               <button onClick={() => void handleSendTeamMessage()} disabled={savingWorkflow || !messageDraft.trim()} className="btn-primary">{savingWorkflow ? 'Sending...' : 'Send'}</button>
             </div>
           </div>}
@@ -1112,8 +1112,8 @@ export function KitchenPage() {
         <Modal onClose={() => setShowStationModal(false)} title="Add Kitchen Station">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Station Name</label><input value={stationForm.name} onChange={e => setStationForm({ ...stationForm, name: e.target.value })} className="input-field" placeholder="e.g. Grill, Sauté, Salad" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Display Order</label><input type="number" min={1} value={stationForm.displayOrder} onChange={e => setStationForm({ ...stationForm, displayOrder: e.target.value })} className="input-field" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Station Name<input value={stationForm.name} onChange={e => setStationForm({ ...stationForm, name: e.target.value })} className="input-field" placeholder="e.g. Grill, Sauté, Salad" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Display Order<input type="number" min={1} value={stationForm.displayOrder} onChange={e => setStationForm({ ...stationForm, displayOrder: e.target.value })} className="input-field" /></label></div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-sm font-medium text-gray-700">Warning after (minutes)<input type="number" min={0} step={1} required value={stationForm.warningThresholdMinutes} onChange={e => setStationForm({ ...stationForm, warningThresholdMinutes: e.target.value })} className="input-field mt-1" /></label>
               <label className="block text-sm font-medium text-gray-700">Late after (minutes)<input type="number" min={1} step={1} required value={stationForm.lateThresholdMinutes} onChange={e => setStationForm({ ...stationForm, lateThresholdMinutes: e.target.value })} className="input-field mt-1" /></label>
@@ -1127,8 +1127,8 @@ export function KitchenPage() {
         <Modal onClose={() => setEditStation(null)} title="Edit Station">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Station Name</label><input value={editStationForm.name} onChange={e => setEditStationForm({ ...editStationForm, name: e.target.value })} className="input-field" /></div>
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Display Order</label><input type="number" min={1} value={editStationForm.displayOrder} onChange={e => setEditStationForm({ ...editStationForm, displayOrder: e.target.value })} className="input-field" /></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Station Name<input value={editStationForm.name} onChange={e => setEditStationForm({ ...editStationForm, name: e.target.value })} className="input-field" /></label></div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Display Order<input type="number" min={1} value={editStationForm.displayOrder} onChange={e => setEditStationForm({ ...editStationForm, displayOrder: e.target.value })} className="input-field" /></label></div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block text-sm font-medium text-gray-700">Warning after (minutes)<input type="number" min={0} step={1} value={editStationForm.warningThresholdMinutes} onChange={e => setEditStationForm({ ...editStationForm, warningThresholdMinutes: e.target.value })} className="input-field mt-1" /></label>
               <label className="block text-sm font-medium text-gray-700">Late after (minutes)<input type="number" min={1} step={1} value={editStationForm.lateThresholdMinutes} onChange={e => setEditStationForm({ ...editStationForm, lateThresholdMinutes: e.target.value })} className="input-field mt-1" /></label>

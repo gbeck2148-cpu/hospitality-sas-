@@ -163,26 +163,26 @@ export function RegisterPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <input className="w-full border rounded-lg px-3 py-2" placeholder="Email"
-          type="email" value={email} onChange={(e) => { setEmail(e.target.value); setEmailMarketingOptIn(false); }} required />
+          type="email" value={email} onChange={(e) => { setEmail(e.target.value); setEmailMarketingOptIn(false); }} required  aria-label="Email"/>
         <input className="w-full border rounded-lg px-3 py-2" placeholder="Phone (optional)"
-          value={phone} onChange={(e) => { setPhone(e.target.value); setSmsMarketingOptIn(false); }} />
+          value={phone} onChange={(e) => { setPhone(e.target.value); setSmsMarketingOptIn(false); }}  aria-label="Phone (optional)"/>
 
         {entityChoice === 'Individual' ? (
           <>
             <div className="grid grid-cols-2 gap-3">
               <input className="border rounded-lg px-3 py-2" placeholder="First name"
-                value={firstName} onChange={(e) => setFirstName(e.target.value)} required />
+                value={firstName} onChange={(e) => setFirstName(e.target.value)} required  aria-label="First name"/>
               <input className="border rounded-lg px-3 py-2" placeholder="Last name"
-                value={lastName} onChange={(e) => setLastName(e.target.value)} required />
+                value={lastName} onChange={(e) => setLastName(e.target.value)} required  aria-label="Last name"/>
             </div>
             <fieldset className="border rounded-lg p-3 space-y-3">
               <legend className="text-sm font-medium text-gray-500 px-1">Identity verification (KYC)</legend>
               <input className="w-full border rounded-lg px-3 py-2" placeholder="ID type (e.g. National ID, Passport)"
-                value={idType} onChange={(e) => setIdType(e.target.value)} required />
+                value={idType} onChange={(e) => setIdType(e.target.value)} required  aria-label="ID type (e.g. National ID, Passport)"/>
               <input className="w-full border rounded-lg px-3 py-2" placeholder="ID number"
-                value={idNumber} onChange={(e) => setIdNumber(e.target.value)} required />
+                value={idNumber} onChange={(e) => setIdNumber(e.target.value)} required  aria-label="ID number"/>
               <input className="w-full border rounded-lg px-3 py-2" placeholder="Address"
-                value={address} onChange={(e) => setAddress(e.target.value)} required />
+                value={address} onChange={(e) => setAddress(e.target.value)} required  aria-label="Address"/>
             </fieldset>
           </>
         ) : (
@@ -202,19 +202,19 @@ export function RegisterPage() {
               ))}
             </div>
             <input className="w-full border rounded-lg px-3 py-2" placeholder={teamKind === 'Institution' ? 'Organization name' : 'Group name'}
-              value={teamName} onChange={(e) => setTeamName(e.target.value)} required />
+              value={teamName} onChange={(e) => setTeamName(e.target.value)} required  aria-label={teamKind === 'Institution' ? 'Organization name' : 'Group name'}/>
             <input className="w-full border rounded-lg px-3 py-2" placeholder="Your name (as admin)"
-              value={adminName} onChange={(e) => setAdminName(e.target.value)} required />
+              value={adminName} onChange={(e) => setAdminName(e.target.value)} required  aria-label="Your name (as admin)"/>
             <fieldset className="border rounded-lg p-3 space-y-3">
               <legend className="text-sm font-medium text-gray-500 px-1">
                 {teamKind === 'Institution' ? 'Business verification (KYB)' : 'Contact details'}
               </legend>
               {teamKind === 'Institution' && (
                 <input className="w-full border rounded-lg px-3 py-2" placeholder="Business registration number"
-                  value={businessRegNumber} onChange={(e) => setBusinessRegNumber(e.target.value)} required />
+                  value={businessRegNumber} onChange={(e) => setBusinessRegNumber(e.target.value)} required  aria-label="Business registration number"/>
               )}
               <input className="w-full border rounded-lg px-3 py-2" placeholder="Address"
-                value={businessAddress} onChange={(e) => setBusinessAddress(e.target.value)} required />
+                value={businessAddress} onChange={(e) => setBusinessAddress(e.target.value)} required  aria-label="Address"/>
             </fieldset>
           </>
         )}
@@ -222,10 +222,9 @@ export function RegisterPage() {
         <div>
           <label className="block text-sm font-medium text-gray-500 mb-1">
             Supporting documents ({entityChoice === 'Individual' ? 'photo of your ID' : 'registration certificate or similar'})
-          </label>
           <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf"
             className="block w-full text-sm text-gray-600"
-            onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 6))} />
+            onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 6))} /></label>
           <p className="text-xs text-gray-400 mt-1">JPEG, PNG, WebP or PDF · up to 5 MB each · max 6 files. Visible only to the venue's admin team.</p>
         </div>
 

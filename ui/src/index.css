@@ -1,5 +1,12 @@
 @import 'tailwindcss';
 
+:root {
+  --motion-duration-feedback: 140ms;
+  --motion-duration-tabs: 160ms;
+  --motion-duration-panel: 200ms;
+  --motion-duration-loading: 800ms;
+}
+
 @font-face {
   font-family: "Barlow Condensed";
   font-style: normal;
@@ -187,9 +194,9 @@
   font-size: 0.875rem;
   font-weight: 600;
   transition:
-    background-color 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
+    background-color var(--motion-duration-tabs) ease,
+    color var(--motion-duration-tabs) ease,
+    box-shadow var(--motion-duration-tabs) ease;
   &:hover {
     background: var(--surface);
     color: var(--text-primary);
@@ -847,6 +854,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 
 .overflow-x-auto { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 
+@keyframes reduced-motion-opacity-pulse {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
 @media (max-width: 640px) {
   main table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   main th, main td { white-space: nowrap; }
@@ -865,5 +877,47 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 main [role="alert"] { min-width: 0; overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  :root {
+    --motion-duration-feedback: 120ms;
+    --motion-duration-tabs: 120ms;
+    --motion-duration-panel: 0ms;
+    --motion-duration-loading: 1800ms;
+  }
+
+  html,
+  #root {
+    scroll-behavior: auto !important;
+  }
+
+  .transition-colors,
+  .transition-opacity,
+  .transition-shadow {
+    transition-duration: var(--motion-duration-feedback) !important;
+  }
+
+  .transition,
+  .transition-all {
+    transition-property: color, background-color, border-color, outline-color, fill, stroke, opacity, box-shadow !important;
+    transition-duration: var(--motion-duration-feedback) !important;
+  }
+
+  .transition-transform {
+    transition-duration: var(--motion-duration-panel) !important;
+  }
+
+  .workspace-tab {
+    transition-duration: var(--motion-duration-feedback) !important;
+  }
+
+  .animate-spin,
+  .animate-pulse {
+    animation: reduced-motion-opacity-pulse var(--motion-duration-loading) ease-in-out infinite !important;
+  }
+
+  [class*="hover:translate"]:hover,
+  [class*="hover:scale"]:hover,
+  .group:hover [class*="group-hover:translate"],
+  .group:hover [class*="group-hover:scale"] {
+    transform: none !important;
+  }
 }

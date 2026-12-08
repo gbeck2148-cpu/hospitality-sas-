@@ -175,7 +175,7 @@ export function TimeClockPage() {
         <h3 className="text-lg font-semibold mb-4">Clock In</h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
           {isManager ? (
-            <select value={selectedStaffId} onChange={e => setSelectedStaffId(e.target.value)} className="input-field">
+            <select value={selectedStaffId} onChange={e => setSelectedStaffId(e.target.value)} className="input-field" aria-label="Staff ID">
               <option value="">Select Staff Member...</option>
               {activeStaff.map(s => (
                 <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>

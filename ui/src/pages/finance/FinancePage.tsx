@@ -329,8 +329,8 @@ export function FinancePage() {
                         </div>
                         {reversingJournalId === journal.id && (
                           <div className="mt-2 flex flex-wrap gap-2">
-                            <input className="input-field max-w-36" type="date" value={reversalDate} onChange={event => setReversalDate(event.target.value)} />
-                            <input className="input-field min-w-48" placeholder="Reason for reversal" value={reversalReason} onChange={event => setReversalReason(event.target.value)} />
+                            <input className="input-field max-w-36" type="date" value={reversalDate} onChange={event => setReversalDate(event.target.value)}  aria-label="Reversal Date"/>
+                            <input className="input-field min-w-48" placeholder="Reason for reversal" value={reversalReason} onChange={event => setReversalReason(event.target.value)}  aria-label="Reason for reversal"/>
                             <button className="btn-secondary" disabled={saving || !reversalReason.trim()} onClick={() => createReversal(journal.id)}>Confirm</button>
                             <button className="btn-ghost" onClick={() => setReversingJournalId(null)}>Cancel</button>
                           </div>
@@ -356,14 +356,14 @@ export function FinancePage() {
       {tab === 'accounts' && (
         <section className="space-y-5">
           <div className="card grid gap-3 p-5 md:grid-cols-6">
-            <input className="input-field" placeholder="Code" value={accountForm.code} onChange={event => setAccountForm(form => ({ ...form, code: event.target.value }))} />
-            <input className="input-field md:col-span-2" placeholder="Account name" value={accountForm.name} onChange={event => setAccountForm(form => ({ ...form, name: event.target.value }))} />
-            <select className="input-field" value={accountForm.accountType} onChange={event => setAccountForm(form => ({ ...form, accountType: event.target.value, normalBalance: ['Liability', 'Equity', 'Revenue'].includes(event.target.value) ? 'Credit' : 'Debit' }))}>
+            <input className="input-field" placeholder="Code" value={accountForm.code} onChange={event => setAccountForm(form => ({ ...form, code: event.target.value }))} aria-label="Account code" />
+            <input className="input-field md:col-span-2" placeholder="Account name" value={accountForm.name} onChange={event => setAccountForm(form => ({ ...form, name: event.target.value }))}  aria-label="Account name"/>
+            <select className="input-field" value={accountForm.accountType} onChange={event => setAccountForm(form => ({ ...form, accountType: event.target.value, normalBalance: ['Liability', 'Equity', 'Revenue'].includes(event.target.value) ? 'Credit' : 'Debit' }))} aria-label="Account type">
               {['Asset', 'Liability', 'Equity', 'Revenue', 'Expense'].map(type => <option key={type}>{type}</option>)}
             </select>
-            <select className="input-field" value={accountForm.normalBalance} onChange={event => setAccountForm(form => ({ ...form, normalBalance: event.target.value }))}><option>Debit</option><option>Credit</option></select>
+            <select className="input-field" value={accountForm.normalBalance} onChange={event => setAccountForm(form => ({ ...form, normalBalance: event.target.value }))} aria-label="Normal balance"><option>Debit</option><option>Credit</option></select>
             <button type="button" className="btn-primary" disabled={saving} onClick={createAccount}>Add account</button>
-            <select className="input-field md:col-span-3" value={accountForm.parentId} onChange={event => setAccountForm(form => ({ ...form, parentId: event.target.value }))}>
+            <select className="input-field md:col-span-3" value={accountForm.parentId} onChange={event => setAccountForm(form => ({ ...form, parentId: event.target.value }))} aria-label="Parent account">
               <option value="">No parent</option>
               {scopedAccounts.map(account => <option key={account.id} value={account.id}>{account.code} — {account.name}</option>)}
             </select>
@@ -400,7 +400,7 @@ export function FinancePage() {
                     {period.status === 'Closed' && user?.role === 'Owner' && <button className="text-xs text-brand-700" disabled={saving} onClick={() => runAction(() => financeApi.lockPeriod(period.id), 'Period locked.')}><LockKeyhole size={14} className="mr-1 inline" />Lock</button>}
                     {(period.status === 'Closed' || period.status === 'Locked') && user?.role === 'Owner' && (
                       reopeningPeriodId === period.id ? <span className="flex gap-2">
-                        <input className="input-field min-w-44" placeholder="Reason required" value={reopenReason} onChange={event => setReopenReason(event.target.value)} />
+                        <input className="input-field min-w-44" placeholder="Reason required" value={reopenReason} onChange={event => setReopenReason(event.target.value)}  aria-label="Reason required"/>
                         <button className="text-xs text-brand-700" disabled={saving || !reopenReason.trim()} onClick={() => runAction(async () => { await financeApi.reopenPeriod(period.id, reopenReason); setReopeningPeriodId(null); setReopenReason(''); }, 'Period reopened.')}>Confirm</button>
                         <button className="text-xs text-gray-500" onClick={() => setReopeningPeriodId(null)}>Cancel</button>
                       </span> : <button className="text-xs text-amber-700" onClick={() => setReopeningPeriodId(period.id)}><RotateCcw size={14} className="mr-1 inline" />Reopen</button>
@@ -452,10 +452,10 @@ export function FinancePage() {
             <h2 className="font-semibold">Propose effective-dated FX rate</h2>
             <p className="text-sm text-gray-500">Rates are converted as source currency per 1 unit into the tenant base currency and cannot be used until approved.</p>
             <div className="grid gap-3 md:grid-cols-5">
-              <select className="input-field" value={rateForm.sourceCurrencyCode} onChange={event => setRateForm(form => ({ ...form, sourceCurrencyCode: event.target.value }))}><option value="">Source currency</option>{currencies.filter(currency => currency.code !== settings?.baseCurrencyCode).map(currency => <option key={currency.code} value={currency.code}>{currency.code} — {currency.name}</option>)}</select>
-              <input className="input-field" type="number" min="0.00000001" step="0.00000001" placeholder={`Rate to ${settings?.baseCurrencyCode ?? 'base'}`} value={rateForm.rate} onChange={event => setRateForm(form => ({ ...form, rate: event.target.value }))} />
-              <input className="input-field" type="date" value={rateForm.effectiveFrom} onChange={event => setRateForm(form => ({ ...form, effectiveFrom: event.target.value }))} />
-              <input className="input-field" placeholder="Rate source" value={rateForm.rateSource} onChange={event => setRateForm(form => ({ ...form, rateSource: event.target.value }))} />
+              <select className="input-field" value={rateForm.sourceCurrencyCode} onChange={event => setRateForm(form => ({ ...form, sourceCurrencyCode: event.target.value }))} aria-label="Source currency code"><option value="">Source currency</option>{currencies.filter(currency => currency.code !== settings?.baseCurrencyCode).map(currency => <option key={currency.code} value={currency.code}>{currency.code} — {currency.name}</option>)}</select>
+              <input className="input-field" type="number" min="0.00000001" step="0.00000001" placeholder={`Rate to ${settings?.baseCurrencyCode ?? 'base'}`} value={rateForm.rate} onChange={event => setRateForm(form => ({ ...form, rate: event.target.value }))}  aria-label={`Rate to ${settings?.baseCurrencyCode ?? 'base'}`}/>
+              <input className="input-field" type="date" value={rateForm.effectiveFrom} onChange={event => setRateForm(form => ({ ...form, effectiveFrom: event.target.value }))} aria-label="Rate effective from date" />
+              <input className="input-field" placeholder="Rate source" value={rateForm.rateSource} onChange={event => setRateForm(form => ({ ...form, rateSource: event.target.value }))}  aria-label="Rate source"/>
               <button className="btn-primary" disabled={saving || !rateForm.sourceCurrencyCode || !rateForm.rate} onClick={createRate}>Submit for approval</button>
             </div>
           </div>

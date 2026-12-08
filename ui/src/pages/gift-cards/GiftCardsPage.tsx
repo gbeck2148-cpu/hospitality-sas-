@@ -198,8 +198,8 @@ export function GiftCardsPage() {
         <Modal title="Issue Gift Card" onClose={() => setShowCreate(false)}>
           <div className="space-y-3">
             <div>
-              <label className="text-xs text-gray-500">Amount ($) *</label>
-              <input type="number" min="1" step="5" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input" />
+              <label className="text-xs text-gray-500">Amount ($) *
+              <input type="number" min="1" step="5" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="input" /></label>
             </div>
             <label className="block text-xs text-gray-500">Payment received by *
               <select value={form.paymentMethod} onChange={event => setForm({ ...form, paymentMethod: event.target.value as 'cash' | 'bank_transfer' })} className="input mt-1">
@@ -208,14 +208,14 @@ export function GiftCardsPage() {
               </select>
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <input placeholder="Purchaser name" value={form.purchaserName} onChange={(e) => setForm({ ...form, purchaserName: e.target.value })} className="input" />
-              <input placeholder="Purchaser email" type="email" value={form.purchaserEmail} onChange={(e) => setForm({ ...form, purchaserEmail: e.target.value })} className="input" />
+              <input placeholder="Purchaser name" value={form.purchaserName} onChange={(e) => setForm({ ...form, purchaserName: e.target.value })} className="input"  aria-label="Purchaser name"/>
+              <input placeholder="Purchaser email" type="email" value={form.purchaserEmail} onChange={(e) => setForm({ ...form, purchaserEmail: e.target.value })} className="input"  aria-label="Purchaser email"/>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <input placeholder="Recipient name" value={form.recipientName} onChange={(e) => setForm({ ...form, recipientName: e.target.value })} className="input" />
-              <input placeholder="Recipient email" type="email" value={form.recipientEmail} onChange={(e) => setForm({ ...form, recipientEmail: e.target.value })} className="input" />
+              <input placeholder="Recipient name" value={form.recipientName} onChange={(e) => setForm({ ...form, recipientName: e.target.value })} className="input"  aria-label="Recipient name"/>
+              <input placeholder="Recipient email" type="email" value={form.recipientEmail} onChange={(e) => setForm({ ...form, recipientEmail: e.target.value })} className="input"  aria-label="Recipient email"/>
             </div>
-            <textarea placeholder="Message (optional)" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="input" rows={2} />
+            <textarea placeholder="Message (optional)" value={form.message} onChange={(e) => setForm({ ...form, message: e.target.value })} className="input" rows={2}  aria-label="Message (optional)"/>
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setShowCreate(false)} className="btn-secondary">Cancel</button>
               <button onClick={handleCreate} disabled={creating} className="btn-primary">{creating ? 'Creating...' : 'Create'}</button>
@@ -227,10 +227,10 @@ export function GiftCardsPage() {
       {showRedeem && (
         <Modal title="Redeem Gift Card" onClose={() => setShowRedeem(false)}>
           <div className="space-y-3">
-            <input placeholder="Gift card code *" value={redeemForm.code} onChange={(e) => setRedeemForm({ ...redeemForm, code: e.target.value.toUpperCase() })} className="input font-mono" />
+            <input placeholder="Gift card code *" value={redeemForm.code} onChange={(e) => setRedeemForm({ ...redeemForm, code: e.target.value.toUpperCase() })} className="input font-mono"  aria-label="Gift card code"/>
             <div>
-              <label className="text-xs text-gray-500">Amount to charge ($) *</label>
-              <input type="number" min="0.01" step="1" value={redeemForm.amount} onChange={(e) => setRedeemForm({ ...redeemForm, amount: e.target.value })} className="input" />
+              <label className="text-xs text-gray-500">Amount to charge ($) *
+              <input type="number" min="0.01" step="1" value={redeemForm.amount} onChange={(e) => setRedeemForm({ ...redeemForm, amount: e.target.value })} className="input" /></label>
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setShowRedeem(false)} className="btn-secondary">Cancel</button>

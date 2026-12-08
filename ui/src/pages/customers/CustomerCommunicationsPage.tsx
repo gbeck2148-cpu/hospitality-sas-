@@ -159,7 +159,7 @@ export function CustomerCommunicationsPage() {
         {recipientMode === 'selected' && (
           <section className="rounded border border-gray-200 p-3">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <select className="input" value={source} onChange={event => setSource(event.target.value as typeof source)}>
+              <select className="input" value={source} onChange={event => setSource(event.target.value as typeof source)} aria-label="Source">
                 <option value="all">CRM + storefront</option>
                 <option value="crm">CRM only</option>
                 <option value="storefront">Storefront only</option>
@@ -169,7 +169,7 @@ export function CustomerCommunicationsPage() {
                 placeholder="Search recipients"
                 value={search}
                 onChange={event => setSearch(event.target.value)}
-              />
+               aria-label="Search recipients"/>
               <button type="button" className="btn-secondary" onClick={() => setActiveSearch(search)}>Search</button>
               <button type="button" className="btn-secondary" onClick={toggleVisibleRecipients}>Toggle visible</button>
             </div>

@@ -130,7 +130,7 @@ export function CustomersPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="input pl-9 w-full"
-            />
+             aria-label="Search by name, email, or phone..."/>
           </div>
           <button type="submit" className="btn-secondary">Search</button>
         </form>
@@ -207,7 +207,7 @@ export function CustomersPage() {
           <div ref={customerDialogRef} role="dialog" aria-modal="true" aria-labelledby="customer-details-title" tabIndex={-1} className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 shadow-xl sm:max-w-lg sm:rounded-2xl sm:p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex justify-between items-start mb-4">
               <h3 id="customer-details-title" className="text-lg font-semibold">{selectedCustomer.firstName} {selectedCustomer.lastName}</h3>
-              <button onClick={() => setSelectedCustomer(null)} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
+              <button onClick={() => setSelectedCustomer(null)} aria-label="Close customer details" className="text-gray-400 hover:text-gray-600"><X size={20} aria-hidden="true" /></button>
             </div>
             <div className="space-y-3 text-sm">
               {selectedCustomer.email && <p className="flex items-center gap-2"><Mail size={14} className="text-gray-400" /> {selectedCustomer.email}</p>}
@@ -252,11 +252,11 @@ export function CustomersPage() {
           {formError && <div role="alert" className="mb-3 text-sm text-red-600 bg-red-50 p-2 rounded-sm">{formError}</div>}
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <input placeholder="First name *" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} className="input" />
-              <input placeholder="Last name *" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="input" />
+              <input placeholder="First name *" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} className="input"  aria-label="First name"/>
+              <input placeholder="Last name *" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="input"  aria-label="Last name"/>
             </div>
-            <input placeholder="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value, emailMarketingOptIn: false })} className="input" />
-            <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value, smsMarketingOptIn: false })} className="input" />
+            <input placeholder="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value, emailMarketingOptIn: false })} className="input"  aria-label="Email"/>
+            <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value, smsMarketingOptIn: false })} className="input"  aria-label="Phone"/>
             <div className="rounded border border-gray-200 p-3 space-y-2 text-sm">
               <p className="font-medium text-gray-800">Optional marketing consent</p>
               <p className="text-xs text-gray-500">Do not select unless the customer explicitly agrees. This is separate from transactional updates.</p>
@@ -269,8 +269,8 @@ export function CustomersPage() {
                 SMS marketing opt-in
               </label>
             </div>
-            <input placeholder="Tags (comma-separated, e.g. VIP,Regular)" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} className="input" />
-            <textarea placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input" rows={2} />
+            <input placeholder="Tags (comma-separated, e.g. VIP,Regular)" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} className="input"  aria-label="Tags (comma-separated, e.g. VIP,Regular)"/>
+            <textarea placeholder="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="input" rows={2}  aria-label="Notes"/>
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
               <button onClick={handleCreate} disabled={creating} className="btn-primary">{creating ? 'Creating...' : 'Create Customer'}</button>

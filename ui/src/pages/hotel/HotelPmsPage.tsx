@@ -1284,7 +1284,7 @@ export function HotelPmsPage() {
                       </td>}
                       {canHousekeep && <td>
                         {room.status !== 'Occupied' && (
-                          <select className="input-field py-1" value={room.status} onChange={event => setRoomStatus(room, event.target.value)}>
+                          <select className="input-field py-1" value={room.status} onChange={event => setRoomStatus(room, event.target.value)} aria-label="Room status">
                             {['VacantDirty', 'VacantClean', 'OutOfService'].map(status => <option key={status} value={status}>{status}</option>)}
                           </select>
                         )}
@@ -1653,7 +1653,7 @@ export function HotelPmsPage() {
                 {corporateAccounts.map(account => (
                   <div key={account.id} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] sm:items-center">
                     <span className="text-sm">{account.code} · {account.name}</span>
-                    {isManager && <select className={inputClass} aria-label={`Finance customer for ${account.name}`} value={corporateCustomerSelections[account.id] || ''} onChange={event => setCorporateCustomerSelections(current => ({ ...current, [account.id]: event.target.value }))}>
+                    {isManager && <select className={inputClass} aria-label="Account ID" value={corporateCustomerSelections[account.id] || ''} onChange={event => setCorporateCustomerSelections(current => ({ ...current, [account.id]: event.target.value }))}>
                       <option value="">No Finance customer</option>
                       {customers.map(customer => <option key={customer.id} value={customer.id}>{customer.firstName} {customer.lastName}{customer.email ? ` · ${customer.email}` : ''}</option>)}
                     </select>}
@@ -1791,7 +1791,7 @@ export function HotelPmsPage() {
                             <>
                               <select
                                 className="input-field py-1"
-                                aria-label={`Assign room for reservation ${reservation.id}`}
+                                aria-label="Move Room ID"
                                 value={moveRoomId}
                                 onChange={event => setMoveRoomId(event.target.value)}
                               >
@@ -1811,7 +1811,7 @@ export function HotelPmsPage() {
                         {reservation.status === 'CheckedIn' && <>
                           <select
                             className="input-field py-1"
-                            aria-label={`Move reservation ${reservation.id} to room`}
+                            aria-label="Move Room ID"
                             value={moveRoomId}
                             onChange={event => setMoveRoomId(event.target.value)}
                           >

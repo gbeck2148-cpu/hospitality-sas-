@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { api } from '../../lib/api';
@@ -61,6 +61,7 @@ function OAuthButtons({ subdomain }: { subdomain: string }) {
 /// an XXXX-XXXX backup code) and completes the login.
 function MfaPrompt({ challengeToken, onCancel }: { challengeToken: string; onCancel: () => void }) {
   const { verifyMfa } = useAuth();
+  const verificationCodeId = useId();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -87,7 +88,9 @@ function MfaPrompt({ challengeToken, onCancel }: { challengeToken: string; onCan
       <p className="mt-2 text-sm text-gray-600">Enter the 6-digit code from your authenticator app, or one of your backup codes.</p>
       <form onSubmit={handleSubmit} className="mt-6 space-y-4 text-left">
         {error && <div role="alert" className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{error}</div>}
+        <label htmlFor={verificationCodeId} className="block text-sm font-medium text-gray-700">Verification code</label>
         <input
+          id={verificationCodeId}
           autoFocus
           value={code}
           onChange={e => setCode(e.target.value)}
@@ -108,6 +111,10 @@ function MfaPrompt({ challengeToken, onCancel }: { challengeToken: string; onCan
 
 export function LoginPage() {
   const { isAuthenticated, login } = useAuth();
+  const loginId = useId();
+  const tenantId = `${loginId}-tenant`;
+  const emailId = `${loginId}-email`;
+  const passwordId = `${loginId}-password`;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [subdomain, setSubdomain] = useState(() => localStorage.getItem('tenant_subdomain') || '');
@@ -161,9 +168,9 @@ export function LoginPage() {
 
             <div className="space-y-4">
               <div>
-                <label htmlFor="subdomain" className="block text-sm font-medium text-gray-700 mb-1.5">Tenant</label>
+                <label htmlFor={tenantId} className="block text-sm font-medium text-gray-700 mb-1.5">Tenant</label>
                 <input
-                  id="subdomain"
+                  id={tenantId}
                   type="text"
                   required
                   value={subdomain}
@@ -173,9 +180,9 @@ export function LoginPage() {
                 />
               </div>
               <div>
-                <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1.5">Email address</label>
+                <label htmlFor={emailId} className="block text-sm font-medium text-gray-700 mb-1.5">Email address</label>
                 <input
-                  id="email"
+                  id={emailId}
                   type="email"
                   required
                   value={email}
@@ -185,10 +192,10 @@ export function LoginPage() {
                 />
               </div>
               <div>
-                <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
+                <label htmlFor={passwordId} className="block text-sm font-medium text-gray-700 mb-1.5">Password</label>
                 <div className="relative">
                   <input
-                    id="password"
+                    id={passwordId}
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
@@ -199,9 +206,10 @@ export function LoginPage() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
                   >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
                   </button>
                 </div>
               </div>
