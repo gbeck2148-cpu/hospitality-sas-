@@ -55,7 +55,7 @@
 }
 
 .venue-board__select {
-  min-height: 42px;
+  min-height: var(--control-min-size);
   border: 1px solid #becbce !important;
   border-radius: 6px !important;
   background-color: var(--board-paper);
@@ -245,7 +245,7 @@
 
 .venue-board__action {
   display: inline-flex;
-  min-height: 38px;
+  min-height: var(--control-min-size);
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -615,7 +615,7 @@
 
 .platform-overview__button {
   display: inline-flex;
-  min-height: 40px;
+  min-height: var(--control-min-size);
   align-items: center;
   justify-content: center;
   gap: 8px;
