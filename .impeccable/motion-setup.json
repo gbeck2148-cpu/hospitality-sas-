@@ -1,4 +1,0 @@
-[
-  { "wait": 1000 },
-  { "click": "button[aria-label=\"Switch to light mode\"]" }
-]

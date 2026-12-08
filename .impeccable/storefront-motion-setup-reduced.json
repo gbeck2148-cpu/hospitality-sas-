@@ -1,6 +1,0 @@
-[
-  { "wait": 1000 },
-  { "click": "select[aria-label=\"Appearance preference\"]" },
-  { "press": "ArrowUp" },
-  { "press": "Enter" }
-]
