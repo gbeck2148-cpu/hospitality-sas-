@@ -64,7 +64,7 @@ export function SettingsPage() {
                 type="button"
                 aria-pressed={preference === value}
                 onClick={() => setPreference(value)}
-                className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
+                className={`inline-flex min-h-[var(--control-min-size)] items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
                   preference === value
                     ? 'border border-gray-200 bg-white text-gray-900'
                     : 'text-gray-600 hover:bg-white hover:text-gray-900'

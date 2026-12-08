@@ -80,19 +80,25 @@ export function NotificationPreferencesPage() {
                   {channelPrefs.map(p => {
                     const key = `${p.category}:${p.channel}`;
                     const meta = getChannelMeta(p.channel);
+                    const disabled = savingKey === key || !meta.supported;
                     return (
-                      <label key={key} className="flex items-center gap-2 cursor-pointer select-none">
-                        <button
-                          type="button"
+                      <label key={key} className={`relative flex min-h-[var(--control-min-size)] min-w-[var(--control-min-size)] items-center gap-2 select-none ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                        <input
+                          type="checkbox"
                           role="switch"
                           aria-label={`${meta.label} for ${category}`}
                           aria-checked={p.isEnabled}
-                          disabled={savingKey === key || !meta.supported}
-                          onClick={() => handleToggle(p)}
-                          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${p.isEnabled ? 'bg-brand-600' : 'bg-gray-300'} ${savingKey === key ? 'opacity-60' : ''}`}
+                          checked={p.isEnabled}
+                          disabled={disabled}
+                          onChange={() => handleToggle(p)}
+                          className={`switch-hit-area peer ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-600 ${p.isEnabled ? 'bg-brand-600' : 'bg-gray-300'} ${savingKey === key ? 'opacity-60' : ''}`}
                         >
                           <span className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${p.isEnabled ? 'translate-x-4.5' : 'translate-x-1'}`} />
-                        </button>
+                        </span>
                         <span className="flex items-center gap-1 text-sm text-gray-700">
                           {meta.icon} {meta.label}
                         </span>

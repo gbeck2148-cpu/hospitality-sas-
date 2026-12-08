@@ -14,7 +14,7 @@ export function ModuleAccessNotice({ moduleKey }: { moduleKey?: string }) {
       <h2 className="text-lg font-semibold text-gray-900">Module not included in your subscription</h2>
       <p className="text-sm text-gray-600">This feature{moduleKey && <> (<code className="text-xs bg-gray-100 px-1 py-0.5 rounded-sm">{moduleKey}</code>)</>} is not enabled for your current plan. Contact your platform administrator or upgrade your subscription/add-ons to access it.</p>
       {canManageSubscription && (
-        <Link to="/settings/billing#addons" className="inline-flex font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">
+        <Link to="/settings/billing#addons" className="control-link font-medium text-brand-700 underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700">
           Add or request a service or module add-on to your plan
         </Link>
       )}

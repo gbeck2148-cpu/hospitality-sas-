@@ -83,7 +83,9 @@ class ApiClient {
     if (this.tenantCsrfToken) return this.tenantCsrfToken;
     if (!this.tenantCsrfRequest) {
       this.tenantCsrfRequest = (async () => {
-        const response = await this.fetchRaw(`${API_BASE}/auth/csrf`);
+        const response = await this.fetchRaw(`${API_BASE}/auth/csrf`, {
+          headers: this.getTenantHeader('/auth/csrf'),
+        });
         if (!response.ok) throw new Error(`Could not initialize tenant CSRF protection (HTTP ${response.status}).`);
         const payload: unknown = await response.json();
         if (!payload || typeof payload !== 'object' || typeof (payload as Record<string, unknown>).csrfToken !== 'string') {

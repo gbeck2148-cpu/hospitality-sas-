@@ -359,7 +359,7 @@ export function SubscriptionPage() {
 
       {message && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
       {actionError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
-      {paymentUrl && <a className="inline-flex text-sm font-medium text-brand-700 underline" href={paymentUrl} target="_blank" rel="noopener noreferrer">Continue to secure payment</a>}
+      {paymentUrl && <a className="control-link text-sm font-medium text-brand-700 underline" href={paymentUrl} target="_blank" rel="noopener noreferrer">Continue to secure payment</a>}
 
       {subscription && (
         <section className="card p-5">

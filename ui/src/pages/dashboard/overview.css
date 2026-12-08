@@ -399,8 +399,10 @@
 .platform-overview__text-link {
   display: inline-flex;
   align-items: center;
+  min-inline-size: var(--control-min-size);
+  min-block-size: var(--control-min-size);
   gap: 6px;
-  padding: 3px 0;
+  padding: 0;
   border: 0;
   background: transparent;
   color: #185e75;

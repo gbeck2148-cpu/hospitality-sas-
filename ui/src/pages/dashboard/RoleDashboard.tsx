@@ -197,7 +197,7 @@ export function RoleDashboard({ workspaceLinks }: { workspaceLinks: WorkspaceLin
             <p className="mt-2 text-lg font-semibold">{openClockEntries?.length ? 'Clocked in' : 'Ready for your shift'}</p>
             <p className="mt-1 text-sm text-white/75">{openClockEntries?.length ? 'Your open time entry is active.' : 'Open your time clock to start or review your shift.'}</p>
             {availableWorkspaces.some(item => item.to === '/time-clock') && (
-              <Link to="/time-clock" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-white hover:text-white/80">
+              <Link to="/time-clock" className="control-link mt-3 items-center gap-1 text-sm font-semibold text-white hover:text-white/80">
                 Open time clock <ArrowUpRight size={15} aria-hidden="true" />
               </Link>
             )}
@@ -293,7 +293,7 @@ export function RoleDashboard({ workspaceLinks }: { workspaceLinks: WorkspaceLin
               <h2 className="text-lg font-semibold text-gray-900">{getQueueTitle(activeRole)}</h2>
               <p className="mt-1 text-sm text-gray-500">Live operational work for the selected venue.</p>
             </div>
-            <Link to={goTo(getPrimaryPath(activeRole))} className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">
+            <Link to={goTo(getPrimaryPath(activeRole))} className="control-link items-center gap-1 text-sm font-medium text-brand-700 hover:text-brand-800">
               Open workspace <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
           </div>
@@ -333,7 +333,7 @@ export function RoleDashboard({ workspaceLinks }: { workspaceLinks: WorkspaceLin
           <section className="rounded-2xl border border-brand-100 bg-brand-50 p-5">
             <h2 className="font-semibold text-brand-950">Shift tip</h2>
             <p className="mt-2 text-sm leading-6 text-brand-900/80">{getShiftTip(activeRole)}</p>
-            <Link to={goTo(getPrimaryPath(activeRole))} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-800 hover:text-brand-950">
+            <Link to={goTo(getPrimaryPath(activeRole))} className="control-link mt-4 items-center gap-1 text-sm font-semibold text-brand-800 hover:text-brand-950">
               Continue to {role.focus.toLowerCase()} <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
           </section>

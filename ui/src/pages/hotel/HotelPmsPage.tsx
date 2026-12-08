@@ -1161,7 +1161,7 @@ export function HotelPmsPage() {
             : reservationPaymentResult.status.toLowerCase() === 'succeeded'
               ? 'Deposit confirmed and the reservation is secured.'
               : 'Payment was not completed. Review the reservation before trying again.'}</p>
-          {reservationPaymentResult.clientSecret && <a href={reservationPaymentResult.clientSecret} target="_blank" rel="noreferrer" className="inline-flex font-medium underline underline-offset-2">Continue to secure provider checkout</a>}
+          {reservationPaymentResult.clientSecret && <a href={reservationPaymentResult.clientSecret} target="_blank" rel="noreferrer" className="control-link font-medium underline underline-offset-2">Continue to secure provider checkout</a>}
           {reservationPaymentResult.redirectHtml && <iframe title="Secure payment verification" sandbox="allow-forms allow-scripts allow-top-navigation-by-user-activation" srcDoc={reservationPaymentResult.redirectHtml} className="h-72 w-full rounded-md border bg-white" />}
         </section>
       )}

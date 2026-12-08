@@ -145,7 +145,7 @@ export function AccessLinksPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link to="/meal-booking" className="text-gray-400 hover:text-gray-600"><ArrowLeft className="w-5 h-5" /></Link>
+        <Link to="/meal-booking" aria-label="Back to meal booking" className="control-link justify-center text-gray-400 hover:text-gray-600"><ArrowLeft className="w-5 h-5" /></Link>
         <div className="flex-1">
           <h1 className="text-2xl font-bold">Access Links & Credits</h1>
           <p className="text-gray-500 text-sm">Manage ordering links and credit ledger</p>
@@ -595,7 +595,7 @@ function DepositModal({ entityId, currency, onClose, onDeposited }: { entityId: 
           Payment status: {topUpStatus === 'PENDING' ? 'Awaiting provider confirmation' : topUpStatus}
           {accountingPending && ` · Finance journal pending: ${accountingWarning || 'run reconciliation in Integrations & operations.'}`}
         </p>}
-        {redirectUrl && <a className="mb-3 inline-flex text-sm font-medium text-blue-700 underline" href={redirectUrl} target="_blank" rel="noreferrer">Continue to secure payment</a>}
+        {redirectUrl && <a className="control-link mb-3 text-sm font-medium text-blue-700 underline" href={redirectUrl} target="_blank" rel="noreferrer">Continue to secure payment</a>}
         {redirectHtml && <iframe title="Secure payment verification" sandbox="allow-forms allow-scripts allow-top-navigation-by-user-activation" srcDoc={redirectHtml} className="mb-3 h-72 w-full rounded-md border" />}
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>

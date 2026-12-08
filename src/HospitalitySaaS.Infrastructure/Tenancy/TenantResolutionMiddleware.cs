@@ -141,6 +141,18 @@ public class TenantResolutionMiddleware
         }
 
         var host = context.Request.Host.Host;
+        // The management UI/API and platform back office may share a
+        // provider hostname (for example, <service>.up.railway.app).
+        // The provider hostname is not a tenant subdomain; tenant calls
+        // on these hosts must identify the tenant with X-Tenant-ID.
+        if (host.EndsWith(".up.railway.app", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".onrender.com", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
         var parts = host.Split('.');
 
         // acme.localhost → "acme", acme.example.com → "acme",
@@ -161,8 +173,11 @@ public class TenantResolutionMiddleware
         if (path.StartsWithSegments("/api/v1/auth"))
         {
             var hasTenantLookupKey = ResolveLookupKey(context) is not null;
-            return !hasTenantLookupKey
-                && context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+            if (!hasTenantLookupKey)
+            {
+                return context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null
+                    || path.Equals("/api/v1/auth/me", StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         return path.StartsWithSegments("/health") ||

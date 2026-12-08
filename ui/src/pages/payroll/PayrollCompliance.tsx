@@ -294,7 +294,7 @@ export function PayrollCompliance() {
                 <div>
                   <p className="font-medium">{item.countryCode} · {item.taxYear} · {item.currencyCode}</p>
                   <p className="text-gray-500">{item.effectiveFrom} · {item.rulesVersion} · {item.status}</p>
-                  {item.sourceUrl && <a className="text-brand-600 underline" href={item.sourceUrl} target="_blank" rel="noreferrer">Source</a>}
+                  {item.sourceUrl && <a className="control-link text-brand-600 underline" href={item.sourceUrl} target="_blank" rel="noreferrer">Source</a>}
                 </div>
                 {item.status === 'Draft' && (
                   <button disabled={busy} onClick={() => void approveJurisdiction(item.id)} className="btn-secondary text-sm">Approve</button>

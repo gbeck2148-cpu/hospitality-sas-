@@ -1,0 +1,46 @@
+- generic [ref=e4]:
+  - button "Switch to light mode" [active] [ref=e66] [cursor=pointer]
+  - generic [ref=e10]:
+    - generic [ref=e11]:
+      - heading "Welcome back" [level=2] [ref=e16]
+      - paragraph [ref=e17]: Sign in to HospitalityOS
+    - generic [ref=e18]:
+      - generic [ref=e19]:
+        - generic [ref=e20]:
+          - generic [ref=e21]: Tenant
+          - textbox "Tenant" [ref=e22]:
+            - /placeholder: e.g. derricks
+        - generic [ref=e23]:
+          - generic [ref=e24]: Email address
+          - textbox "Email address" [ref=e25]:
+            - /placeholder: you@example.com
+        - generic [ref=e26]:
+          - generic [ref=e27]: Password
+          - generic [ref=e28]:
+            - textbox "Password" [ref=e29]:
+              - /placeholder: Enter your password
+            - button "Show password" [ref=e30] [cursor=pointer]
+        - link "Forgot password?" [ref=e35] [cursor=pointer]:
+          - /url: /forgot-password?subdomain=
+      - button "Sign in" [ref=e36] [cursor=pointer]
+      - generic [ref=e37]:
+        - generic [ref=e38]: or continue with
+        - generic [ref=e43]:
+          - button "Google" [ref=e44] [cursor=pointer]
+          - button "Apple" [ref=e50] [cursor=pointer]
+      - paragraph [ref=e53]:
+        - text: Don't have an account?
+        - link "Create one" [ref=e54] [cursor=pointer]:
+          - /url: /register
+      - paragraph [ref=e55]:
+        - text: Delivering for a business?
+        - link "Rider sign in or registration" [ref=e56] [cursor=pointer]:
+          - /url: /rider
+  - generic [ref=e58]:
+    - heading "Manage your hospitality business with confidence" [level=3] [ref=e59]
+    - paragraph [ref=e60]: From staff scheduling to kitchen management, HospitalityOS brings everything together in one powerful platform.
+    - generic [ref=e61]:
+      - generic [ref=e62]: Staff Scheduling
+      - generic [ref=e63]: Order Management
+      - generic [ref=e64]: Kitchen Display
+      - generic [ref=e65]: Payroll & Reports

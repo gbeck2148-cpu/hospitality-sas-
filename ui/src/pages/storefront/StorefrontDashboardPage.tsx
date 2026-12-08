@@ -110,7 +110,7 @@ export function StorefrontDashboardPage() {
               <h2 className="text-lg font-semibold text-gray-900">Recent subscribers</h2>
               <p className="mt-1 text-sm text-gray-500">New customer accounts and their approval status.</p>
             </div>
-            <Link to="/storefront/registrations" className="inline-flex items-center gap-1 self-start text-sm font-semibold text-brand-700 hover:text-brand-900 sm:self-auto">
+            <Link to="/storefront/registrations" className="control-link items-center gap-1 self-start text-sm font-semibold text-brand-700 hover:text-brand-900 sm:self-auto">
               Manage signups <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
           </div>

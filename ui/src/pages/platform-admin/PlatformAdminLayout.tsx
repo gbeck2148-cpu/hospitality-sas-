@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePlatformAdminAuth } from '../../hooks/usePlatformAdminAuth';
 import { ThemeToggle } from '../../components/shared/ThemeToggle';
 import { GlobalSearch } from '../../components/layout/GlobalSearch';
+import { SkipLink } from '../../components/layout/SkipLink';
 import { useIsCompactNavigation } from '../../hooks/useIsCompactNavigation';
 
 interface NavItem {
@@ -34,10 +35,11 @@ export function PlatformAdminLayout() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-gray-50">
+      <SkipLink />
       <PlatformAdminSidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex-1 flex flex-col overflow-hidden">
         <PlatformAdminHeader menuOpen={sidebarOpen} onMenuToggle={() => setSidebarOpen(true)} />
-        <main className="app-main min-h-0 min-w-0 flex-1 overflow-y-auto p-4 lg:p-8">
+        <main id="main-content" tabIndex={-1} className="app-main min-h-0 min-w-0 flex-1 overflow-y-auto p-4 lg:p-8">
           <Outlet />
         </main>
       </div>

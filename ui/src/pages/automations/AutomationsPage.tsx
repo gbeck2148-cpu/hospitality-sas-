@@ -144,7 +144,7 @@ function TaskFeedback({
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex min-h-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+          className="inline-flex min-h-[var(--control-min-size)] items-center justify-center rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
         >
           {saving ? 'Saving...' : saved ? 'Update feedback' : 'Send feedback'}
         </button>
@@ -393,7 +393,7 @@ export function AutomationsPage() {
           <button
             type="button"
             onClick={() => { void Promise.all([agents.refresh(), tasks.refresh()]); }}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+            className="inline-flex min-h-[var(--control-min-size)] items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
           >
             <RefreshCw size={16} aria-hidden="true" />
             Refresh
@@ -401,7 +401,7 @@ export function AutomationsPage() {
           <button
             type="button"
             onClick={openCreateDialog}
-            className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+            className="inline-flex min-h-[var(--control-min-size)] items-center gap-2 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
           >
             <Bot size={17} aria-hidden="true" />
             Create agent
@@ -484,7 +484,7 @@ export function AutomationsPage() {
                           type="button"
                           onClick={() => void runAgent(agent)}
                           disabled={isBusy || !agent.isEnabled}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                         >
                           <Play size={14} aria-hidden="true" /> Run now
                         </button>
@@ -492,7 +492,7 @@ export function AutomationsPage() {
                           type="button"
                           onClick={() => openEditDialog(agent)}
                           disabled={isBusy}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                         >
                           <Pencil size={14} aria-hidden="true" /> Edit
                         </button>
@@ -500,7 +500,7 @@ export function AutomationsPage() {
                           type="button"
                           onClick={() => void toggleAgent(agent)}
                           disabled={isBusy}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                         >
                           <Power size={14} aria-hidden="true" /> {agent.isEnabled ? 'Pause' : 'Enable'}
                         </button>
@@ -508,7 +508,7 @@ export function AutomationsPage() {
                           type="button"
                           onClick={() => setHistoryAgentId(isHistoryOpen ? null : agent.id)}
                           disabled={isBusy}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                         >
                           <Clock3 size={14} aria-hidden="true" /> {isHistoryOpen ? 'Hide history' : 'History'}
                         </button>
@@ -517,7 +517,7 @@ export function AutomationsPage() {
                           onClick={() => void deleteAgent(agent)}
                           disabled={isBusy}
                           aria-label={`Delete ${agent.name}`}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                         >
                           <Trash2 size={14} aria-hidden="true" /> Delete
                         </button>
@@ -597,7 +597,7 @@ export function AutomationsPage() {
                               type="button"
                               onClick={() => void handleTaskAction(task, 'approve')}
                               disabled={busyId === task.id}
-                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+                              className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
                             >
                               <Check size={15} aria-hidden="true" /> Approve
                             </button>
@@ -605,7 +605,7 @@ export function AutomationsPage() {
                               type="button"
                               onClick={() => void handleTaskAction(task, 'reject')}
                               disabled={busyId === task.id}
-                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                              className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                             >
                               <X size={15} aria-hidden="true" /> Reject
                             </button>
@@ -641,7 +641,7 @@ export function AutomationsPage() {
                             type="button"
                             onClick={() => void handleTaskAction(task, 'complete')}
                             disabled={busyId === task.id}
-                            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                            className="inline-flex min-h-[var(--control-min-size)] shrink-0 items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                           >
                             <Check size={15} aria-hidden="true" /> Mark complete
                           </button>
@@ -881,14 +881,14 @@ export function AutomationsPage() {
                 type="button"
                 onClick={() => setDialogOpen(false)}
                 disabled={saving}
-                className="inline-flex min-h-10 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                className="inline-flex min-h-[var(--control-min-size)] items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                className="inline-flex min-h-[var(--control-min-size)] items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
               >
                 {saving ? 'Saving...' : editingAgent ? 'Save changes' : 'Create agent'}
               </button>

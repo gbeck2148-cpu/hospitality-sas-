@@ -105,7 +105,7 @@ export function DeliveryTrackingMap({
               : 'Delivery destination'}
         </span>
         {showDirections && directionsUrl && (
-          <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-teal-700 underline underline-offset-2">
+          <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className="control-link font-medium text-teal-700 underline underline-offset-2">
             Open route in OpenStreetMap
           </a>
         )}

@@ -93,13 +93,13 @@ function Dashboard() {
           <p className="text-gray-500">Manage corporate &amp; family meal contracts, members, and orders</p>
         </div>
         <div className="flex gap-2">
-          <Link to="plans" className="border border-gray-300 text-gray-700 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-gray-50">
+          <Link to="plans" className="control-link border border-gray-300 text-gray-700 px-4 rounded-lg gap-2 hover:bg-gray-50">
             <Layers3 className="w-4 h-4" /> Contract Plans
           </Link>
-          <Link to="meal-types" className="border border-gray-300 text-gray-700 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-gray-50">
+          <Link to="meal-types" className="control-link border border-gray-300 text-gray-700 px-4 rounded-lg gap-2 hover:bg-gray-50">
             <Settings2 className="w-4 h-4" /> Meal Types
           </Link>
-          <Link to="kitchen" className="border border-gray-300 text-gray-700 px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-gray-50">
+          <Link to="kitchen" className="control-link border border-gray-300 text-gray-700 px-4 rounded-lg gap-2 hover:bg-gray-50">
             <ChefHat className="w-4 h-4" /> Kitchen Report
           </Link>
           <button onClick={() => setShowCreateForm(true)} className="bg-blue-600 text-white px-4 py-2 rounded-lg flex items-center gap-2 hover:bg-blue-700">
@@ -207,7 +207,7 @@ function Dashboard() {
           <div className="bg-white rounded-lg border">
             <div className="p-4 border-b flex items-center justify-between">
               <h2 className="font-semibold">Recent Orders</h2>
-              <Link to={`entities/${selectedEntity.id}/orders`} className="text-sm text-blue-600 hover:underline">View all</Link>
+              <Link to={`entities/${selectedEntity.id}/orders`} className="control-link text-sm text-blue-600 hover:underline">View all</Link>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

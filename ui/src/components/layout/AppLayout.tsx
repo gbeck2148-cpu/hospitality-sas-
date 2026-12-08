@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { Sidebar, Header } from './Sidebar';
+import { SkipLink } from './SkipLink';
 import { EntitlementsProvider, useEntitlements } from '../../hooks/useEntitlements';
 import { MyPermissionsProvider, useMyPermissions } from '../../hooks/useMyPermissions';
 
@@ -11,7 +12,7 @@ export function AppLayout() {
     <EntitlementsProvider>
       <MyPermissionsProvider>
         <div className="flex h-dvh overflow-hidden bg-gray-50">
-          <a className="skip-link" href="#main-content">Skip to main content</a>
+          <SkipLink />
           <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
           <div className="flex-1 flex flex-col overflow-hidden">
             <Header menuOpen={sidebarOpen} onMenuToggle={() => setSidebarOpen(true)} />

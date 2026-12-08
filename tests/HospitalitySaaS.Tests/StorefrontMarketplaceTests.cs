@@ -76,6 +76,27 @@ public sealed class StorefrontMarketplaceTests
     }
 
     [Fact]
+    public void RailwayHostDoesNotBecomeTenantSubdomain()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/v1/auth/me";
+        context.Request.Host = new HostString("intimar.up.railway.app");
+
+        Assert.Null(TenantResolutionMiddleware.ResolveLookupKey(context));
+    }
+
+    [Fact]
+    public void RailwayHostUsesExplicitTenantHeader()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = "/api/v1/auth/me";
+        context.Request.Host = new HostString("intimar.up.railway.app");
+        context.Request.Headers["X-Tenant-ID"] = "derricks";
+
+        Assert.Equal("derricks", TenantResolutionMiddleware.ResolveLookupKey(context));
+    }
+
+    [Fact]
     public void StorefrontMenuRatingFilterTranslatesWithListParameter()
     {
         var options = new DbContextOptionsBuilder<AppDbContext>()

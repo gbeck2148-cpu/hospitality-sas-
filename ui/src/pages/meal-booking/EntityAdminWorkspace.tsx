@@ -779,7 +779,7 @@ export function EntityAdminWorkspace({
                   <p className="mt-1 text-sm text-gray-600">Credit is posted only after the tenant's configured collection provider verifies payment.</p>
                 </div>
                 {topUpRedirect && (
-                  <a href={topUpRedirect} target="_blank" rel="noreferrer" className="inline-flex rounded-md border border-blue-300 bg-blue-50 px-3 py-2 text-sm font-medium text-blue-800 underline underline-offset-2">
+                  <a href={topUpRedirect} target="_blank" rel="noreferrer" className="control-link rounded-md border border-blue-300 bg-blue-50 px-3 text-sm font-medium text-blue-800 underline underline-offset-2">
                     Continue to secure provider checkout
                   </a>
                 )}

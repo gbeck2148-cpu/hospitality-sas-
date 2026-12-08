@@ -1081,7 +1081,7 @@ export function OrdersPage() {
               {collectionStatusError && <p role="alert" className="text-sm text-red-700">Could not refresh payment status: {collectionStatusError}</p>}
 
               {collectionResult?.clientSecret && !collectionAttemptFailed && (
-                <a href={collectionResult.clientSecret} target="_blank" rel="noreferrer" className="inline-flex text-sm font-medium text-blue-700 underline underline-offset-2">
+                <a href={collectionResult.clientSecret} target="_blank" rel="noreferrer" className="control-link text-sm font-medium text-blue-700 underline underline-offset-2">
                   Continue to secure provider checkout
                 </a>
               )}

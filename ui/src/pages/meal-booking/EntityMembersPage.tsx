@@ -44,7 +44,7 @@ export function EntityMembersPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-4">
-        <Link to="/meal-booking" className="text-gray-400 hover:text-gray-600"><ArrowLeft className="w-5 h-5" /></Link>
+        <Link to="/meal-booking" aria-label="Back to meal booking" className="control-link justify-center text-gray-400 hover:text-gray-600"><ArrowLeft className="w-5 h-5" /></Link>
         <div className="flex-1">
           <h1 className="text-2xl font-bold">Members</h1>
           <p className="text-gray-500 text-sm">Manage staff or family members for this contract entity</p>

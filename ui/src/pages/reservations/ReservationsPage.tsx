@@ -788,7 +788,7 @@ export function ReservationsPage() {
               <div role="status" className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
                 <p className="font-medium">Payment status: {collectionResult.status}</p>
                 <p>{collectionResult.currency} {collectionResult.depositAmount.toFixed(2)} deposit · {collectionResult.status.toLowerCase() === 'pending' ? 'Reservation is held until payment is confirmed.' : 'The reservation status will update when the provider confirms payment.'}</p>
-                {collectionResult.clientSecret && <a href={collectionResult.clientSecret} target="_blank" rel="noreferrer" className="inline-flex font-medium underline underline-offset-2">Continue to secure payment</a>}
+                {collectionResult.clientSecret && <a href={collectionResult.clientSecret} target="_blank" rel="noreferrer" className="control-link font-medium underline underline-offset-2">Continue to secure payment</a>}
                 {collectionResult.redirectHtml && <iframe title="Secure payment verification" sandbox="allow-forms allow-scripts allow-top-navigation-by-user-activation" srcDoc={collectionResult.redirectHtml} className="h-72 w-full rounded-md border bg-white" />}
               </div>
             )}

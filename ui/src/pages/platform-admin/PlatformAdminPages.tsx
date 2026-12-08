@@ -501,8 +501,10 @@ function TenantDetailModal({ tenantId, onClose, onRefresh }: { tenantId: string;
               return (
                 <div key={key} className="flex items-center justify-between py-1.5">
                   <span className="text-sm text-slate-600">{key.replace(/_/g, ' ')}</span>
-                  <button onClick={() => toggleFlag(key, !enabled)} aria-label={key.replace(/_/g, ' ')} aria-pressed={enabled} className={`w-10 h-5 rounded-full transition-colors ${enabled ? 'bg-indigo-500' : 'bg-slate-300'}`}>
-                    <span aria-hidden="true" className={`block w-4 h-4 rounded-full bg-white shadow-xs transform transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                  <button onClick={() => toggleFlag(key, !enabled)} aria-label={key.replace(/_/g, ' ')} aria-pressed={enabled} className="inline-flex h-[var(--control-min-size)] w-[var(--control-min-size)] shrink-0 items-center justify-center">
+                    <span aria-hidden="true" className={`inline-flex h-5 w-10 items-center rounded-full transition-colors ${enabled ? 'bg-indigo-500' : 'bg-slate-300'}`}>
+                      <span className={`block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0.5'}`} />
+                    </span>
                   </button>
                 </div>
               );

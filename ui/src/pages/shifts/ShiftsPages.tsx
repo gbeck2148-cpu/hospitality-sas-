@@ -113,7 +113,7 @@ export function ShiftsPage() {
           <p className="text-sm text-gray-500 mt-1">Assign staff members to operational shifts</p>
         </div>
         <div className="flex items-center gap-3">
-          <Link className="text-sm text-brand-600 hover:underline" to="/scheduling/templates">Manage templates</Link>
+          <Link className="control-link text-sm text-brand-600 hover:underline" to="/scheduling/templates">Manage templates</Link>
           <button onClick={() => setShowModal(true)} disabled={!shiftTemplates?.length} className="btn-primary disabled:opacity-50"><Plus size={18} className="mr-2" /> Assign Shift</button>
         </div>
       </div>
