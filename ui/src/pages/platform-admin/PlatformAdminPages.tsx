@@ -1,5 +1,6 @@
 import { confirmAction, Modal as SharedModal, showError } from '../../components/shared';
-import { useState, useEffect, useCallback, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, useRef, useId, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
 import type { TenantSummary, TenantDetail, TenantUsage, FeatureFlag, IntegrationConfig, PlatformAdminRole } from '../../lib/platformAdminTypes';
 import { usePlatformAdminAuth } from '../../hooks/usePlatformAdminAuth';
@@ -49,7 +50,7 @@ export function PlatformAdminDashboardPage() {
         </div>
         <div className="platform-overview__actions">
           <a href="/admin/tenants" className="platform-overview__button">View tenant directory <ArrowRight size={15} aria-hidden="true" /></a>
-          <a href="/admin/tenants" className="platform-overview__button platform-overview__button--primary"><Plus size={15} aria-hidden="true" /> Onboard tenant</a>
+          <Link to="/admin/tenants" state={{ openOnboard: true }} className="platform-overview__button platform-overview__button--primary"><Plus size={15} aria-hidden="true" /> Onboard tenant</Link>
         </div>
       </header>
 
@@ -180,26 +181,100 @@ function statusColor(status: string) {
 
 // ============ TENANTS PAGE ============
 
+type TenantListState =
+  | { status: 'loading'; data: TenantSummary[] | null; previousError?: unknown }
+  | { status: 'error'; data: TenantSummary[] | null; error: unknown }
+  | { status: 'success'; data: TenantSummary[] };
+
 export function PlatformAdminTenantsPage() {
-  const [tenants, setTenants] = useState<TenantSummary[]>([]);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [tenantList, setTenantList] = useState<TenantListState>({ status: 'loading', data: null });
   const [loading, setLoading] = useState(true);
   const [showOnboard, setShowOnboard] = useState(false);
+  const [pendingOnboard, setPendingOnboard] = useState(false);
   const [selectedTenant, setSelectedTenant] = useState<string | null>(null);
+  const requestId = useRef(0);
+  const onboardButtonRef = useRef<HTMLButtonElement>(null);
+  const openOnboard = useCallback(() => setShowOnboard(true), []);
 
-  const load = () => {
+  const load = useCallback(async () => {
+    const currentRequestId = ++requestId.current;
     setLoading(true);
-    api.get<TenantSummary[]>('/platform-admin/tenants').then(setTenants).finally(() => setLoading(false));
-  };
+    setTenantList(current => {
+      if (current.status === 'error') {
+        return { status: 'loading', data: current.data, previousError: current.error };
+      }
+      if (current.status === 'loading') return current;
+      return { status: 'loading', data: current.data };
+    });
 
-  useEffect(() => { load(); }, []);
+    try {
+      const data = await api.get<TenantSummary[]>('/platform-admin/tenants');
+      if (currentRequestId === requestId.current) setTenantList({ status: 'success', data });
+    } catch (error) {
+      if (currentRequestId !== requestId.current) return;
+      console.error('Could not load platform tenant list.', error);
+      setTenantList(current => ({ status: 'error', data: current.data, error }));
+    } finally {
+      if (currentRequestId === requestId.current) setLoading(false);
+    }
+  }, []);
 
-  if (loading) return <div className="text-center py-12 text-slate-400">Loading...</div>;
+  useEffect(() => {
+    void load();
+    return () => { requestId.current += 1; };
+  }, [load]);
+
+  useEffect(() => {
+    if (location.state?.openOnboard !== true) return;
+    setPendingOnboard(true);
+    navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state: null });
+  }, [location.hash, location.pathname, location.search, location.state, navigate]);
+
+  useEffect(() => {
+    if (!pendingOnboard || loading) return;
+    onboardButtonRef.current?.focus();
+    openOnboard();
+    setPendingOnboard(false);
+  }, [loading, openOnboard, pendingOnboard]);
+
+  const hasError = tenantList.status === 'error'
+    || (tenantList.status === 'loading' && 'previousError' in tenantList);
+  const errorBanner = hasError && (
+    <section className="platform-overview__error" role="alert">
+      <AlertCircle size={20} aria-hidden="true" />
+      <div>
+        <strong>Tenant list unavailable</strong>
+        <p>We couldn’t load the tenant list. Check your connection and try again.</p>
+      </div>
+      <button type="button" disabled={loading} onClick={() => void load()}>
+        <RefreshCw size={15} aria-hidden="true" /> {loading ? 'Retrying…' : 'Retry'}
+      </button>
+    </section>
+  );
+
+  if (tenantList.status === 'loading' && tenantList.data === null && !hasError) {
+    return <div className="platform-overview__state" role="status"><span className="platform-overview__spinner" />Loading tenant list…</div>;
+  }
+
+  if (tenantList.data === null) {
+    return <div className="space-y-5">{errorBanner}</div>;
+  }
+
+  const tenants = tenantList.data;
 
   return (
     <div className="space-y-5">
+      {errorBanner}
+      {loading && tenantList.status === 'loading' && (
+        <div className="flex items-center gap-2 text-sm text-slate-500" role="status">
+          <span className="platform-overview__spinner" />Refreshing tenant list…
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-500">{tenants.length} tenant(s)</p>
-        <button onClick={() => setShowOnboard(true)} className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-sm font-semibold shadow-xs shadow-indigo-200 transition">
+        <button ref={onboardButtonRef} onClick={openOnboard} className="flex items-center gap-2 px-4 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 text-sm font-semibold shadow-xs shadow-indigo-200 transition">
           <Plus size={16} /> Onboard Tenant
         </button>
       </div>
@@ -1430,19 +1505,21 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
 function Input({ label, value, onChange, type = 'text', required, placeholder }: {
   label: string; value: string; onChange: (v: string) => void; type?: string; required?: boolean; placeholder?: string;
 }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">{label}</label>
-      <input type={type} value={value} onChange={e => onChange(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-transparent" required={required} placeholder={placeholder} />
+      <label htmlFor={id} className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">{label}</label>
+      <input id={id} type={type} value={value} onChange={e => onChange(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-transparent" required={required} placeholder={placeholder} />
     </div>
   );
 }
 
 function Select({ label, value, onChange, options, required = false }: { label: string; value: string; onChange: (v: string) => void; options: string[]; required?: boolean }) {
+  const id = useId();
   return (
     <div>
-      <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">{label}</label>
-      <select value={value} onChange={e => onChange(e.target.value)} required={required} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 bg-white">
+      <label htmlFor={id} className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">{label}</label>
+      <select id={id} value={value} onChange={e => onChange(e.target.value)} required={required} className="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 bg-white">
         <option value="">{required ? 'Select an option' : 'No default'}</option>
         {options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
