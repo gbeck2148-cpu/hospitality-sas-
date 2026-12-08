@@ -49,6 +49,17 @@ beforeEach(() => {
     if (url.endsWith('/platform-admin/subscriptions/bundles')) return response([]);
     if (url.endsWith('/platform-admin/subscriptions/invoices')) return response([]);
     if (url.endsWith('/platform-admin/subscriptions/billing-config')) return response({}, 404);
+    if (url.endsWith('/settlement-balances')) return response({
+      collectionAccountId: 'collection',
+      collectionBalance: 0,
+      collectionAvailableBalance: 0,
+      collectionCurrency: 'GHS',
+      payoutAccountId: 'payout',
+      payoutBalance: 0,
+      payoutAvailableBalance: 0,
+      payoutCurrency: 'GHS',
+    });
+    if (url.includes('/payouts?limit=50') || url.includes('/transfers?limit=50')) return response([]);
     if (url.endsWith('/platform-admin/subscriptions/billing-config/beneficiary')) return response({});
     if (url.endsWith('/cancel') && init?.method === 'POST') return response({});
     return response({});
@@ -95,6 +106,22 @@ describe('PlatformAdminBillingPage', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Invoices' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Billing Config' }));
     expect(api.fetchRaw).toHaveBeenCalledTimes(7);
+  });
+
+  it('shares billing configuration with Transactions without reloading it on tab revisits', async () => {
+    render(<PlatformAdminBillingPage />);
+    expect(await screen.findByText('North Pier')).toBeTruthy();
+    expect(api.fetchRaw).toHaveBeenCalledTimes(4);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Transactions' }));
+    await screen.findByText('Platform transactions');
+    await waitFor(() => expect(api.fetchRaw).toHaveBeenCalledTimes(9));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Billing Config' }));
+    await waitFor(() => expect(api.fetchRaw).toHaveBeenCalledTimes(10));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Transactions' }));
+    expect(api.fetchRaw).toHaveBeenCalledTimes(10);
   });
 
   it('keeps successful tabs available when a shared resource fails and retries the failed resource', async () => {

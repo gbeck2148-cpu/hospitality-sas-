@@ -16,7 +16,7 @@ const BILLING_TAB_RESOURCES: Record<BillingTabKey, BillingResourceKey[]> = {
   plans: ['plans', 'modules', 'bundles'],
   modules: ['plans', 'subscriptions', 'modules', 'bundles'],
   invoices: ['invoices'],
-  transactions: ['invoices'],
+  transactions: ['invoices', 'billingConfig'],
   config: ['billingConfig', 'settlementConfig'],
 };
 const BILLING_RESOURCE_PATHS: Record<BillingResourceKey, string> = {
@@ -366,6 +366,7 @@ export function PlatformAdminBillingPage() {
                   <PlatformSettlementPanel
                     active={activeTab === 'transactions'}
                     invoices={invoices}
+                    billingConfig={billingConfig}
                     onInvoicesUpdated={updateInvoicesFromTransactions}
                   />
                 )}
@@ -2032,13 +2033,16 @@ export function PlatformAdminTransactionsPage() {
 function PlatformSettlementPanel({
   active = true,
   invoices: providedInvoices,
+  billingConfig: providedBillingConfig,
   onInvoicesUpdated,
 }: {
   active?: boolean;
   invoices?: SubscriptionInvoice[];
+  billingConfig?: PlatformBillingConfig | null;
   onInvoicesUpdated?: () => Promise<void>;
 } = {}) {
-  const [config, setConfig] = useState<PlatformBillingConfig | null>(null);
+  const [localConfig, setLocalConfig] = useState<PlatformBillingConfig | null>(null);
+  const config = providedBillingConfig === undefined ? localConfig : providedBillingConfig;
   const [balances, setBalances] = useState<PlatformSettlementBalances | null>(null);
   const [payouts, setPayouts] = useState<PlatformSettlementPayout[]>([]);
   const [transfers, setTransfers] = useState<PlatformSettlementTransfer[]>([]);
@@ -2054,6 +2058,8 @@ function PlatformSettlementPanel({
   const [loading, setLoading] = useState(true);
   const mounted = useRef(false);
   const refreshVersion = useRef(0);
+  const activeRef = useRef(active);
+  activeRef.current = active;
 
   const getJson = async <T,>(path: string): Promise<T> => {
     const response = await api.fetchRaw(`${API_BASE}${path}`);
@@ -2072,13 +2078,15 @@ function PlatformSettlementPanel({
   };
 
   const refresh = async () => {
-    if (!mounted.current || !active) return;
+    if (!mounted.current || !activeRef.current) return;
     const version = ++refreshVersion.current;
-    const isCurrent = () => mounted.current && active && refreshVersion.current === version;
+    const isCurrent = () => mounted.current && activeRef.current && refreshVersion.current === version;
     setError('');
     setLoading(true);
     const results = await Promise.allSettled([
-      getJson<PlatformBillingConfig>('/platform-admin/subscriptions/billing-config'),
+      providedBillingConfig === undefined
+        ? getJson<PlatformBillingConfig>('/platform-admin/subscriptions/billing-config')
+        : Promise.resolve(providedBillingConfig),
       getJson<PlatformSettlementBalances>('/platform-admin/subscriptions/billing-config/settlement-balances'),
       getJson<PlatformSettlementPayout[]>('/platform-admin/subscriptions/billing-config/payouts?limit=50'),
       getJson<PlatformSettlementTransfer[]>('/platform-admin/subscriptions/billing-config/transfers?limit=50'),
@@ -2086,8 +2094,10 @@ function PlatformSettlementPanel({
     if (!isCurrent()) return;
 
     const failures: string[] = [];
-    if (results[0]?.status === 'fulfilled') setConfig(results[0].value);
-    else failures.push(results[0]?.reason instanceof Error ? results[0].reason.message : 'Could not load billing configuration.');
+    if (providedBillingConfig === undefined) {
+      if (results[0]?.status === 'fulfilled') setLocalConfig(results[0].value);
+      else failures.push(results[0]?.reason instanceof Error ? results[0].reason.message : 'Could not load billing configuration.');
+    }
     if (results[1]?.status === 'fulfilled') setBalances(results[1].value);
     else failures.push(results[1]?.reason instanceof Error ? results[1].reason.message : 'Could not load settlement balances.');
     if (results[2]?.status === 'fulfilled') setPayouts(results[2].value);
@@ -2151,6 +2161,7 @@ function PlatformSettlementPanel({
     const amount = Number(transferAmount);
     if (!Number.isFinite(amount) || amount <= 0) return setError('Enter an amount greater than zero.');
     if (!await confirmAction(`Transfer ${amount.toFixed(2)} ${balances?.collectionCurrency ?? ''} from platform Collection to Payout? This is a real provider transfer.`)) return;
+    if (!mounted.current) return;
     setBusy(true);
     setError('');
     setMessage('');
@@ -2162,13 +2173,14 @@ function PlatformSettlementPanel({
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Could not transfer platform funds.');
+      if (!mounted.current) return;
       setMessage(`Platform Collection → Payout transfer ${result.status}.`);
       setTransferAmount('');
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not transfer platform funds.');
+      if (mounted.current) setError(err instanceof Error ? err.message : 'Could not transfer platform funds.');
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
 
@@ -2184,6 +2196,7 @@ function PlatformSettlementPanel({
     const remainingAmount = Math.max(0, invoice.amount - reservedAmount);
     if (amount > remainingAmount) return setError(`Payout amount cannot exceed the invoice's remaining ${remainingAmount.toFixed(2)} ${invoice.currency}.`);
     if (!await confirmAction(`Pay ${amount.toFixed(2)} ${invoice.currency} from ${invoice.planKey} (${invoice.purpose}) to the saved platform beneficiary? This submits a real bank/MoMo payout.`)) return;
+    if (!mounted.current) return;
     setBusy(true);
     setError('');
     setMessage('');
@@ -2195,15 +2208,16 @@ function PlatformSettlementPanel({
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Could not initiate platform payout.');
+      if (!mounted.current) return;
       setMessage(`Platform payout ${result.status}.`);
       setPayoutAmount('');
       setNarration('');
       setSourceInvoiceId('');
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not initiate platform payout.');
+      if (mounted.current) setError(err instanceof Error ? err.message : 'Could not initiate platform payout.');
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
 
@@ -2229,12 +2243,13 @@ function PlatformSettlementPanel({
     setError('');
     try {
       await postJson(`/platform-admin/subscriptions/billing-config/payouts/${payoutItem.id}/refresh`);
+      if (!mounted.current) return;
       setMessage('Platform payout status refreshed.');
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not refresh platform payout status.');
+      if (mounted.current) setError(err instanceof Error ? err.message : 'Could not refresh platform payout status.');
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
 
@@ -2243,13 +2258,14 @@ function PlatformSettlementPanel({
     setError('');
     try {
       const result = await postJson<{ status: string }>(`/platform-admin/subscriptions/invoices/${invoice.id}/refresh`);
+      if (!mounted.current) return;
       setMessage(`Subscription collection status: ${result.status}.`);
       await onInvoicesUpdated?.();
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not refresh subscription collection status.');
+      if (mounted.current) setError(err instanceof Error ? err.message : 'Could not refresh subscription collection status.');
     } finally {
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
 
