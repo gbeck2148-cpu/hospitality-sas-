@@ -106,7 +106,7 @@ function PreviewBlock({ block, selected, viewport, onSelect }: {
       aria-pressed={selected}
       aria-label={`Edit ${blockLabel(block.type)} block: ${block.title || 'Untitled'}`}
       style={style}
-      className={`group min-w-0 overflow-hidden rounded-xl border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
+      className={`group min-w-0 rounded-xl border p-4 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${
         selected ? 'border-brand-600 ring-2 ring-brand-600/20' : 'border-gray-200 hover:border-gray-400'
       } ${block.type === 'hero' ? 'bg-brand-50' : 'bg-white'}`}
     >
@@ -352,7 +352,10 @@ export function StorefrontPageBuilderEditor({
                         {value.sections.filter(section => section.visible).map(section => (
                           <section key={section.id} className="mb-5">
                             <h3 className="mb-3 text-base font-semibold text-gray-900">{section.name || 'Untitled section'}</h3>
-                            <div style={{ gridTemplateColumns: viewport === 'mobile' ? 'minmax(0, 1fr)' : 'repeat(12, minmax(0, 1fr))' }} className="grid auto-rows-[22px] gap-2">
+                            <div style={{
+                              gridTemplateColumns: viewport === 'mobile' ? 'minmax(0, 1fr)' : 'repeat(12, minmax(0, 1fr))',
+                              gridAutoRows: 'minmax(22px, auto)',
+                            }} className="grid gap-2">
                               {section.blocks.map(block => (
                                 <PreviewBlock
                                   key={block.id}

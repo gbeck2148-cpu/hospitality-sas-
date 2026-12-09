@@ -375,10 +375,20 @@ class _ApiEnvironmentNote extends StatelessWidget {
   const _ApiEnvironmentNote();
 
   @override
-  Widget build(BuildContext context) => const Text(
-    'Connects to the HospitalityOS API. Set API_BASE_URL for your simulator or device.',
-    style: TextStyle(color: Color(0xFF667085), fontSize: 12, height: 1.5),
-  );
+  Widget build(BuildContext context) {
+    final androidHint = Theme.of(context).platform == TargetPlatform.android
+        ? ' Android emulator host: 10.0.2.2.'
+        : '';
+    return Text(
+      'API: ${HospitalityApi.defaultBaseUrl}. Start the backend to connect. '
+      'Setup info only, not a connection check.$androidHint',
+      style: const TextStyle(
+        color: Color(0xFF667085),
+        fontSize: 12,
+        height: 1.5,
+      ),
+    );
+  }
 }
 
 class TenantSignInScreen extends StatefulWidget {

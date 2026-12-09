@@ -20,6 +20,11 @@ against another backend:
 flutter run --dart-define=API_BASE_URL=https://your-host/api/v1
 ```
 
+For an Android emulator, `10.0.2.2` is the host computer. Run the API on the
+host at port `5001`; the welcome-screen endpoint note is setup guidance, not a
+live connectivity check. Physical Android devices need a reachable host URL
+instead of the emulator-only address.
+
 Use HTTPS for real devices and production. The iOS local HTTP exception is for
 simulator development only.
 
@@ -57,7 +62,10 @@ create `android/key.properties` locally with `storeFile`, `storePassword`,
 directory. The properties file and keystore files are ignored by Git. Apple
 distribution signing requires a registered bundle identifier, Apple Developer
 team, and provisioning profile in Xcode. These credentials and store accounts
-must be supplied by the app owner; do not commit signing secrets.
+must be supplied by the app owner; do not commit signing secrets. Without
+`key.properties`, a release APK is unsigned and cannot be installed or
+distributed; use `flutter run` or `flutter install --debug` for emulator
+testing.
 
 ## Verify
 
@@ -69,9 +77,13 @@ flutter build apk --debug
 flutter build ios --simulator --no-codesign
 ```
 
-The iOS simulator project supports simulator and device platforms. Xcode's
-iOS 26.5 platform download currently reports that the version is unavailable;
-an iOS simulator build therefore remains blocked until Apple makes that
-component available. Store release signing is also owner-provided: Android
-requires the local `android/key.properties` and keystore described above, and
-iOS distribution requires the owner's Apple Developer team and provisioning.
+The iOS simulator project supports simulator and device platforms. This
+machine has the iOS 26.5 SDK and iOS 26.2/26.4 simulator runtimes, but Xcode
+reports `iOS 26.5 Platform Not Installed` when compiling the iOS storyboards.
+Xcode's platform download reports 26.5 as unavailable, so an iOS simulator
+build remains blocked until Apple provides a compatible platform component or
+Xcode installation. Lowering `IPHONEOS_DEPLOYMENT_TARGET` to 26.4 does not
+resolve this; Xcode still compiles the storyboards with the 26.5 SDK. Store
+release signing is also owner-provided: Android requires the local
+`android/key.properties` and keystore described above, and iOS distribution
+requires the owner's Apple Developer team and provisioning.

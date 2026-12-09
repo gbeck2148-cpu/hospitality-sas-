@@ -747,7 +747,7 @@ export function BrowsePage() {
         key={block.id}
         id={block.type === 'menu' ? 'menu' : undefined}
         style={position}
-        className={`storefront-builder-block min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white p-4 ${block.type === 'hero' ? 'bg-brand-50' : ''}`}
+        className={`storefront-builder-block min-w-0 rounded-xl border border-gray-200 bg-white p-4 ${block.type === 'hero' ? 'bg-brand-50' : ''}`}
       >
         {blockBody}
       </div>
@@ -894,7 +894,7 @@ export function BrowsePage() {
           pageBuilder.sections.filter(section => section.visible).map(section => (
             <section key={section.id} className="storefront-builder-section mb-10">
               <h2 className="mb-4 text-lg font-semibold text-gray-900">{section.name}</h2>
-              <div className="storefront-builder-canvas grid grid-cols-12 auto-rows-[36px] gap-3">
+              <div className="storefront-builder-canvas grid grid-cols-12 gap-3">
                 {section.blocks.map(renderPageBlock)}
               </div>
             </section>

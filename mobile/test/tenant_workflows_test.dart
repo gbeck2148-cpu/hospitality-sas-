@@ -2,6 +2,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/data/tenant_workflows.dart';
 
 void main() {
+  test('order, kitchen, and reservation actions follow backend lifecycles', () {
+    final orderActions = tenantWorkflowActions('Orders', {
+      'id': 'order-1',
+      'status': 'Ready',
+    });
+    expect(orderActions.map((action) => action.body['newStatus']), [
+      'Completed',
+      'OutForDelivery',
+    ]);
+
+    final kitchenActions = tenantWorkflowActions('Kitchen', {
+      'ticketId': 'ticket-1',
+      'status': 'InProgress',
+    });
+    expect(kitchenActions.single.path, 'kitchen/tickets/ticket-1/status');
+    expect(kitchenActions.single.body, {'newStatus': 'Ready'});
+
+    final reservationActions = tenantWorkflowActions('Reservations', {
+      'reservationId': 'reservation-1',
+      'status': 'Confirmed',
+    });
+    expect(reservationActions.map((action) => action.path), [
+      'reservations/reservation-1/seat',
+      'reservations/reservation-1/no-show',
+      'reservations/reservation-1/cancel',
+    ]);
+    expect(reservationActions.first.input, TenantWorkflowInput.diningTableId);
+  });
+
   test('waitlist actions match each supported backend state', () {
     final waiting = tenantWorkflowActions('Waitlist', {
       'id': 'wait-1',
@@ -54,5 +83,22 @@ void main() {
     });
     expect(menu.single.path, 'menu-items/menu-1/availability');
     expect(menu.single.body, {'isAvailable': false});
+  });
+
+  test('table and time-off transitions match endpoint payloads', () {
+    final table = tenantWorkflowActions('Tables', {
+      'id': 'table-1',
+      'status': 'Available',
+    });
+    expect(table.first.path, 'dining-tables/table-1/status');
+    expect(table.first.body, {'status': 'Occupied'});
+
+    final timeOff = tenantWorkflowActions('Time off', {
+      'id': 'request-1',
+      'status': 'Pending',
+    });
+    expect(timeOff.first.path, 'time-off/request-1/review');
+    expect(timeOff.first.body, {'approve': true});
+    expect(timeOff.last.body, {'approve': false});
   });
 }
