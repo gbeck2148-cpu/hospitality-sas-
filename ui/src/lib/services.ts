@@ -2344,6 +2344,12 @@ export interface StorefrontChannelProviderDto {
   connection: StorefrontChannelConnectionDto | null;
 }
 
+export interface UberEatsStoreDto {
+  storeId: string;
+  name: string;
+  address: string | null;
+}
+
 export interface StorefrontChannelReviewDto {
   id: string;
   connectionId: string;
@@ -2376,8 +2382,31 @@ export interface StorefrontChannelInboundOrderDto {
 export const storefrontChannelSyncApi = {
   channels: (venueId?: string) =>
     api.get<StorefrontChannelProviderDto[]>('/storefront/channels', stripUndefined({ venueId })),
-  configure: (data: { venueId: string; provider: string; externalAccountId: string; accessToken: string }) =>
+  configure: (data: {
+    venueId: string;
+    provider: string;
+    externalAccountId: string;
+    accessToken: string;
+    whatsappBusinessAccountId?: string;
+    catalogId?: string;
+    jumiaClientId?: string;
+    boltIntegratorId?: string;
+    boltRegionId?: number;
+  }) =>
     api.post<StorefrontChannelConnectionDto>('/storefront/channels/connections', data),
+  startUberEatsOAuth: (venueId: string) =>
+    api.post<{ authorizeUrl: string; session: { id: string; status: string; expiresAt: string } }>(
+      '/storefront/channels/uber-eats/oauth', { venueId },
+    ),
+  uberEatsStores: (sessionId: string) =>
+    api.get<UberEatsStoreDto[]>(`/storefront/channels/uber-eats/oauth-sessions/${sessionId}/stores`),
+  activateUberEatsStore: (sessionId: string, storeId: string) =>
+    api.post<{ status: string }>(`/storefront/channels/uber-eats/oauth-sessions/${sessionId}/activate`, { storeId }),
+  sendWhatsAppCatalogMessage: (id: string, recipient: string, menuItemIds: string[]) =>
+    api.post<unknown>(`/storefront/channels/connections/${id}/whatsapp/catalog-message`, {
+      recipient,
+      menuItemIds,
+    }),
   disconnect: (id: string) =>
     api.delete<void>(`/storefront/channels/connections/${id}`),
   rotateWebhookSecret: (id: string) =>

@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HospitalitySaaS.Application.Ordering;
 using HospitalitySaaS.Application.PlatformAdmin;
 using HospitalitySaaS.Domain.Entities;
@@ -31,14 +32,16 @@ public sealed record StorefrontChannelInboundOrderDto(
     string Status, Guid? LocalOrderId, string? LastError, DateTimeOffset CreatedAt, DateTimeOffset? ProcessedAt);
 
 public sealed record ConfigureStorefrontChannelRequest(
-    Guid VenueId, string Provider, string ExternalAccountId, string AccessToken);
+    Guid VenueId, string Provider, string ExternalAccountId, string AccessToken,
+    string? WhatsAppBusinessAccountId = null, string? CatalogId = null,
+    string? JumiaClientId = null, string? BoltIntegratorId = null, long? BoltRegionId = null);
 
 public sealed record StorefrontMenuItemSnapshot(
     Guid Id, Guid VenueId, string Name, string? Description, string? Category,
     decimal Price, string? CurrencyCode, bool IsAvailable, bool IsActive, string? ImageUrl, string? Sku = null);
 
 public sealed record StorefrontChannelOrderLine(
-    string RemoteProductId, int Quantity, decimal UnitPrice, string? Notes);
+    string RemoteProductId, int Quantity, decimal UnitPrice, string? Notes = null);
 
 public sealed record StorefrontChannelOrderWebhook(
     string ExternalOrderId,
@@ -62,7 +65,8 @@ public sealed class StorefrontChannelSyncService
     private static readonly (string Key, string Name)[] Providers =
     [
         ("meta", "Meta Shops (Facebook / Instagram)"),
-        ("jumia", "Jumia"),
+        ("whatsapp", "WhatsApp Business"),
+        ("jumia", "Jumia Eats"),
         ("bolt_food", "Bolt Food"),
         ("uber_eats", "Uber Eats")
     ];
@@ -74,6 +78,7 @@ public sealed class StorefrontChannelSyncService
     private readonly IConfiguration _configuration;
     private readonly ITenantContext _tenantContext;
     private readonly OrderService _orderService;
+    private readonly UberEatsApiClient? _uberEatsApiClient;
 
     public StorefrontChannelSyncService(
         AppDbContext db,
@@ -82,7 +87,8 @@ public sealed class StorefrontChannelSyncService
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
         ITenantContext tenantContext,
-        OrderService orderService)
+        OrderService orderService,
+        UberEatsApiClient? uberEatsApiClient = null)
     {
         _db = db;
         _billing = billing;
@@ -91,6 +97,7 @@ public sealed class StorefrontChannelSyncService
         _configuration = configuration;
         _tenantContext = tenantContext;
         _orderService = orderService;
+        _uberEatsApiClient = uberEatsApiClient;
     }
 
     public async Task<IReadOnlyList<StorefrontChannelProviderDto>> GetChannelsAsync(Guid? venueId, CancellationToken ct)
@@ -105,7 +112,9 @@ public sealed class StorefrontChannelSyncService
         return Providers.Select(provider =>
         {
             connectionsByProvider.TryGetValue(provider.Key, out var connection);
-            var endpointConfigured = TryGetProviderOptions(provider.Key, out _, out var message);
+            var endpointConfigured = provider.Key == "uber_eats"
+                ? IsUberEatsOAuthConfigured(out var message)
+                : TryGetProviderOptions(provider.Key, out _, out message);
             return new StorefrontChannelProviderDto(
                 provider.Key,
                 provider.Name,
@@ -126,7 +135,10 @@ public sealed class StorefrontChannelSyncService
             string.Equals(item.Key, request.Provider, StringComparison.Ordinal));
         if (provider.Key is null)
             return (null, "Unsupported sales channel.");
-        if (!TryGetProviderOptions(provider.Key, out _, out var configurationMessage))
+        var isUberEats = provider.Key == "uber_eats";
+        if (isUberEats
+            ? !IsUberEatsOAuthConfigured(out var configurationMessage)
+            : !TryGetProviderOptions(provider.Key, out _, out configurationMessage))
             return (null, configurationMessage);
         if (string.IsNullOrWhiteSpace(request.ExternalAccountId) || request.ExternalAccountId.Length > 200)
             return (null, "A valid external account or shop ID is required.");
@@ -136,12 +148,31 @@ public sealed class StorefrontChannelSyncService
         if (!await _db.Venues.AnyAsync(venue => venue.Id == request.VenueId, ct))
             return (null, "The selected venue was not found.");
 
+        if (provider.Key == "whatsapp")
+        {
+            if (string.IsNullOrWhiteSpace(request.WhatsAppBusinessAccountId)
+                || string.IsNullOrWhiteSpace(request.CatalogId))
+                return (null, "WhatsApp Business Account ID and Meta Catalog ID are required.");
+        }
+        if (provider.Key == "jumia"
+            && string.IsNullOrWhiteSpace(request.JumiaClientId))
+            return (null, "The Jumia Vendor application Client ID is required.");
         var normalizedAccountId = request.ExternalAccountId.Trim();
         var normalizedProvider = provider.Key;
         var connection = await _db.StorefrontChannelConnections.FirstOrDefaultAsync(
             item => item.VenueId == request.VenueId && item.Provider == normalizedProvider, ct);
+        if (provider.Key == "bolt_food"
+            && connection is null
+            && string.IsNullOrWhiteSpace(request.BoltIntegratorId))
+            return (null, "The Bolt Food Integrator ID is required.");
+        if (provider.Key == "bolt_food"
+            && connection is null
+            && request.BoltRegionId is null or <= 0)
+            return (null, "The Bolt Stores Region ID is required.");
         var needsInitialReview = connection is null || !connection.IsActive;
-        if ((connection is null || string.IsNullOrEmpty(connection.ProtectedAccessToken)) && accessToken.Length == 0)
+        if (!isUberEats
+            && (connection is null || string.IsNullOrEmpty(connection.ProtectedAccessToken))
+            && accessToken.Length == 0)
             return (null, "A channel access token is required when connecting or reconnecting.");
         if (connection is not null
             && connection.IsActive
@@ -170,11 +201,44 @@ public sealed class StorefrontChannelSyncService
         }
 
         connection.ExternalAccountId = normalizedAccountId;
+        if (provider.Key == "whatsapp")
+        {
+            connection.ExternalMetadataJson = JsonSerializer.Serialize(new
+            {
+                whatsappBusinessAccountId = request.WhatsAppBusinessAccountId!.Trim(),
+                catalogId = request.CatalogId!.Trim()
+            });
+        }
+        if (provider.Key == "jumia")
+        {
+            connection.ExternalMetadataJson = JsonSerializer.Serialize(new
+            {
+                jumiaClientId = request.JumiaClientId!.Trim()
+            });
+        }
+        if (provider.Key == "bolt_food")
+        {
+            if (!string.IsNullOrWhiteSpace(request.BoltIntegratorId)
+                && request.BoltRegionId is > 0)
+            {
+                connection.ExternalMetadataJson = JsonSerializer.Serialize(new
+                {
+                    boltIntegratorId = request.BoltIntegratorId.Trim(),
+                    boltRegionId = request.BoltRegionId.Value
+                });
+            }
+        }
         if (accessToken.Length > 0)
             connection.ProtectedAccessToken = ProtectToken(tenantId.Value, normalizedProvider, accessToken);
         connection.IsActive = true;
         connection.UpdatedAt = now;
         await _db.SaveChangesAsync(ct);
+        if (provider.Key == "whatsapp")
+        {
+            var attachError = await AttachWhatsAppCatalogAsync(connection, ct);
+            if (attachError is not null)
+                return (null, attachError);
+        }
         if (needsInitialReview)
         {
             await StageVenueCatalogAsync(connection, ct);
@@ -183,6 +247,11 @@ public sealed class StorefrontChannelSyncService
 
         return (ToDto(connection, provider.Name), null);
     }
+
+    public Task<(StorefrontChannelConnectionDto? Connection, string? Error)> ConnectUberEatsStoreAsync(
+        Guid venueId, string storeId, CancellationToken ct) =>
+        ConfigureAsync(new ConfigureStorefrontChannelRequest(
+            venueId, "uber_eats", storeId, "managed-by-uber-oauth"), ct);
 
     public async Task<bool> DisconnectAsync(Guid connectionId, CancellationToken ct)
     {
@@ -287,6 +356,135 @@ public sealed class StorefrontChannelSyncService
         return (secret, null);
     }
 
+    public async Task<(bool Success, string? Error, JsonElement? Response)> SendWhatsAppCatalogMessageAsync(
+        Guid connectionId,
+        string recipient,
+        IReadOnlyCollection<Guid> menuItemIds,
+        CancellationToken ct)
+    {
+        var connection = await _db.StorefrontChannelConnections
+            .FirstOrDefaultAsync(item =>
+                item.Id == connectionId
+                && item.IsActive
+                && item.Provider == "whatsapp", ct);
+        if (connection is null)
+            return (false, "The active WhatsApp channel connection was not found.", null);
+        if (string.IsNullOrWhiteSpace(recipient))
+            return (false, "A WhatsApp recipient phone number is required.", null);
+        if (menuItemIds.Count is 0 or > 30)
+            return (false, "A WhatsApp catalog message requires between 1 and 30 products.", null);
+
+        using var metadata = JsonDocument.Parse(connection.ExternalMetadataJson);
+        var catalogId = metadata.RootElement.TryGetProperty("catalogId", out var catalogElement)
+            && catalogElement.ValueKind == JsonValueKind.String
+                ? catalogElement.GetString()
+                : null;
+        if (string.IsNullOrWhiteSpace(catalogId))
+            return (false, "The WhatsApp connection does not contain a catalog ID.", null);
+
+        var mappings = await _db.StorefrontChannelItemMappings.AsNoTracking()
+            .Where(item => item.ConnectionId == connection.Id && menuItemIds.Contains(item.MenuItemId))
+            .Select(item => item.RemoteProductId)
+            .Distinct()
+            .Take(30)
+            .ToListAsync(ct);
+        if (mappings.Count == 0)
+            return (false, "Approve at least one catalog change before sending products to WhatsApp.", null);
+
+        var apiVersion = _configuration["WhatsApp:ApiVersion"]?.Trim() ?? "v25.0";
+        var phoneNumberId = Uri.EscapeDataString(connection.ExternalAccountId.Trim());
+        var endpoint = $"https://graph.facebook.com/{Uri.EscapeDataString(apiVersion)}/{phoneNumberId}/messages";
+        var payload = new
+        {
+            messaging_product = "whatsapp",
+            recipient_type = "individual",
+            to = recipient.Trim(),
+            type = "interactive",
+            interactive = new
+            {
+                type = "product_list",
+                header = new { type = "text", text = "View our catalog" },
+                body = new { text = "Choose a menu item to add to your order." },
+                action = new
+                {
+                    catalog_id = catalogId,
+                    sections = new[]
+                    {
+                        new
+                        {
+                            title = "Menu",
+                            product_retailer_ids = mappings
+                        }
+                    }
+                }
+            }
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        var accessToken = UnprotectToken(connection.TenantId, connection.Provider, connection.ProtectedAccessToken);
+        request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {accessToken}");
+        using var response = await _httpClientFactory.CreateClient("storefront-channel-sync")
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var graphError = ReadMetaGraphError(body);
+            return (false, string.IsNullOrWhiteSpace(graphError)
+                ? $"WhatsApp returned HTTP {(int)response.StatusCode}."
+                : $"WhatsApp returned HTTP {(int)response.StatusCode}: {graphError}", null);
+        }
+
+        using var document = JsonDocument.Parse(body);
+        return (true, null, document.RootElement.Clone());
+    }
+
+    public async Task<JsonElement?> GetMetaBatchStatusAsync(
+        Guid connectionId,
+        string handle,
+        bool loadInvalidRequestIds,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(handle))
+            return null;
+
+        var connection = await _db.StorefrontChannelConnections
+            .FirstOrDefaultAsync(item =>
+                item.Id == connectionId
+                && item.IsActive
+                && item.Provider == "meta", ct);
+        if (connection is null)
+            return null;
+
+        var apiVersion = _configuration["StorefrontChannels:Providers:meta:ApiVersion"]?.Trim();
+        if (string.IsNullOrWhiteSpace(apiVersion))
+            apiVersion = "v25.0";
+
+        var catalogId = Uri.EscapeDataString(connection.ExternalAccountId.Trim());
+        var accessToken = Uri.EscapeDataString(
+            UnprotectToken(connection.TenantId, connection.Provider, connection.ProtectedAccessToken));
+        var fields = "handle,status,warnings,errors_total_count,ids_of_invalid_requests";
+        var endpoint = $"https://graph.facebook.com/{Uri.EscapeDataString(apiVersion)}/{catalogId}/check_batch_request_status"
+            + $"?handle={Uri.EscapeDataString(handle.Trim())}"
+            + $"&load_ids_of_invalid_requests={loadInvalidRequestIds.ToString().ToLowerInvariant()}"
+            + $"&fields={Uri.EscapeDataString(fields)}"
+            + $"&access_token={accessToken}";
+
+        using var response = await _httpClientFactory.CreateClient("storefront-channel-sync")
+            .GetAsync(endpoint, HttpCompletionOption.ResponseHeadersRead, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException(
+                string.IsNullOrWhiteSpace(ReadMetaGraphError(body))
+                    ? $"Meta returned HTTP {(int)response.StatusCode} ({response.StatusCode})."
+                    : $"Meta returned HTTP {(int)response.StatusCode}: {ReadMetaGraphError(body)}");
+
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.Clone();
+    }
+
     public async Task<bool> RejectAsync(Guid reviewId, CancellationToken ct)
     {
         var changed = await _db.StorefrontChannelChangeReviews
@@ -361,7 +559,9 @@ public sealed class StorefrontChannelSyncService
 
         var receipt = await _db.StorefrontChannelInboundOrders
             .FirstOrDefaultAsync(order => order.Id == receiptId && order.TenantId == tenantId, ct);
-        if (receipt is null || receipt.Status is "imported" or "failed")
+        if (receipt is null
+            || receipt.Status == "imported"
+            || (receipt.Status == "failed" && receipt.LocalOrderId is null))
             return;
 
         receipt.Status = "processing";
@@ -377,20 +577,19 @@ public sealed class StorefrontChannelSyncService
             return;
         }
 
-        StorefrontChannelOrderWebhook? order;
-        try
+        if (connection.Provider == "uber_eats" && receipt.LocalOrderId is Guid existingOrderId)
         {
-            order = JsonSerializer.Deserialize<StorefrontChannelOrderWebhook>(receipt.PayloadJson);
-        }
-        catch (JsonException)
-        {
-            await FailInboundOrderAsync(receipt, "The normalized channel order payload is invalid.", ct);
-            return;
-        }
-
-        if (order is null)
-        {
-            await FailInboundOrderAsync(receipt, "The normalized channel order payload is invalid.", ct);
+            var accepted = await AcceptUberEatsOrderAsync(receipt.ExternalOrderId, ct);
+            if (!accepted)
+            {
+                await FailInboundOrderAsync(receipt, "The local order exists, but Uber Eats did not confirm acceptance. Retry the channel order.", ct);
+                return;
+            }
+            receipt.Status = "imported";
+            receipt.LastError = null;
+            receipt.ProcessedAt = DateTimeOffset.UtcNow;
+            receipt.UpdatedAt = receipt.ProcessedAt.Value;
+            await _db.SaveChangesAsync(ct);
             return;
         }
 
@@ -398,6 +597,48 @@ public sealed class StorefrontChannelSyncService
             .Where(venue => venue.Id == connection.VenueId)
             .Select(venue => venue.CurrencyCode)
             .FirstOrDefaultAsync(ct);
+        StorefrontChannelOrderWebhook? order;
+        try
+        {
+            if (connection.Provider == "uber_eats")
+            {
+                var reference = JsonSerializer.Deserialize<UberEatsOrderReference>(receipt.PayloadJson);
+                if (reference is null || string.IsNullOrWhiteSpace(reference.ResourceHref))
+                {
+                    await FailInboundOrderAsync(receipt, "The Uber Eats order reference is invalid.", ct);
+                    return;
+                }
+                if (_uberEatsApiClient is null)
+                {
+                    await FailInboundOrderAsync(receipt, "Uber Eats API client is unavailable.", ct);
+                    return;
+                }
+                var orderJson = await _uberEatsApiClient.GetOrderJsonAsync(reference.ResourceHref, ct);
+                order = StorefrontChannelWebhookService.ParseUberOrder(
+                    orderJson, receipt.ExternalOrderId, venueCurrency);
+            }
+            else
+            {
+                order = JsonSerializer.Deserialize<StorefrontChannelOrderWebhook>(receipt.PayloadJson);
+            }
+        }
+        catch (JsonException)
+        {
+            await FailInboundOrderAsync(receipt, "The channel order payload is invalid.", ct);
+            return;
+        }
+        catch (InvalidOperationException) when (connection.Provider == "uber_eats")
+        {
+            await FailInboundOrderAsync(receipt, "Uber Eats order details are invalid.", ct);
+            return;
+        }
+
+        if (order is null)
+        {
+            await FailInboundOrderAsync(receipt, "The channel order payload is invalid.", ct);
+            return;
+        }
+
         if (!string.Equals(venueCurrency, order.CurrencyCode, StringComparison.OrdinalIgnoreCase))
         {
             await FailInboundOrderAsync(receipt, "The order currency does not match the venue currency.", ct);
@@ -455,12 +696,30 @@ public sealed class StorefrontChannelSyncService
             return;
         }
 
-        receipt.Status = "imported";
         receipt.LocalOrderId = result.OrderId;
+        await _db.SaveChangesAsync(ct);
+        if (connection.Provider == "uber_eats" && !await AcceptUberEatsOrderAsync(receipt.ExternalOrderId, ct))
+        {
+            await FailInboundOrderAsync(receipt,
+                "The local order was created, but Uber Eats did not confirm acceptance. Retry the channel order.", ct);
+            return;
+        }
+
+        receipt.Status = "imported";
         receipt.LastError = null;
         receipt.ProcessedAt = DateTimeOffset.UtcNow;
         receipt.UpdatedAt = receipt.ProcessedAt.Value;
         await _db.SaveChangesAsync(ct);
+    }
+
+    private async Task<bool> AcceptUberEatsOrderAsync(string externalOrderId, CancellationToken ct)
+    {
+        if (_uberEatsApiClient is null) return false;
+        var uri = _uberEatsApiClient.BuildApiUri(
+            $"/v1/eats/orders/{Uri.EscapeDataString(externalOrderId)}/accept_pos_order");
+        using var request = new HttpRequestMessage(HttpMethod.Post, uri);
+        using var response = await _uberEatsApiClient.SendAsync(request, ct);
+        return response.IsSuccessStatusCode;
     }
 
     private async Task FailInboundOrderAsync(
@@ -601,6 +860,9 @@ public sealed class StorefrontChannelSyncService
         if (connection is null)
             return await FailAsync(review, "The sales channel connection is no longer active.", ct);
 
+        if (string.Equals(connection.Provider, "uber_eats", StringComparison.Ordinal))
+            return await RunUberEatsSyncAsync(connection, review, ct);
+
         if (!TryGetProviderOptions(connection.Provider, out var options, out var configError))
             return await FailAsync(review, configError ?? "Provider endpoint settings are not configured.", ct);
 
@@ -610,6 +872,12 @@ public sealed class StorefrontChannelSyncService
                 ?? throw new JsonException("The saved product snapshot is invalid.");
             var mapping = await _db.StorefrontChannelItemMappings.FirstOrDefaultAsync(
                 item => item.ConnectionId == connection.Id && item.MenuItemId == review.MenuItemId, ct);
+
+            if (string.Equals(connection.Provider, "jumia", StringComparison.OrdinalIgnoreCase))
+                return await RunJumiaSyncAsync(connection, review, snapshot, mapping, ct);
+
+            if (string.Equals(connection.Provider, "meta", StringComparison.OrdinalIgnoreCase))
+                return await RunMetaSyncAsync(connection, review, snapshot, mapping, ct);
 
             if (review.Operation == "delete" && mapping is null)
             {
@@ -700,6 +968,561 @@ public sealed class StorefrontChannelSyncService
         review.UpdatedAt = DateTimeOffset.UtcNow;
         await _db.SaveChangesAsync(ct);
         return (true, false, error);
+    }
+
+    private async Task<(bool Found, bool Success, string? Error)> RunBoltSyncAsync(
+        StorefrontChannelConnection connection,
+        StorefrontChannelChangeReview review,
+        StorefrontMenuItemSnapshot snapshot,
+        StorefrontChannelItemMapping? mapping,
+        CancellationToken ct)
+    {
+        var section = _configuration.GetSection("StorefrontChannels:Providers:bolt_food");
+        var baseUrl = section["BaseUrl"]?.Trim();
+        var path = section["CreatePath"]?.Trim() ?? "genericClient/pushMenu";
+        if (string.IsNullOrWhiteSpace(baseUrl))
+            return await FailAsync(review, "Bolt Food endpoint settings are not configured.", ct);
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri)
+            || baseUri.Scheme != Uri.UriSchemeHttps)
+            return await FailAsync(review, "Bolt Food BaseUrl must be an absolute HTTPS URL.", ct);
+
+        using var metadata = JsonDocument.Parse(connection.ExternalMetadataJson);
+        var integratorId = metadata.RootElement.TryGetProperty("boltIntegratorId", out var integratorElement)
+            && integratorElement.ValueKind == JsonValueKind.String
+                ? integratorElement.GetString()
+                : null;
+        var regionId = metadata.RootElement.TryGetProperty("boltRegionId", out var regionElement)
+            && regionElement.TryGetInt64(out var parsedRegionId)
+                ? parsedRegionId
+                : (long?)null;
+        if (string.IsNullOrWhiteSpace(integratorId))
+            return await FailAsync(review, "Bolt Food Integrator ID is missing. Reconnect the Bolt Food channel.", ct);
+        if (regionId is null or <= 0)
+            return await FailAsync(review, "Bolt Stores Region ID is missing. Reconnect the Bolt Food channel.", ct);
+
+        var sku = !string.IsNullOrWhiteSpace(snapshot.Sku)
+            ? snapshot.Sku.Trim()
+            : snapshot.Id.ToString("N");
+        object payload;
+        if (review.Operation == "delete")
+        {
+            path = section["DeletePath"]?.Trim() ?? "pim/v1/products/delist";
+            payload = new
+            {
+                region_id = regionId.Value,
+                skus = new[] { sku }
+            };
+        }
+        else
+        {
+            path = mapping is null
+                ? section["CreatePath"]?.Trim() ?? "pim/v1/products/import/create"
+                : section["UpdatePath"]?.Trim() ?? "pim/v1/products/import/edit";
+            var product = new Dictionary<string, object?>
+            {
+                ["sku"] = sku,
+                ["name"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["en-US"] = snapshot.Name
+                },
+                ["provider_ids"] = new[] { connection.ExternalAccountId.Trim() }
+            };
+            if (!string.IsNullOrWhiteSpace(snapshot.Description))
+                product["description"] = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["en-US"] = snapshot.Description
+                };
+            if (!string.IsNullOrWhiteSpace(snapshot.ImageUrl))
+                product["image_url"] = snapshot.ImageUrl;
+            if (!string.IsNullOrWhiteSpace(snapshot.Category))
+                product["category_external_ids"] = new[] { snapshot.Category.Trim() };
+
+            payload = new
+            {
+                region_id = regionId.Value,
+                products = new[] { product }
+            };
+        }
+        var json = JsonSerializer.Serialize(payload);
+        var secret = UnprotectToken(connection.TenantId, connection.Provider, connection.ProtectedAccessToken);
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
+        var signature = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(json)));
+
+        var relativeUri = new Uri(path, UriKind.Relative);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, relativeUri));
+        request.Headers.TryAddWithoutValidation("x-external-integrator-id", integratorId.Trim());
+        request.Headers.TryAddWithoutValidation("x-server-authorization-hmac-sha256", signature);
+        request.Headers.TryAddWithoutValidation("Idempotency-Key", review.Id.ToString("N"));
+        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        using var response = await _httpClientFactory.CreateClient("storefront-channel-sync")
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode)
+            return await FailAsync(review,
+                $"Bolt Food returned HTTP {(int)response.StatusCode} ({response.StatusCode}).", ct);
+
+        if (review.Operation != "delete")
+        {
+            using var applyResponse = await SendBoltJsonAsync(
+                baseUri, "pim/v1/products/import/apply",
+                integratorId.Trim(), regionId.Value,
+                new { region_id = regionId.Value },
+                connection, review, ct);
+            if (!applyResponse.IsSuccessStatusCode)
+                return await FailAsync(review,
+                    $"Bolt Stores could not apply the PIM import (HTTP {(int)applyResponse.StatusCode}).", ct);
+        }
+
+        var draftPayload = new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["region_id"] = regionId.Value
+        };
+        if (review.Operation != "delete")
+            draftPayload["provider_ids"] = new[] { connection.ExternalAccountId.Trim() };
+        using var draftResponse = await SendBoltJsonAsync(
+            baseUri, "pim/v1/menu/drafts/create",
+            integratorId.Trim(), regionId.Value,
+            draftPayload, connection, review, ct);
+        if (!draftResponse.IsSuccessStatusCode)
+            return await FailAsync(review,
+                $"Bolt Stores could not create the menu draft (HTTP {(int)draftResponse.StatusCode}).", ct);
+
+        using var publishResponse = await SendBoltJsonAsync(
+            baseUri, "pim/v1/menu/drafts/publish",
+            integratorId.Trim(), regionId.Value,
+            new { region_id = regionId.Value },
+            connection, review, ct);
+        if (!publishResponse.IsSuccessStatusCode)
+            return await FailAsync(review,
+                $"Bolt Stores could not publish the menu draft (HTTP {(int)publishResponse.StatusCode}).", ct);
+
+        if (review.Operation == "delete")
+        {
+            if (mapping is not null) _db.StorefrontChannelItemMappings.Remove(mapping);
+        }
+        else
+        {
+            var remoteId = !string.IsNullOrWhiteSpace(snapshot.Sku)
+                ? snapshot.Sku.Trim()
+                : snapshot.Id.ToString("N");
+            if (mapping is null)
+            {
+                mapping = new StorefrontChannelItemMapping
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = connection.TenantId,
+                    ConnectionId = connection.Id,
+                    MenuItemId = snapshot.Id,
+                    CreatedAt = DateTimeOffset.UtcNow
+                };
+                _db.StorefrontChannelItemMappings.Add(mapping);
+            }
+            mapping.RemoteProductId = remoteId;
+            mapping.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        review.Status = "synced";
+        review.LastError = null;
+        review.SyncedAt = DateTimeOffset.UtcNow;
+        review.UpdatedAt = review.SyncedAt.Value;
+        await _db.SaveChangesAsync(ct);
+        return (true, true, null);
+    }
+
+    private async Task<HttpResponseMessage> SendBoltJsonAsync(
+        Uri baseUri,
+        string relativePath,
+        string integratorId,
+        long regionId,
+        object payload,
+        StorefrontChannelConnection connection,
+        StorefrontChannelChangeReview review,
+        CancellationToken ct)
+    {
+        var json = JsonSerializer.Serialize(payload);
+        var secret = UnprotectToken(connection.TenantId, connection.Provider, connection.ProtectedAccessToken);
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
+        var signature = Convert.ToBase64String(hmac.ComputeHash(Encoding.UTF8.GetBytes(json)));
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, relativePath));
+        request.Headers.TryAddWithoutValidation("x-external-integrator-id", integratorId);
+        request.Headers.TryAddWithoutValidation("x-server-authorization-hmac-sha256", signature);
+        request.Headers.TryAddWithoutValidation("Idempotency-Key", review.Id.ToString("N"));
+        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+
+        var response = await _httpClientFactory.CreateClient("storefront-channel-sync")
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        return response;
+    }
+
+    private async Task<(bool Found, bool Success, string? Error)> RunJumiaSyncAsync(
+        StorefrontChannelConnection connection,
+        StorefrontChannelChangeReview review,
+        StorefrontMenuItemSnapshot snapshot,
+        StorefrontChannelItemMapping? mapping,
+        CancellationToken ct)
+    {
+        var refreshToken = UnprotectToken(connection.TenantId, connection.Provider, connection.ProtectedAccessToken);
+        using var tokenRequest = await BuildJumiaAccessTokenRequestAsync(connection, refreshToken, ct);
+        if (tokenRequest is null)
+            return await FailAsync(review, "Jumia OAuth metadata is invalid. Reconnect the Jumia channel.", ct);
+
+        using var tokenResponse = await _httpClientFactory.CreateClient("storefront-channel-sync")
+            .SendAsync(tokenRequest, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!tokenResponse.IsSuccessStatusCode)
+            return await FailAsync(review, $"Jumia authentication failed (HTTP {(int)tokenResponse.StatusCode}).", ct);
+
+        using var tokenDocument = JsonDocument.Parse(
+            await tokenResponse.Content.ReadAsStringAsync(ct));
+        if (!tokenDocument.RootElement.TryGetProperty("access_token", out var accessTokenElement)
+            || accessTokenElement.ValueKind != JsonValueKind.String)
+            return await FailAsync(review, "Jumia authentication did not return an access token.", ct);
+        var accessToken = accessTokenElement.GetString();
+        if (string.IsNullOrWhiteSpace(accessToken))
+            return await FailAsync(review, "Jumia authentication returned an empty access token.", ct);
+
+        if (tokenDocument.RootElement.TryGetProperty("refresh_token", out var refreshTokenElement)
+            && refreshTokenElement.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(refreshTokenElement.GetString()))
+        {
+            connection.ProtectedAccessToken = ProtectToken(
+                connection.TenantId, connection.Provider, refreshTokenElement.GetString()!);
+            connection.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        var section = _configuration.GetSection("StorefrontChannels:Providers:jumia");
+        var baseUrl = section["BaseUrl"]?.Trim();
+        var path = review.Operation switch
+        {
+            "delete" => section["DeletePath"]?.Trim(),
+            _ when mapping is not null => section["UpdatePath"]?.Trim(),
+            _ => section["CreatePath"]?.Trim()
+        };
+        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(path))
+            return await FailAsync(review, "Jumia endpoint settings are not configured.", ct);
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri)
+            || baseUri.Scheme != Uri.UriSchemeHttps)
+            return await FailAsync(review, "Jumia BaseUrl must be an absolute HTTPS URL.", ct);
+
+        var sellerSku = !string.IsNullOrWhiteSpace(snapshot.Sku)
+            ? snapshot.Sku.Trim()
+            : snapshot.Id.ToString("N");
+        object payload;
+        if (review.Operation == "delete")
+        {
+            var businessClientCodes = section.GetSection("BusinessClientCodes").Get<string[]>() ?? [];
+            if (businessClientCodes.Length == 0)
+                return await FailAsync(review, "Jumia BusinessClientCodes must be configured before product status changes.", ct);
+            payload = new
+            {
+                products = new[]
+                {
+                    new
+                    {
+                        id = mapping?.RemoteProductId,
+                        sellerSku,
+                        businessClients = businessClientCodes.Select(code => new
+                        {
+                            businessClientCode = code,
+                            status = "INACTIVE"
+                        })
+                    }
+                }
+            };
+        }
+        else
+        {
+            var brandCode = section.GetValue<long?>("BrandCode");
+            var brandName = section["BrandName"]?.Trim();
+            var categoryCode = section.GetValue<long?>("CategoryCode");
+            var categoryName = section["CategoryName"]?.Trim();
+            if (brandCode is null || string.IsNullOrWhiteSpace(brandName)
+                || categoryCode is null || string.IsNullOrWhiteSpace(categoryName))
+                return await FailAsync(review, "Jumia BrandCode, BrandName, CategoryCode, and CategoryName must be configured.", ct);
+            if (string.IsNullOrWhiteSpace(snapshot.CurrencyCode))
+                return await FailAsync(review, "The venue currency is required for Jumia product data.", ct);
+
+            var product = new Dictionary<string, object?>
+            {
+                ["sellerSku"] = sellerSku,
+                ["name"] = new { value = snapshot.Name },
+                ["description"] = new { value = string.IsNullOrWhiteSpace(snapshot.Description) ? snapshot.Name : snapshot.Description },
+                ["brand"] = new { code = brandCode.Value, name = brandName },
+                ["category"] = new { code = categoryCode.Value, name = categoryName },
+                ["price"] = new
+                {
+                    currency = snapshot.CurrencyCode.Trim().ToUpperInvariant(),
+                    value = snapshot.Price
+                },
+                ["stock"] = snapshot.IsAvailable && snapshot.IsActive ? 1 : 0
+            };
+            if (!string.IsNullOrWhiteSpace(snapshot.ImageUrl))
+            {
+                product["images"] = new[]
+                {
+                    new { url = snapshot.ImageUrl, primary = true }
+                };
+            }
+
+            if (mapping is not null)
+                product["id"] = mapping.RemoteProductId;
+
+            payload = mapping is null
+                ? new
+                {
+                    shopId = connection.ExternalAccountId,
+                    products = new[] { product }
+                }
+                : new
+                {
+                    shopId = connection.ExternalAccountId,
+                    products = new[] { product }
+                };
+        }
+
+        var relativeUri = new Uri(path, UriKind.Relative);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUri, relativeUri));
+        request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {accessToken}");
+        request.Headers.TryAddWithoutValidation("Idempotency-Key", review.Id.ToString("N"));
+        request.Content = JsonContent.Create(payload);
+        using var response = await _httpClientFactory.CreateClient("storefront-channel-sync")
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode)
+            return await FailAsync(review, $"Jumia returned HTTP {(int)response.StatusCode} ({response.StatusCode}).", ct);
+
+        if (review.Operation == "delete")
+        {
+            if (mapping is not null) _db.StorefrontChannelItemMappings.Remove(mapping);
+        }
+        else if (mapping is null)
+        {
+            var remoteId = await ReadRemoteProductIdAsync(response, "feedId", ct);
+            if (string.IsNullOrWhiteSpace(remoteId))
+                return await FailAsync(review, "Jumia feed response did not contain a feedId.", ct);
+            _db.StorefrontChannelItemMappings.Add(new StorefrontChannelItemMapping
+            {
+                Id = Guid.NewGuid(),
+                TenantId = connection.TenantId,
+                ConnectionId = connection.Id,
+                MenuItemId = review.MenuItemId,
+                RemoteProductId = remoteId,
+                CreatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow
+            });
+        }
+
+        review.Status = "synced";
+        review.LastError = null;
+        review.SyncedAt = DateTimeOffset.UtcNow;
+        review.UpdatedAt = review.SyncedAt.Value;
+        await _db.SaveChangesAsync(ct);
+        return (true, true, null);
+    }
+
+    private async Task<HttpRequestMessage?> BuildJumiaAccessTokenRequestAsync(
+        StorefrontChannelConnection connection,
+        string refreshToken,
+        CancellationToken ct)
+    {
+        using var metadata = JsonDocument.Parse(connection.ExternalMetadataJson);
+        var root = metadata.RootElement;
+        if (!root.TryGetProperty("jumiaClientId", out var clientElement)
+            || clientElement.ValueKind != JsonValueKind.String)
+            return null;
+        var clientId = clientElement.GetString();
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(refreshToken))
+            return null;
+
+        var section = _configuration.GetSection("StorefrontChannels:Providers:jumia");
+        var baseUrl = section["BaseUrl"]?.Trim();
+        var tokenPath = section["TokenPath"]?.Trim() ?? "/token";
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri)
+            || baseUri.Scheme != Uri.UriSchemeHttps)
+            return null;
+        var endpoint = new Uri(baseUri, tokenPath.TrimStart('/'));
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token",
+            ["client_id"] = clientId,
+            ["refresh_token"] = refreshToken
+        };
+        var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = new FormUrlEncodedContent(form)
+        };
+        request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/x-www-form-urlencoded");
+        return await Task.FromResult(request);
+    }
+
+    private async Task<(bool Found, bool Success, string? Error)> RunMetaSyncAsync(
+        StorefrontChannelConnection connection,
+        StorefrontChannelChangeReview review,
+        StorefrontMenuItemSnapshot snapshot,
+        StorefrontChannelItemMapping? mapping,
+        CancellationToken ct)
+    {
+        var apiVersion = _configuration["StorefrontChannels:Providers:meta:ApiVersion"]?.Trim();
+        if (string.IsNullOrWhiteSpace(apiVersion))
+            apiVersion = "v25.0";
+
+        var retailerId = !string.IsNullOrWhiteSpace(snapshot.Sku)
+            ? snapshot.Sku!.Trim()
+            : snapshot.Id.ToString("N");
+
+        var requestData = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (review.Operation != "delete")
+        {
+            var currency = snapshot.CurrencyCode?.Trim();
+            if (string.IsNullOrWhiteSpace(currency))
+                return await FailAsync(review, "The venue currency is required for Meta product data.", ct);
+            if (string.IsNullOrWhiteSpace(snapshot.Name))
+                return await FailAsync(review, "The menu item name is required for Meta product data.", ct);
+            if (snapshot.Price < 0)
+                return await FailAsync(review, "The menu item price cannot be negative for Meta product data.", ct);
+
+            requestData["id"] = retailerId;
+            requestData["name"] = snapshot.Name;
+            requestData["description"] = string.IsNullOrWhiteSpace(snapshot.Description)
+                ? snapshot.Name
+                : snapshot.Description;
+            requestData["availability"] = snapshot.IsAvailable && snapshot.IsActive ? "in stock" : "out of stock";
+            requestData["condition"] = "new";
+            requestData["price"] = $"{snapshot.Price:0.00} {currency.ToUpperInvariant()}";
+            var publicBaseUrl = _configuration["Storefront:PublicBaseUrl"]?.Trim()
+                ?? _configuration["Storefront:SharedBaseUrl"]?.Trim();
+            if (string.IsNullOrWhiteSpace(publicBaseUrl)
+                || !Uri.TryCreate(publicBaseUrl, UriKind.Absolute, out var publicUri)
+                || publicUri.Scheme != Uri.UriSchemeHttps)
+                return await FailAsync(review, "Storefront:PublicBaseUrl must be configured as an absolute HTTPS URL for Meta catalog links.", ct);
+            requestData["link"] = $"{publicBaseUrl.TrimEnd('/')}/menu/items/{Uri.EscapeDataString(snapshot.Id.ToString())}";
+            requestData["brand"] = "HospitalitySaaS";
+            if (!string.IsNullOrWhiteSpace(snapshot.ImageUrl))
+                requestData["image_link"] = snapshot.ImageUrl;
+            if (!string.IsNullOrWhiteSpace(snapshot.Category))
+                requestData["google_product_category"] = snapshot.Category;
+        }
+        else
+        {
+            if (mapping is null)
+            {
+                review.Status = "synced";
+                review.SyncedAt = DateTimeOffset.UtcNow;
+                review.UpdatedAt = review.SyncedAt.Value;
+                await _db.SaveChangesAsync(ct);
+                return (true, true, null);
+            }
+            requestData["id"] = mapping.RemoteProductId;
+            retailerId = mapping.RemoteProductId;
+        }
+
+        var batchRequest = new Dictionary<string, object?>
+        {
+            ["item_type"] = "PRODUCT_ITEM",
+            ["allow_upsert"] = true,
+            ["requests"] = new object[]
+            {
+                new
+                {
+                    method = review.Operation == "delete" ? "DELETE" : mapping is null ? "CREATE" : "UPDATE",
+                    data = requestData
+                }
+            },
+            ["access_token"] = UnprotectToken(connection.TenantId, connection.Provider, connection.ProtectedAccessToken)
+        };
+
+        var catalogId = Uri.EscapeDataString(connection.ExternalAccountId.Trim());
+        var endpoint = new Uri($"https://graph.facebook.com/{Uri.EscapeDataString(apiVersion)}/{catalogId}/items_batch");
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+        {
+            Content = JsonContent.Create(batchRequest)
+        };
+        using var response = await _httpClientFactory.CreateClient("storefront-channel-sync")
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+
+        var responseBody = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var graphError = ReadMetaGraphError(responseBody);
+            return await FailAsync(review, string.IsNullOrWhiteSpace(graphError)
+                ? $"Meta returned HTTP {(int)response.StatusCode} ({response.StatusCode})."
+                : $"Meta returned HTTP {(int)response.StatusCode}: {graphError}", ct);
+        }
+
+        using var document = JsonDocument.Parse(responseBody);
+        var root = document.RootElement;
+        if (root.TryGetProperty("validation_status", out var validationStatus)
+            && validationStatus.ValueKind == JsonValueKind.Array)
+        {
+            var errors = new List<string>();
+            foreach (var status in validationStatus.EnumerateArray())
+            {
+                if (!status.TryGetProperty("errors", out var statusErrors)
+                    || statusErrors.ValueKind != JsonValueKind.Array)
+                    continue;
+                foreach (var error in statusErrors.EnumerateArray())
+                {
+                    if (error.TryGetProperty("message", out var message)
+                        && message.ValueKind == JsonValueKind.String)
+                        errors.Add(message.GetString() ?? "");
+                }
+            }
+            if (errors.Count > 0)
+                return await FailAsync(review, $"Meta catalog validation failed: {string.Join(" ", errors.Distinct())}", ct);
+        }
+
+        if (review.Operation == "delete")
+        {
+            if (mapping is not null)
+                _db.StorefrontChannelItemMappings.Remove(mapping);
+        }
+        else
+        {
+            if (mapping is null)
+            {
+                mapping = new StorefrontChannelItemMapping
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = connection.TenantId,
+                    ConnectionId = connection.Id,
+                    MenuItemId = review.MenuItemId,
+                    CreatedAt = DateTimeOffset.UtcNow
+                };
+                _db.StorefrontChannelItemMappings.Add(mapping);
+            }
+            mapping.RemoteProductId = retailerId;
+            mapping.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        review.Status = "synced";
+        review.LastError = null;
+        review.SyncedAt = DateTimeOffset.UtcNow;
+        review.UpdatedAt = review.SyncedAt.Value;
+        await _db.SaveChangesAsync(ct);
+        return (true, true, null);
+    }
+
+    private static string ReadMetaGraphError(string responseBody)
+    {
+        if (string.IsNullOrWhiteSpace(responseBody))
+            return "";
+        try
+        {
+            using var document = JsonDocument.Parse(responseBody);
+            if (!document.RootElement.TryGetProperty("error", out var error))
+                return "";
+            var message = error.TryGetProperty("message", out var messageElement)
+                && messageElement.ValueKind == JsonValueKind.String
+                    ? messageElement.GetString()
+                    : null;
+            var code = error.TryGetProperty("code", out var codeElement)
+                ? codeElement.ToString()
+                : null;
+            return string.IsNullOrWhiteSpace(code) ? message ?? "" : $"{code}: {message}";
+        }
+        catch (JsonException)
+        {
+            return "";
+        }
     }
 
     private HttpRequestMessage BuildRequest(
@@ -855,6 +1678,392 @@ public sealed class StorefrontChannelSyncService
             fieldNames);
         error = null;
         return true;
+    }
+
+    private bool IsUberEatsOAuthConfigured(out string? error)
+    {
+        var section = _configuration.GetSection("StorefrontChannels:UberEats");
+        var clientId = section["ClientId"]?.Trim();
+        var clientSecret = section["ClientSecret"]?.Trim();
+        var redirectUri = section["RedirectUri"]?.Trim();
+        var frontendUrl = section["FrontendUrl"]?.Trim();
+        var apiBaseUrl = section["ApiBaseUrl"]?.Trim();
+        var authBaseUrl = section["AuthBaseUrl"]?.Trim();
+        if (string.IsNullOrWhiteSpace(clientId)
+            || string.IsNullOrWhiteSpace(clientSecret)
+            || !IsHttpsUrl(redirectUri)
+            || !IsHttpsUrl(frontendUrl)
+            || (!string.IsNullOrWhiteSpace(apiBaseUrl) && !IsHttpsUrl(apiBaseUrl))
+            || (!string.IsNullOrWhiteSpace(authBaseUrl) && !IsHttpsUrl(authBaseUrl)))
+        {
+            error = "Configure Uber Eats ClientId, ClientSecret, HTTPS RedirectUri, and HTTPS FrontendUrl.";
+            return false;
+        }
+
+        error = null;
+        return true;
+    }
+
+    private async Task<(bool Found, bool Success, string? Error)> RunUberEatsSyncAsync(
+        StorefrontChannelConnection connection,
+        StorefrontChannelChangeReview review,
+        CancellationToken ct)
+    {
+        if (_uberEatsApiClient is null)
+            return await FailAsync(review, "Uber Eats API client is unavailable.", ct);
+
+        try
+        {
+            var snapshot = JsonSerializer.Deserialize<StorefrontMenuItemSnapshot>(review.SnapshotJson)
+                ?? throw new JsonException("The saved product snapshot is invalid.");
+            var mapping = await _db.StorefrontChannelItemMappings.FirstOrDefaultAsync(
+                item => item.ConnectionId == connection.Id && item.MenuItemId == review.MenuItemId, ct);
+            if (review.Operation == "delete" && mapping is null)
+            {
+                review.Status = "synced";
+                review.SyncedAt = DateTimeOffset.UtcNow;
+                review.UpdatedAt = review.SyncedAt.Value;
+                await _db.SaveChangesAsync(ct);
+                return (true, true, null);
+            }
+
+            var storeId = Uri.EscapeDataString(connection.ExternalAccountId.Trim());
+            var menusUri = _uberEatsApiClient.BuildApiUri($"/v2/eats/stores/{storeId}/menus");
+            var operatingHours = await _db.Venues.AsNoTracking()
+                .Where(venue => venue.Id == connection.VenueId)
+                .Select(venue => venue.OperatingHours)
+                .FirstOrDefaultAsync(ct);
+            using var getRequest = new HttpRequestMessage(HttpMethod.Get, menusUri);
+            using var getResponse = await _uberEatsApiClient.SendAsync(getRequest, ct);
+            JsonObject menu;
+            if (getResponse.StatusCode == System.Net.HttpStatusCode.NotFound
+                || getResponse.StatusCode == System.Net.HttpStatusCode.NoContent)
+            {
+                menu = CreateEmptyUberMenu(operatingHours);
+            }
+            else
+            {
+                if (!getResponse.IsSuccessStatusCode)
+                    return await FailAsync(review,
+                        $"Uber Eats menu lookup returned HTTP {(int)getResponse.StatusCode}.", ct);
+                var responseBody = await getResponse.Content.ReadAsStringAsync(ct);
+                if (string.IsNullOrWhiteSpace(responseBody))
+                    menu = CreateEmptyUberMenu(operatingHours);
+                else
+                {
+                    var parsed = JsonNode.Parse(responseBody) as JsonObject
+                        ?? throw new JsonException("Uber Eats returned an invalid menu.");
+                    menu = parsed["menu"] is JsonObject nestedMenu
+                        ? (JsonObject)nestedMenu.DeepClone()
+                        : parsed;
+                }
+            }
+            if (menu["menus"] is not JsonArray existingMenus || existingMenus.Count == 0)
+            {
+                var menuShell = CreateEmptyUberMenu(operatingHours);
+                menu["menus"] = menuShell["menus"]?.DeepClone();
+            }
+
+            var remoteProductId = mapping?.RemoteProductId ?? snapshot.Id.ToString("N");
+            if (review.Operation == "delete")
+                RemoveUberMenuItem(menu, remoteProductId);
+            else
+                UpsertUberMenuItem(menu, snapshot, remoteProductId);
+
+            using var putRequest = new HttpRequestMessage(HttpMethod.Put, menusUri)
+            {
+                Content = JsonContent.Create(menu)
+            };
+            using var putResponse = await _uberEatsApiClient.SendAsync(putRequest, ct);
+            if (!putResponse.IsSuccessStatusCode)
+                return await FailAsync(review,
+                    $"Uber Eats menu upload returned HTTP {(int)putResponse.StatusCode}.", ct);
+
+            if (review.Operation == "delete")
+            {
+                if (mapping is not null) _db.StorefrontChannelItemMappings.Remove(mapping);
+            }
+            else
+            {
+                if (mapping is null)
+                {
+                    mapping = new StorefrontChannelItemMapping
+                    {
+                        Id = Guid.NewGuid(),
+                        TenantId = connection.TenantId,
+                        ConnectionId = connection.Id,
+                        MenuItemId = review.MenuItemId,
+                        CreatedAt = DateTimeOffset.UtcNow
+                    };
+                    _db.StorefrontChannelItemMappings.Add(mapping);
+                }
+                mapping.RemoteProductId = remoteProductId;
+                mapping.UpdatedAt = DateTimeOffset.UtcNow;
+            }
+
+            review.Status = "synced";
+            review.LastError = null;
+            review.SyncedAt = DateTimeOffset.UtcNow;
+            review.UpdatedAt = review.SyncedAt.Value;
+            await _db.SaveChangesAsync(ct);
+            return (true, true, null);
+        }
+        catch (HttpRequestException)
+        {
+            return await FailAsync(review, "The Uber Eats request failed. Check app credentials and store provisioning.", ct);
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return await FailAsync(review, "The Uber Eats request timed out.", ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            await FailAsync(review, "Sync was interrupted. Retry the update.", CancellationToken.None);
+            throw;
+        }
+        catch (JsonException)
+        {
+            return await FailAsync(review, "Uber Eats returned an invalid menu response.", ct);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return await FailAsync(review, ex.Message, ct);
+        }
+    }
+
+    private static bool IsHttpsUrl(string? value) =>
+        Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+
+    private static JsonObject CreateEmptyUberMenu(string? operatingHoursJson)
+    {
+        var days = new[] { "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday" };
+        var availability = new JsonArray();
+        if (string.IsNullOrWhiteSpace(operatingHoursJson))
+            throw new InvalidOperationException("Set venue operating hours before the first Uber Eats menu upload.");
+        using var hoursDocument = JsonDocument.Parse(operatingHoursJson);
+        var hours = hoursDocument.RootElement;
+        var anyOpenPeriod = false;
+        foreach (var day in days)
+        {
+            var periods = new JsonArray();
+            if (hours.ValueKind == JsonValueKind.Object
+                && hours.TryGetProperty(day, out var dayHours))
+                AddOperatingPeriods(periods, dayHours, ref anyOpenPeriod);
+            availability.Add(new JsonObject
+            {
+                ["day_of_week"] = day,
+                ["time_periods"] = periods
+            });
+        }
+        if (!anyOpenPeriod)
+            throw new InvalidOperationException("Venue operating hours must include at least one valid open/close period for Uber Eats.");
+
+        return new JsonObject
+        {
+            ["items"] = new JsonArray(),
+            ["modifier_groups"] = new JsonArray(),
+            ["categories"] = new JsonArray(),
+            ["menus"] = new JsonArray(new JsonObject
+            {
+                ["id"] = "hospitality-all-day",
+                ["title"] = new JsonObject
+                {
+                    ["translations"] = new JsonObject { ["en_us"] = "All day" }
+                },
+                ["service_availability"] = availability,
+                ["category_ids"] = new JsonArray()
+            }),
+            ["display_options"] = new JsonObject()
+        };
+    }
+
+    private static void AddOperatingPeriods(JsonArray periods, JsonElement dayHours, ref bool anyOpenPeriod)
+    {
+        if (dayHours.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var period in dayHours.EnumerateArray())
+                AddOperatingPeriod(periods, period, ref anyOpenPeriod);
+            return;
+        }
+        AddOperatingPeriod(periods, dayHours, ref anyOpenPeriod);
+    }
+
+    private static void AddOperatingPeriod(JsonArray periods, JsonElement value, ref bool anyOpenPeriod)
+    {
+        if (value.ValueKind != JsonValueKind.Object) return;
+        var open = ReadFirstString(value, "open", "openTime", "start", "start_time");
+        var close = ReadFirstString(value, "close", "closeTime", "end", "end_time");
+        if (!TryFormatUberTime(open, out var start) || !TryFormatUberTime(close, out var end))
+            return;
+        periods.Add(new JsonObject { ["start_time"] = start, ["end_time"] = end });
+        anyOpenPeriod = true;
+    }
+
+    private static string? ReadFirstString(JsonElement value, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (value.TryGetProperty(name, out var property)
+                && property.ValueKind == JsonValueKind.String)
+                return property.GetString();
+        }
+        return null;
+    }
+
+    private static bool TryFormatUberTime(string? value, out string formatted)
+    {
+        formatted = "";
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        var candidate = value.Trim();
+        if (candidate.Length >= 5) candidate = candidate[..5];
+        if (!TimeOnly.TryParseExact(candidate, "HH:mm", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out _))
+            return false;
+        formatted = candidate;
+        return true;
+    }
+
+    private static void UpsertUberMenuItem(
+        JsonObject menu, StorefrontMenuItemSnapshot snapshot, string remoteProductId)
+    {
+        if (string.IsNullOrWhiteSpace(snapshot.Name))
+            throw new InvalidOperationException("The menu item name is required for Uber Eats.");
+        if (string.IsNullOrWhiteSpace(snapshot.CurrencyCode))
+            throw new InvalidOperationException("Set a currency on the venue before syncing its Uber Eats menu.");
+        var minorPrice = UberEatsMoney.ToMinorUnits(snapshot.Price, snapshot.CurrencyCode);
+        if (snapshot.Price < 0 || minorPrice > int.MaxValue)
+            throw new InvalidOperationException("The menu item price is outside Uber Eats' supported range.");
+        var items = GetOrCreateArray(menu, "items");
+        var item = items.OfType<JsonObject>()
+            .FirstOrDefault(candidate => string.Equals(candidate["id"]?.GetValue<string>(), remoteProductId, StringComparison.Ordinal));
+        if (item is null)
+        {
+            item = new JsonObject();
+            items.Add(item);
+        }
+
+        item["id"] = remoteProductId;
+        item["title"] = new JsonObject
+        {
+            ["translations"] = new JsonObject { ["en_us"] = snapshot.Name }
+        };
+        item["description"] = new JsonObject
+        {
+            ["translations"] = new JsonObject { ["en_us"] = snapshot.Description ?? "" }
+        };
+        item["quantity_info"] ??= new JsonObject();
+        item["external_data"] = snapshot.Id.ToString("N");
+        item["price_info"] = new JsonObject { ["price"] = minorPrice };
+        item["suspension_info"] = snapshot.IsAvailable && snapshot.IsActive
+            ? null
+            : new JsonObject
+            {
+                ["suspension"] = new JsonObject { ["reason"] = "OUT_OF_STOCK" }
+            };
+        if (!string.IsNullOrWhiteSpace(snapshot.ImageUrl))
+            item["image_url"] = snapshot.ImageUrl;
+
+        var categoryName = string.IsNullOrWhiteSpace(snapshot.Category) ? "Menu items" : snapshot.Category.Trim();
+        var categoryId = "category_" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(categoryName)))[..16].ToLowerInvariant();
+        var categories = GetOrCreateArray(menu, "categories");
+        foreach (var existingCategory in categories.OfType<JsonObject>())
+        {
+            var existingEntities = GetOrCreateArray(existingCategory, "entities");
+            for (var index = existingEntities.Count - 1; index >= 0; index--)
+            {
+                if (existingEntities[index] is JsonObject entity
+                    && string.Equals(entity["type"]?.GetValue<string>(), "ITEM", StringComparison.Ordinal)
+                    && string.Equals(entity["id"]?.GetValue<string>(), remoteProductId, StringComparison.Ordinal))
+                    existingEntities.RemoveAt(index);
+            }
+        }
+        var category = categories.OfType<JsonObject>()
+            .FirstOrDefault(candidate => string.Equals(candidate["id"]?.GetValue<string>(), categoryId, StringComparison.Ordinal));
+        if (category is null)
+        {
+            category = new JsonObject
+            {
+                ["id"] = categoryId,
+                ["title"] = new JsonObject { ["translations"] = new JsonObject { ["en_us"] = categoryName } },
+                ["entities"] = new JsonArray()
+            };
+            categories.Add(category);
+        }
+        var entities = GetOrCreateArray(category, "entities");
+        if (!entities.OfType<JsonObject>().Any(entity =>
+                string.Equals(entity["type"]?.GetValue<string>(), "ITEM", StringComparison.Ordinal)
+                && string.Equals(entity["id"]?.GetValue<string>(), remoteProductId, StringComparison.Ordinal)))
+            entities.Add(new JsonObject { ["type"] = "ITEM", ["id"] = remoteProductId });
+
+        foreach (var menuEntry in GetOrCreateArray(menu, "menus").OfType<JsonObject>())
+        {
+            var categoryIds = GetOrCreateArray(menuEntry, "category_ids");
+            if (!categoryIds.Any(id => string.Equals(id?.GetValue<string>(), categoryId, StringComparison.Ordinal)))
+                categoryIds.Add(categoryId);
+        }
+    }
+
+    private static void RemoveUberMenuItem(JsonObject menu, string remoteProductId)
+    {
+        var items = GetOrCreateArray(menu, "items");
+        for (var index = items.Count - 1; index >= 0; index--)
+        {
+            if (items[index] is JsonObject item
+                && string.Equals(item["id"]?.GetValue<string>(), remoteProductId, StringComparison.Ordinal))
+                items.RemoveAt(index);
+        }
+
+        foreach (var category in GetOrCreateArray(menu, "categories").OfType<JsonObject>())
+        {
+            var entities = GetOrCreateArray(category, "entities");
+            for (var index = entities.Count - 1; index >= 0; index--)
+            {
+                if (entities[index] is JsonObject entity
+                    && string.Equals(entity["id"]?.GetValue<string>(), remoteProductId, StringComparison.Ordinal))
+                    entities.RemoveAt(index);
+            }
+        }
+    }
+
+    private static JsonArray GetOrCreateArray(JsonObject parent, string propertyName)
+    {
+        if (parent[propertyName] is JsonArray existing) return existing;
+        var created = new JsonArray();
+        parent[propertyName] = created;
+        return created;
+    }
+
+    private async Task<string?> AttachWhatsAppCatalogAsync(
+        StorefrontChannelConnection connection,
+        CancellationToken ct)
+    {
+        using var metadata = JsonDocument.Parse(connection.ExternalMetadataJson);
+        var root = metadata.RootElement;
+        if (!root.TryGetProperty("whatsappBusinessAccountId", out var wabaElement)
+            || !root.TryGetProperty("catalogId", out var catalogElement)
+            || wabaElement.ValueKind != JsonValueKind.String
+            || catalogElement.ValueKind != JsonValueKind.String)
+            return "WhatsApp catalog metadata is invalid.";
+
+        var wabaId = Uri.EscapeDataString(wabaElement.GetString()!);
+        var catalogId = Uri.EscapeDataString(catalogElement.GetString()!);
+        var accessToken = Uri.EscapeDataString(
+            UnprotectToken(connection.TenantId, connection.Provider, connection.ProtectedAccessToken));
+        var apiVersion = _configuration["WhatsApp:ApiVersion"]?.Trim() ?? "v25.0";
+        var endpoint = $"https://graph.facebook.com/{Uri.EscapeDataString(apiVersion)}/{wabaId}/product_catalogs"
+            + $"?catalog_id={catalogId}&access_token={accessToken}";
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        using var response = await _httpClientFactory.CreateClient("storefront-channel-sync")
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (response.IsSuccessStatusCode)
+            return null;
+
+        var graphError = ReadMetaGraphError(body);
+        return string.IsNullOrWhiteSpace(graphError)
+            ? $"WhatsApp catalog attachment returned HTTP {(int)response.StatusCode}."
+            : $"WhatsApp catalog attachment failed: {graphError}";
     }
 
     private string ProtectToken(Guid tenantId, string provider, string token) =>

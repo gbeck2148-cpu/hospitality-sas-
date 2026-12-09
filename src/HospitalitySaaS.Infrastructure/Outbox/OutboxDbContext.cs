@@ -77,6 +77,7 @@ public class OutboxDbContext : DbContext
             entity.Property(item => item.Id).HasColumnName("id");
             entity.Property(item => item.TenantId).HasColumnName("tenant_id");
             entity.Property(item => item.Provider).HasColumnName("provider");
+            entity.Property(item => item.ExternalAccountId).HasColumnName("external_account_id");
             entity.Property(item => item.IsActive).HasColumnName("is_active");
             entity.Property(item => item.WebhookSecretHash).HasColumnName("webhook_secret_hash");
         });

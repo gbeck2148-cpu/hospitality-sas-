@@ -28,12 +28,39 @@ function readSnapshot(json: string): ChannelProductSnapshot | null {
 
 export function StorefrontChannelsPanel() {
   const { user } = useAuth();
-  const [venueId, setVenueId] = useState('');
-  const [credentials, setCredentials] = useState<Record<string, { accountId: string; accessToken: string }>>({});
+  const oauthQuery = new URLSearchParams(window.location.search);
+  const [venueId, setVenueId] = useState(oauthQuery.get('uberEatsVenueId') ?? '');
+  const [uberSessionId, setUberSessionId] = useState(oauthQuery.get('uberEatsSessionId'));
+  const [uberStoreId, setUberStoreId] = useState('');
+  const [credentials, setCredentials] = useState<Record<string, {
+    accountId: string;
+    accessToken: string;
+    whatsappBusinessAccountId: string;
+    catalogId: string;
+    jumiaClientId: string;
+    boltIntegratorId: string;
+    boltRegionId: string;
+  }>>({});
   const [busyKey, setBusyKey] = useState('');
   const [actionError, setActionError] = useState('');
   const [message, setMessage] = useState('');
   const [webhookSetup, setWebhookSetup] = useState<{ provider: string; path: string; secret: string } | null>(null);
+  const oauthError = oauthQuery.get('uberEatsError');
+  const uberOAuthError = oauthError
+    ? oauthError === 'authorization_denied'
+      ? 'Uber Eats authorization was cancelled.'
+      : 'Uber Eats authorization could not be completed. Start the connection again.'
+    : '';
+  const {
+    data: uberStores,
+    loading: uberStoresLoading,
+    error: uberStoresError,
+    refresh: refreshUberStores,
+  } = useApi(
+    () => storefrontChannelSyncApi.uberEatsStores(uberSessionId!),
+    [uberSessionId],
+    !!uberSessionId,
+  );
   const { data: channels, loading, error, refresh } = useApi(
     () => storefrontChannelSyncApi.channels(venueId),
     [venueId],
@@ -64,9 +91,63 @@ export function StorefrontChannelsPanel() {
     await Promise.all([refresh(), refreshReviews(), refreshInboundOrders()]);
   };
 
+  const startUberEatsOAuth = async () => {
+    if (!venueId) {
+      setActionError('Choose a venue before connecting Uber Eats.');
+      return;
+    }
+    setBusyKey('uber_eats');
+    setActionError('');
+    try {
+      const result = await storefrontChannelSyncApi.startUberEatsOAuth(venueId);
+      window.location.assign(result.authorizeUrl);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not start Uber Eats authorization.');
+      setBusyKey('');
+    }
+  };
+
+  const activateUberEatsStore = async () => {
+    if (!uberSessionId || !uberStoreId) return;
+    setBusyKey('uber_eats');
+    setActionError('');
+    setMessage('');
+    try {
+      await storefrontChannelSyncApi.activateUberEatsStore(uberSessionId, uberStoreId);
+      setUberSessionId(null);
+      setUberStoreId('');
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
+      setMessage('Uber Eats store connected. Existing menu items are queued for review before publishing.');
+      await refreshAll();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not activate this Uber Eats store.');
+      await refreshUberStores();
+    } finally {
+      setBusyKey('');
+    }
+  };
+
   const connect = async (provider: StorefrontChannelProviderDto) => {
     const form = credentials[provider.provider];
     const accountId = form?.accountId.trim() || provider.connection?.externalAccountId || '';
+    if (provider.provider === 'jumia'
+      && !provider.connection
+      && !form?.jumiaClientId?.trim()) {
+      setActionError('Enter the Jumia Vendor application Client ID.');
+      return;
+    }
+    if (provider.provider === 'bolt_food'
+      && !provider.connection
+      && !provider.connection
+      && (!form?.boltIntegratorId?.trim() || !form?.boltRegionId?.trim())) {
+      setActionError('Enter the Bolt Food Integrator ID and Bolt Stores Region ID.');
+      return;
+    }
+    if (provider.provider === 'whatsapp'
+      && (!form?.whatsappBusinessAccountId?.trim() || !form?.catalogId?.trim())) {
+      setActionError('Enter the WhatsApp Phone Number ID, WhatsApp Business Account ID, and Meta Catalog ID.');
+      return;
+    }
     if (!venueId || !accountId || (!provider.connection && !form?.accessToken.trim())) {
       setActionError('Choose a venue and enter the channel account ID and access token.');
       return;
@@ -81,10 +162,15 @@ export function StorefrontChannelsPanel() {
         provider: provider.provider,
         externalAccountId: accountId,
         accessToken: form?.accessToken.trim() ?? '',
+        whatsappBusinessAccountId: form?.whatsappBusinessAccountId?.trim(),
+        catalogId: form?.catalogId?.trim(),
+        jumiaClientId: form?.jumiaClientId?.trim(),
+        boltIntegratorId: form?.boltIntegratorId?.trim(),
+        boltRegionId: form?.boltRegionId?.trim() ? Number(form.boltRegionId) : undefined,
       });
       setCredentials(current => ({
         ...current,
-        [provider.provider]: { accountId: '', accessToken: '' },
+        [provider.provider]: { accountId: '', accessToken: '', whatsappBusinessAccountId: '', catalogId: '', jumiaClientId: '', boltIntegratorId: '', boltRegionId: '' },
       }));
       setMessage(provider.connection
         ? `${provider.name} credentials updated. The endpoint will be verified on the next approved sync.`
@@ -195,12 +281,53 @@ export function StorefrontChannelsPanel() {
       </div>
 
       {error && <ErrorBanner error={error} onRetry={refresh} />}
-      {actionError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{actionError}</p>}
+      {(actionError || uberOAuthError) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{actionError || uberOAuthError}</p>}
       {message && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
+
+      {uberSessionId && (
+        <div className="card space-y-3 p-5">
+          <div>
+            <h4 className="font-semibold text-gray-900">Choose an Uber Eats store</h4>
+            <p className="mt-1 text-sm text-gray-600">Select the location to connect to this venue. Uber Eats access is used only to list and provision your stores.</p>
+          </div>
+          {uberStoresError ? <ErrorBanner error={uberStoresError} onRetry={refreshUberStores} />
+            : uberStoresLoading ? <LoadingSpinner message="Loading Uber Eats stores..." />
+              : (
+                <>
+                  {!uberStores?.length
+                    ? <p className="text-sm text-gray-500">No Uber Eats stores were returned for this account.</p>
+                    : (
+                      <label className="block text-sm font-medium text-gray-700">
+                        Store
+                        <select className="input-field mt-1" value={uberStoreId} onChange={event => setUberStoreId(event.target.value)}>
+                          <option value="">Select a store</option>
+                          {uberStores.map(store => (
+                            <option key={store.storeId} value={store.storeId}>
+                              {store.name}{store.address ? ` — ${store.address}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                  <button type="button" className="btn-primary" disabled={!uberStoreId || busyKey === 'uber_eats'} onClick={() => void activateUberEatsStore()}>
+                    {busyKey === 'uber_eats' ? 'Connecting…' : 'Connect selected store'}
+                  </button>
+                </>
+              )}
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {(channels ?? []).map(provider => {
-          const form = credentials[provider.provider] ?? { accountId: '', accessToken: '' };
+          const form = credentials[provider.provider] ?? {
+            accountId: '',
+            accessToken: '',
+            whatsappBusinessAccountId: '',
+            catalogId: '',
+            jumiaClientId: '',
+            boltIntegratorId: '',
+            boltRegionId: '',
+          };
           const isOwner = user?.role === 'Owner';
           return (
             <article key={provider.provider} className="card space-y-4 p-5">
@@ -225,25 +352,93 @@ export function StorefrontChannelsPanel() {
               )}
 
               {provider.connection && (
-                <div className="flex items-center justify-between gap-3 rounded-md bg-gray-50 p-3 text-xs text-gray-600">
-                  <span>Access token is encrypted and never displayed.</span>
-                  {isOwner && (
-                    <div className="flex gap-2">
-                      <button type="button" className="btn-secondary" disabled={busyKey === provider.provider} onClick={() => void generateWebhookSecret(provider)}>
-                        Generate order webhook secret
-                      </button>
-                      <button type="button" className="btn-secondary" disabled={busyKey === provider.provider} onClick={() => void disconnect(provider)}>
-                        Disconnect
-                      </button>
-                    </div>
+                <>
+                  <div className="flex items-center justify-between gap-3 rounded-md bg-gray-50 p-3 text-xs text-gray-600">
+                    <span>{provider.provider === 'uber_eats' ? 'Connected through secure Uber OAuth authorization.' : 'Access token is encrypted and never displayed.'}</span>
+                    {isOwner && (
+                      <div className="flex gap-2">
+                        {provider.provider !== 'uber_eats' && (
+                          <button type="button" className="btn-secondary" disabled={busyKey === provider.provider} onClick={() => void generateWebhookSecret(provider)}>
+                            Generate order webhook secret
+                          </button>
+                        )}
+                        <button type="button" className="btn-secondary" disabled={busyKey === provider.provider} onClick={() => void disconnect(provider)}>
+                          Disconnect
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {provider.provider === 'uber_eats' && (
+                    <p className="rounded-md bg-gray-50 p-3 text-xs text-gray-600">
+                      Set your Uber Developer Dashboard primary webhook URL to <code>/api/v1/webhooks/uber-eats/orders</code>. Order events are verified with your app client secret.
+                    </p>
                   )}
+                </>
+              )}
+
+              {provider.provider === 'uber_eats' && isOwner && !provider.connection && provider.endpointConfigured && (
+                <div className="space-y-3">
+                  <p className="text-sm text-gray-600">Authorize with Uber Eats, then choose which provisioned store belongs to this venue.</p>
+                  <button type="button" className="btn-primary" disabled={busyKey === provider.provider} onClick={() => void startUberEatsOAuth()}>
+                    {busyKey === provider.provider ? 'Redirecting…' : 'Connect with Uber Eats'}
+                  </button>
                 </div>
               )}
 
-              {provider.endpointConfigured && isOwner && (
+              {provider.provider !== 'uber_eats' && provider.endpointConfigured && isOwner && (
                 <div className="space-y-3">
+                  {provider.provider === 'jumia' && (
+                    <label className="block text-sm font-medium text-gray-700">
+                      Jumia Vendor Client ID
+                      <input
+                        className="input-field mt-1"
+                        disabled={!!provider.connection}
+                        maxLength={200}
+                        value={form.jumiaClientId ?? ''}
+                        onChange={event => setCredentials(current => ({
+                          ...current,
+                          [provider.provider]: { ...form, jumiaClientId: event.target.value },
+                        }))}
+                      />
+                    </label>
+                  )}
+                  {provider.provider === 'bolt_food' && (
+                    <>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Bolt Food Integrator ID
+                        <input
+                          className="input-field mt-1"
+                          disabled={!!provider.connection}
+                          maxLength={200}
+                          value={form.boltIntegratorId ?? ''}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, boltIntegratorId: event.target.value },
+                          }))}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Bolt Stores Region ID
+                        <input
+                          className="input-field mt-1"
+                          disabled={!!provider.connection}
+                          type="number"
+                          min="1"
+                          value={form.boltRegionId ?? ''}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, boltRegionId: event.target.value },
+                          }))}
+                        />
+                      </label>
+                    </>
+                  )}
                   <label className="block text-sm font-medium text-gray-700">
-                    Channel account / shop ID
+                    {provider.provider === 'meta'
+                      ? 'Meta product catalog ID'
+                      : provider.provider === 'whatsapp'
+                        ? 'WhatsApp Phone Number ID'
+                        : 'Channel account / shop ID'}
                     <input
                       className="input-field mt-1"
                       maxLength={200}
@@ -255,8 +450,36 @@ export function StorefrontChannelsPanel() {
                       }))}
                     />
                   </label>
+                  {provider.provider === 'whatsapp' && (
+                    <>
+                      <label className="block text-sm font-medium text-gray-700">
+                        WhatsApp Business Account ID
+                        <input
+                          className="input-field mt-1"
+                          maxLength={200}
+                          value={form.whatsappBusinessAccountId}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, whatsappBusinessAccountId: event.target.value },
+                          }))}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Meta Product Catalog ID
+                        <input
+                          className="input-field mt-1"
+                          maxLength={200}
+                          value={form.catalogId}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, catalogId: event.target.value },
+                          }))}
+                        />
+                      </label>
+                    </>
+                  )}
                   <label className="block text-sm font-medium text-gray-700">
-                    Access token
+                    {provider.provider === 'jumia' ? 'Jumia refresh token' : 'Access token'}
                     <input
                       className="input-field mt-1"
                       type="password"

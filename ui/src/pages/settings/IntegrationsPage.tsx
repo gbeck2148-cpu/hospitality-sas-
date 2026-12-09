@@ -40,7 +40,11 @@ function IntegrationError({ error, onRetry }: { error: string; onRetry?: () => v
 
 export function IntegrationsPage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<IntegrationTab>(user?.role === 'Owner' ? 'api-keys' : 'webhooks');
+  const [tab, setTab] = useState<IntegrationTab>(() => {
+    const query = new URLSearchParams(window.location.search);
+    if (query.has('uberEatsSessionId') || query.has('uberEatsError')) return 'sales-channels';
+    return user?.role === 'Owner' ? 'api-keys' : 'webhooks';
+  });
 
   if (!user || (user.role !== 'Owner' && user.role !== 'Manager')) {
     return <div className="card p-6 text-sm text-gray-600">Owner or Manager access is required to manage integrations.</div>;

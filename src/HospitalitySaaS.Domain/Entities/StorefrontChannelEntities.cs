@@ -8,8 +8,21 @@ public class StorefrontChannelConnection : IMustHaveTenant
     public string Provider { get; set; } = string.Empty;
     public string ExternalAccountId { get; set; } = string.Empty;
     public string ProtectedAccessToken { get; set; } = string.Empty;
+    public string ExternalMetadataJson { get; set; } = "{}";
     public string? WebhookSecretHash { get; set; }
     public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public class StorefrontChannelOAuthSession : IMustHaveTenant
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid VenueId { get; set; }
+    public string Status { get; set; } = "pending";
+    public string? ProtectedAccessToken { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
 }

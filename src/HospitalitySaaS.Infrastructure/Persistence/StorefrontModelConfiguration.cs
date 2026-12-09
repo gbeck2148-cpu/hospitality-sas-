@@ -217,11 +217,23 @@ public static class StorefrontModelConfiguration
         mb.Entity<StorefrontChannelConnection>().Property(e => e.Provider).HasColumnName("provider");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.ExternalAccountId).HasColumnName("external_account_id");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.ProtectedAccessToken).HasColumnName("protected_access_token");
+        mb.Entity<StorefrontChannelConnection>().Property(e => e.ExternalMetadataJson).HasColumnName("external_metadata_json").HasColumnType("jsonb");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.WebhookSecretHash).HasColumnName("webhook_secret_hash");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.IsActive).HasColumnName("is_active");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.CreatedAt).HasColumnName("created_at");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.UpdatedAt).HasColumnName("updated_at");
         mb.Entity<StorefrontChannelConnection>().HasIndex(e => new { e.TenantId, e.VenueId, e.Provider }).IsUnique();
+
+        mb.Entity<StorefrontChannelOAuthSession>().ToTable("storefront_channel_oauth_sessions");
+        mb.Entity<StorefrontChannelOAuthSession>().Property(e => e.Id).HasColumnName("id");
+        mb.Entity<StorefrontChannelOAuthSession>().Property(e => e.TenantId).HasColumnName("tenant_id");
+        mb.Entity<StorefrontChannelOAuthSession>().Property(e => e.VenueId).HasColumnName("venue_id");
+        mb.Entity<StorefrontChannelOAuthSession>().Property(e => e.Status).HasColumnName("status");
+        mb.Entity<StorefrontChannelOAuthSession>().Property(e => e.ProtectedAccessToken).HasColumnName("protected_access_token");
+        mb.Entity<StorefrontChannelOAuthSession>().Property(e => e.ExpiresAt).HasColumnName("expires_at");
+        mb.Entity<StorefrontChannelOAuthSession>().Property(e => e.CreatedAt).HasColumnName("created_at");
+        mb.Entity<StorefrontChannelOAuthSession>().Property(e => e.UpdatedAt).HasColumnName("updated_at");
+        mb.Entity<StorefrontChannelOAuthSession>().HasIndex(e => new { e.TenantId, e.Status, e.ExpiresAt });
 
         mb.Entity<StorefrontChannelChangeReview>().ToTable("storefront_channel_change_reviews");
         mb.Entity<StorefrontChannelChangeReview>().Property(e => e.Id).HasColumnName("id");

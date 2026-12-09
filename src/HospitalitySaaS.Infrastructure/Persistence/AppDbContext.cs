@@ -345,6 +345,7 @@ public class AppDbContext : DbContext
     public DbSet<StorefrontSettings> StorefrontSettings => Set<StorefrontSettings>();
     public DbSet<CatalogImportBatch> CatalogImportBatches => Set<CatalogImportBatch>();
     public DbSet<StorefrontChannelConnection> StorefrontChannelConnections => Set<StorefrontChannelConnection>();
+    public DbSet<StorefrontChannelOAuthSession> StorefrontChannelOAuthSessions => Set<StorefrontChannelOAuthSession>();
     public DbSet<StorefrontChannelChangeReview> StorefrontChannelChangeReviews => Set<StorefrontChannelChangeReview>();
     public DbSet<StorefrontChannelItemMapping> StorefrontChannelItemMappings => Set<StorefrontChannelItemMapping>();
     public DbSet<StorefrontChannelInboundOrder> StorefrontChannelInboundOrders => Set<StorefrontChannelInboundOrder>();

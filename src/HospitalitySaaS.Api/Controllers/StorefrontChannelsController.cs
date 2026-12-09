@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace HospitalitySaaS.Api.Controllers;
 
+public sealed record SendWhatsAppCatalogMessageDto(string Recipient, IReadOnlyCollection<Guid> MenuItemIds);
+
 [ApiController]
 [Route("api/v1/storefront/channels")]
 [Authorize(Roles = "Owner,Manager")]
@@ -28,6 +30,8 @@ public sealed class StorefrontChannelsController : ControllerBase
     public async Task<IActionResult> ConfigureConnection(
         [FromBody] ConfigureStorefrontChannelRequest request, CancellationToken ct)
     {
+        if (string.Equals(request.Provider, "uber_eats", StringComparison.Ordinal))
+            return BadRequest(new { error = "Connect Uber Eats through its OAuth authorization flow." });
         var (connection, error) = await _service.ConfigureAsync(request, ct);
         return connection is null
             ? BadRequest(new { error })
@@ -46,6 +50,34 @@ public sealed class StorefrontChannelsController : ControllerBase
         var (secret, error) = await _service.RotateWebhookSecretAsync(id, ct);
         if (secret is null) return NotFound(new { error });
         return Ok(new { webhookPath = $"/api/v1/webhooks/storefront-channels/{id}/orders", webhookSecret = secret });
+    }
+
+    [HttpGet("connections/{id:guid}/meta/batch-status")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> GetMetaBatchStatus(
+        Guid id,
+        [FromQuery] string handle,
+        [FromQuery] bool loadInvalidRequestIds = false,
+        CancellationToken ct = default)
+    {
+        var status = await _service.GetMetaBatchStatusAsync(id, handle, loadInvalidRequestIds, ct);
+        return status is null
+            ? NotFound(new { error = "The active Meta channel connection was not found." })
+            : Ok(status);
+    }
+
+    [HttpPost("connections/{id:guid}/whatsapp/catalog-message")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> SendWhatsAppCatalogMessage(
+        Guid id,
+        [FromBody] SendWhatsAppCatalogMessageDto dto,
+        CancellationToken ct)
+    {
+        var result = await _service.SendWhatsAppCatalogMessageAsync(
+            id, dto.Recipient, dto.MenuItemIds, ct);
+        return result.Success
+            ? Ok(result.Response)
+            : BadRequest(new { error = result.Error });
     }
 
     [HttpGet("reviews")]

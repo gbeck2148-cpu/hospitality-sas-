@@ -446,6 +446,8 @@ try
     builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismHrService>();
     builder.Services.AddScoped<StorefrontChannelSyncService>();
     builder.Services.AddScoped<StorefrontChannelWebhookService>();
+    builder.Services.AddScoped<UberEatsOAuthService>();
+    builder.Services.AddSingleton<UberEatsApiClient>();
     builder.Services.AddScoped<ShiftSchedulingRules>();
     builder.Services.AddScoped<ShiftAssignmentService>();
     builder.Services.AddScoped<ShiftSwapPolicy>();
@@ -546,6 +548,13 @@ try
     }
     builder.Services.AddHttpClient("HubtelGateway");
     builder.Services.AddHttpClient("PaystackGateway");
+    builder.Services.AddHttpClient("UberEats")
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+        });
     builder.Services.AddHttpClient("storefront-channel-sync")
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
         {
