@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS tourism_supplier_lines_active_contract_idx;

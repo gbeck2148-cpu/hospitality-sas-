@@ -41,7 +41,9 @@ public record UpdateInventoryItemDto(
     Guid? InventoryCategoryId,
     bool ClearInventoryCategory = false,
     string? Sku = null,
-    bool ClearSku = false);
+    bool ClearSku = false,
+    decimal? YieldFactor = null,
+    decimal? TrimFactor = null);
 
 [ApiController]
 [Route("api/v1/inventory-items")]
@@ -51,12 +53,18 @@ public class InventoryController : ControllerBase
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
     private readonly InventoryService _inventoryService;
+    private readonly RecipeCostingService _recipeCostingService;
 
-    public InventoryController(AppDbContext db, ITenantContext tenantContext, InventoryService inventoryService)
+    public InventoryController(
+        AppDbContext db,
+        ITenantContext tenantContext,
+        InventoryService inventoryService,
+        RecipeCostingService recipeCostingService)
     {
         _db = db;
         _tenantContext = tenantContext;
         _inventoryService = inventoryService;
+        _recipeCostingService = recipeCostingService;
     }
 
     [HttpGet]
@@ -194,15 +202,28 @@ public class InventoryController : ControllerBase
                 && candidate.Sku != null && candidate.Sku.ToLower() == sku.ToLower(), ct))
             return Conflict(new { error = "An inventory item with this SKU already exists for the venue." });
 
+        if (dto.YieldFactor is decimal yieldFactor && (yieldFactor <= 0m || yieldFactor > 1m))
+            return BadRequest(new { error = "Yield factor must be greater than zero and at most one." });
+        if (dto.TrimFactor is decimal trimFactor && (trimFactor <= 0m || trimFactor > 1m))
+            return BadRequest(new { error = "Trim factor must be greater than zero and at most one." });
+
         if (dto.Name is not null) item.Name = dto.Name;
         if (dto.ClearSku || dto.Sku is not null) item.Sku = sku;
         if (dto.Unit is not null) item.Unit = dto.Unit.Value;
         if (dto.ReorderThreshold is not null) item.ReorderThreshold = dto.ReorderThreshold.Value;
+        var ingredientCostChanged =
+            (dto.UnitCost is not null && item.UnitCost != dto.UnitCost.Value) ||
+            (dto.YieldFactor is not null && item.YieldFactor != dto.YieldFactor.Value) ||
+            (dto.TrimFactor is not null && item.TrimFactor != dto.TrimFactor.Value);
         if (dto.UnitCost is not null) item.UnitCost = dto.UnitCost.Value;
+        if (dto.YieldFactor is not null) item.YieldFactor = dto.YieldFactor.Value;
+        if (dto.TrimFactor is not null) item.TrimFactor = dto.TrimFactor.Value;
         if (dto.ClearInventoryCategory) item.InventoryCategoryId = null;
         else if (dto.InventoryCategoryId is not null) item.InventoryCategoryId = dto.InventoryCategoryId.Value;
 
         await _db.SaveChangesAsync(ct);
+        if (ingredientCostChanged)
+            await _recipeCostingService.RecordActiveMenuCostHistoryAsync(DateTimeOffset.UtcNow, ct);
         return Ok();
     }
 

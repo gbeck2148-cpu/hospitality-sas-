@@ -20,6 +20,7 @@ const BUILT_IN_JOB_ROLES: JobRoleOptionDto[] = [
   { roleKey: 'FrontDesk', name: 'Front desk', isCustom: false, isAssignable: true },
   { roleKey: 'Housekeeping', name: 'Housekeeping', isCustom: false, isAssignable: true },
   { roleKey: 'Finance', name: 'Finance', isCustom: false, isAssignable: true },
+  { roleKey: 'Auditor', name: 'Auditor', isCustom: false, isAssignable: true },
   { roleKey: 'PayrollHr', name: 'Payroll / HR', isCustom: false, isAssignable: true },
   { roleKey: 'RestaurantOperations', name: 'Restaurant operations', isCustom: false, isAssignable: true },
   { roleKey: 'KitchenManager', name: 'Kitchen manager', isCustom: false, isAssignable: true },
@@ -29,6 +30,9 @@ const BUILT_IN_JOB_ROLES: JobRoleOptionDto[] = [
   { roleKey: 'Host', name: 'Host', isCustom: false, isAssignable: true },
   { roleKey: 'Bartender', name: 'Bartender', isCustom: false, isAssignable: true },
   { roleKey: 'Cashier', name: 'Cashier', isCustom: false, isAssignable: true },
+  { roleKey: 'FleetManager', name: 'Fleet manager', isCustom: false, isAssignable: true },
+  { roleKey: 'VenueTransportCoordinator', name: 'Venue transport coordinator', isCustom: false, isAssignable: true },
+  { roleKey: 'FleetDriver', name: 'Fleet driver', isCustom: false, isAssignable: true },
 ];
 
 export function UserAccessPage() {

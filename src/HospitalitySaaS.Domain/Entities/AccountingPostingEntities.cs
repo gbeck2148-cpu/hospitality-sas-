@@ -29,6 +29,7 @@ public sealed class AccountingPostingRequest : IMustHaveTenant
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
+    public string RequestKind { get; set; } = "Event";
     public string EventType { get; set; } = string.Empty;
     public string SourceType { get; set; } = string.Empty;
     public Guid SourceId { get; set; }

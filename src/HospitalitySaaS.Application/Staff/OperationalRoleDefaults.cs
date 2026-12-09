@@ -8,6 +8,7 @@ public static class OperationalRoleDefaults
         ("FrontDesk", "Front desk"),
         ("Housekeeping", "Housekeeping"),
         ("Finance", "Finance"),
+        ("Auditor", "Auditor"),
         ("PayrollHr", "Payroll / HR"),
         ("RestaurantOperations", "Restaurant operations"),
         ("KitchenManager", "Kitchen manager"),

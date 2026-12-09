@@ -1,5 +1,7 @@
 using HospitalitySaaS.Application.Automations;
+using HospitalitySaaS.Application.Auth;
 using HospitalitySaaS.Application.Inventory;
+using HospitalitySaaS.Api.Authorization;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Observability;
 using HospitalitySaaS.Infrastructure.Persistence;
@@ -12,6 +14,17 @@ namespace HospitalitySaaS.Tests;
 
 public sealed class AutomationServiceTests
 {
+    [Theory]
+    [InlineData("GET", true)]
+    [InlineData("POST", false)]
+    [InlineData("PUT", false)]
+    [InlineData("PATCH", false)]
+    [InlineData("DELETE", false)]
+    public void AgentServicePrincipalsCannotUseMutatingHttpActions(string method, bool expected)
+    {
+        Assert.Equal(expected, ErpAgentAuthorizationPolicy.IsAllowed("Finance", "ClosePeriod", method));
+    }
+
     [Fact]
     public void AutomationReasonsAndFeedbackMapToMigrationColumns()
     {
@@ -36,6 +49,46 @@ public sealed class AutomationServiceTests
     }
 
     [Fact]
+    public void ProposalStatusUsesMigrationStatusValuesAndTenantFilters()
+    {
+        var tenantId = Guid.NewGuid();
+        var tenantContext = new TenantContext();
+        tenantContext.Set(tenantId, "test");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSnakeCaseNamingConvention()
+            .UseNpgsql("Host=localhost;Database=not_used;Username=not_used;Password=not_used")
+            .Options;
+        using var db = new AppDbContext(options, tenantContext);
+        var proposal = db.Model.FindEntityType(typeof(ErpProposal))!;
+        var status = proposal.FindProperty(nameof(ErpProposal.Status))!;
+        var converter = status.GetValueConverter()!;
+
+        Assert.Equal("pending_approval", converter.ConvertToProvider(ErpProposalStatus.PendingApproval));
+        Assert.Equal(ErpProposalStatus.Executed, converter.ConvertFromProvider("executed"));
+        var tenantScopedTypes = new[]
+        {
+            typeof(AutomationAgentPrincipal),
+            typeof(TenantAgentControl),
+            typeof(TenantActionApprovalPolicy),
+            typeof(AutomationAgentRunLog),
+            typeof(ErpIssue),
+            typeof(ErpProposal),
+            typeof(ErpProposalApproval),
+            typeof(ErpProposalExecutionLink)
+        };
+        foreach (var entityType in tenantScopedTypes)
+        {
+            Assert.NotNull(db.Model.FindEntityType(entityType)?.GetQueryFilter());
+            var setMethod = typeof(DbContext).GetMethod(nameof(DbContext.Set), Type.EmptyTypes)!
+                .MakeGenericMethod(entityType);
+            var query = (IQueryable)setMethod.Invoke(db, null)!;
+            var sql = query.ToQueryString();
+            Assert.Contains("tenant_id", sql, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains(tenantId.ToString(), sql, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
     public async Task CreateAgentRejectsEventTriggeredInventoryAdjustment()
     {
         var tenantContext = new TenantContext();
@@ -45,7 +98,7 @@ public sealed class AutomationServiceTests
             .Options;
         using var db = new AppDbContext(options, tenantContext);
         var inventory = new InventoryService(db, tenantContext, new BusinessMetrics());
-        var service = new AutomationService(db, tenantContext, inventory);
+        var service = new AutomationService(db, tenantContext, inventory, new VenueScopeAccessService(db));
         var request = new AutomationAgentRequest(
             "Automatic stock adjustment",
             "Event",
@@ -79,7 +132,7 @@ public sealed class AutomationServiceTests
             .Options;
         using var db = new AppDbContext(options, tenantContext);
         var inventory = new InventoryService(db, tenantContext, new BusinessMetrics());
-        var service = new AutomationService(db, tenantContext, inventory);
+        var service = new AutomationService(db, tenantContext, inventory, new VenueScopeAccessService(db));
         var request = new AutomationAgentRequest(
             "Frequent order review",
             "Scheduled",
@@ -111,7 +164,7 @@ public sealed class AutomationServiceTests
             .Options;
         using var db = new AppDbContext(options, tenantContext);
         var inventory = new InventoryService(db, tenantContext, new BusinessMetrics());
-        var service = new AutomationService(db, tenantContext, inventory);
+        var service = new AutomationService(db, tenantContext, inventory, new VenueScopeAccessService(db));
 
         var result = await service.SubmitTaskFeedbackAsync(
             Guid.NewGuid(),
@@ -121,5 +174,45 @@ public sealed class AutomationServiceTests
 
         Assert.False(result.Success);
         Assert.Equal("Choose a supported feedback category.", result.Error);
+    }
+
+    [Fact]
+    public async Task BulkApprovalRejectsMoreThanTwentyRequestsBeforeQueryingTenantData()
+    {
+        var tenantContext = new TenantContext();
+        tenantContext.Set(Guid.NewGuid(), "test");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql("Host=localhost;Database=not_used;Username=not_used;Password=not_used")
+            .Options;
+        using var db = new AppDbContext(options, tenantContext);
+        var inventory = new InventoryService(db, tenantContext, new BusinessMetrics());
+        var service = new AutomationService(db, tenantContext, inventory, new VenueScopeAccessService(db));
+
+        var result = await service.BulkApproveLowRiskTasksAsync(
+            Enumerable.Range(0, 21).Select(_ => Guid.NewGuid()).ToArray(),
+            Guid.NewGuid(),
+            "Reviewed",
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Equal("Choose between 1 and 20 unique approval requests.", result.Error);
+    }
+
+    [Fact]
+    public void ConsequentialActionRegisterCoversAllMandatoryGates()
+    {
+        var actionTypes = AutomationService.ConsequentialActionTypes;
+
+        Assert.Contains("SupplierPayment", actionTypes);
+        Assert.Contains("SupplierPaymentRun", actionTypes);
+        Assert.Contains("PayrollApproval", actionTypes);
+        Assert.Contains("PayrollPayout", actionTypes);
+        Assert.Contains("StockWriteOff", actionTypes);
+        Assert.Contains("PeriodClose", actionTypes);
+        Assert.Contains("PeriodReopen", actionTypes);
+        Assert.Contains("SupplierBankChange", actionTypes);
+        Assert.Contains("ManualJournal", actionTypes);
+        Assert.Contains("BudgetApproval", actionTypes);
+        Assert.Equal(10, actionTypes.Count);
     }
 }

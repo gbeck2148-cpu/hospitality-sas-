@@ -1,0 +1,4794 @@
+import 'dart:convert';
+import 'dart:async';
+
+import 'package:app_links/app_links.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import 'data/hospitality_api.dart';
+import 'data/tenant_workflows.dart';
+
+final HospitalityApi hospitalityApi = HospitalityApi();
+
+const Color enamel = Color(0xFF142B43);
+const Color indigo = Color(0xFF4968BB);
+const Color teal = Color(0xFF2D9A8D);
+const Color amber = Color(0xFFE6B642);
+const Color ground = Color(0xFFF4F6FB);
+const Color ink = Color(0xFF202B40);
+const Color line = Color(0xFFDDE2EC);
+
+class MobileSession {
+  const MobileSession({
+    required this.principal,
+    required this.tenant,
+    required this.email,
+  });
+
+  final ApiPrincipal principal;
+  final String tenant;
+  final String email;
+}
+
+class HospitalityMobileApp extends StatefulWidget {
+  const HospitalityMobileApp({super.key});
+
+  @override
+  State<HospitalityMobileApp> createState() => _HospitalityMobileAppState();
+}
+
+class _HospitalityMobileAppState extends State<HospitalityMobileApp> {
+  final _appLinks = AppLinks();
+  StreamSubscription<Uri>? _linkSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _handleInitialLink();
+    _linkSubscription = _appLinks.uriLinkStream.listen(_openLinkedStorefront);
+  }
+
+  @override
+  void dispose() {
+    _linkSubscription?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _handleInitialLink() async {
+    try {
+      final uri = await _appLinks.getInitialLink();
+      if (uri != null) _openLinkedStorefront(uri);
+    } catch (_) {}
+  }
+
+  void _openLinkedStorefront(Uri uri) {
+    final tenant =
+        uri.queryParameters['tenant'] ??
+        uri.queryParameters['subdomain'] ??
+        (uri.host.contains('.') ? null : uri.host);
+    if (tenant == null || tenant.trim().isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => CustomerShell(initialTenant: tenant.trim()),
+        ),
+        (_) => false,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'HospitalityOS',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      useMaterial3: true,
+      scaffoldBackgroundColor: ground,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: indigo,
+        primary: indigo,
+        secondary: teal,
+        surface: Colors.white,
+        error: const Color(0xFFB42318),
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: enamel,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: false,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFEDF1FF),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => TextStyle(
+            color: states.contains(WidgetState.selected) ? indigo : ink,
+            fontSize: 11,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w500,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 13,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: indigo, width: 1.5),
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: line),
+        ),
+      ),
+    ),
+    builder: (context, child) => _ConnectivityBanner(child: child),
+    home: const WelcomeScreen(),
+  );
+}
+
+class _ConnectivityBanner extends StatefulWidget {
+  const _ConnectivityBanner({required this.child});
+
+  final Widget? child;
+
+  @override
+  State<_ConnectivityBanner> createState() => _ConnectivityBannerState();
+}
+
+class _ConnectivityBannerState extends State<_ConnectivityBanner> {
+  StreamSubscription<List<ConnectivityResult>>? _subscription;
+  bool _offline = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _subscription = Connectivity().onConnectivityChanged.listen((results) {
+      final offline =
+          results.isEmpty ||
+          results.every((result) => result == ConnectivityResult.none);
+      if (mounted) setState(() => _offline = offline);
+    });
+  }
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      if (_offline)
+        const Material(
+          color: amber,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.wifi_off, size: 16, color: enamel),
+                  SizedBox(width: 8),
+                  Text(
+                    'You are offline',
+                    style: TextStyle(
+                      color: enamel,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      Expanded(child: widget.child ?? const SizedBox.shrink()),
+    ],
+  );
+}
+
+class WelcomeScreen extends StatelessWidget {
+  const WelcomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.white,
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 42, 24, 28),
+            children: [
+              const _BrandMark(),
+              const SizedBox(height: 54),
+              Text(
+                'Hospitality,\nin good order.',
+                style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                  color: enamel,
+                  fontWeight: FontWeight.w800,
+                  height: 1.02,
+                  letterSpacing: -1.2,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Choose how you want to use HospitalityOS.',
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: const Color(0xFF58657A),
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 32),
+              _WelcomeAction(
+                icon: Icons.storefront_outlined,
+                title: 'Run your venue',
+                detail: 'Orders, people, rooms, inventory and more',
+                primary: true,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const TenantSignInScreen()),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _WelcomeAction(
+                icon: Icons.restaurant_menu,
+                title: 'Order from a venue',
+                detail: 'Browse a menu, place an order or book a table',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CustomerShell()),
+                ),
+              ),
+              const SizedBox(height: 28),
+              const _ApiEnvironmentNote(),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _BrandMark extends StatelessWidget {
+  const _BrandMark();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: enamel,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: const Icon(
+          Icons.room_service_outlined,
+          color: Colors.white,
+          size: 20,
+        ),
+      ),
+      const SizedBox(width: 11),
+      const Text(
+        'HOSPITALITYOS',
+        style: TextStyle(
+          color: enamel,
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 1.3,
+        ),
+      ),
+    ],
+  );
+}
+
+class _WelcomeAction extends StatelessWidget {
+  const _WelcomeAction({
+    required this.icon,
+    required this.title,
+    required this.detail,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String detail;
+  final VoidCallback onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: primary ? enamel : Colors.white,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(17),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: primary ? enamel : line),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: primary ? Colors.white : indigo, size: 24),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      color: primary ? Colors.white : ink,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    detail,
+                    style: TextStyle(
+                      color: primary
+                          ? const Color(0xFFD9E2EF)
+                          : const Color(0xFF667085),
+                      fontSize: 12,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right,
+              color: primary ? Colors.white : const Color(0xFF667085),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _ApiEnvironmentNote extends StatelessWidget {
+  const _ApiEnvironmentNote();
+
+  @override
+  Widget build(BuildContext context) => const Text(
+    'Connects to the HospitalityOS API. Set API_BASE_URL for your simulator or device.',
+    style: TextStyle(color: Color(0xFF667085), fontSize: 12, height: 1.5),
+  );
+}
+
+class TenantSignInScreen extends StatefulWidget {
+  const TenantSignInScreen({super.key});
+
+  @override
+  State<TenantSignInScreen> createState() => _TenantSignInScreenState();
+}
+
+class _TenantSignInScreenState extends State<TenantSignInScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _tenant = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  bool _obscure = true;
+  String? _error;
+
+  @override
+  void dispose() {
+    _tenant.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _signIn() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final tenant = _tenant.text.trim().toLowerCase();
+    try {
+      var response = await hospitalityApi.postJson(
+        'auth/login',
+        principal: ApiPrincipal.tenant,
+        tenant: tenant,
+        authenticated: false,
+        body: {
+          'email': _email.text.trim(),
+          'password': _password.text,
+          'subdomain': tenant,
+        },
+      );
+      if (response is Map && response['mfaRequired'] == true) {
+        if (!mounted) return;
+        final code = await _askForMfaCode(context);
+        if (code == null || !mounted) return;
+        response = await hospitalityApi.postJson(
+          'auth/mfa/verify-login',
+          principal: ApiPrincipal.tenant,
+          tenant: tenant,
+          authenticated: false,
+          body: {
+            'challengeToken': response['mfaChallengeToken'],
+            'code': code,
+            'subdomain': tenant,
+          },
+        );
+      }
+      if (response is! Map<String, dynamic>) {
+        throw const ApiFailure(
+          'The sign-in endpoint returned an invalid response.',
+        );
+      }
+      await hospitalityApi.saveTokens(ApiPrincipal.tenant, tenant, response);
+      await hospitalityApi.saveTenant(ApiPrincipal.tenant, tenant);
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) => TenantShell(
+            session: MobileSession(
+              principal: ApiPrincipal.tenant,
+              tenant: tenant,
+              email: _email.text.trim(),
+            ),
+          ),
+        ),
+        (_) => false,
+      );
+    } on ApiFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Could not connect to the API: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Tenant sign in')),
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(22),
+            children: [
+              Text(
+                'Welcome back',
+                style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  color: enamel,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Use your organization’s tenant subdomain and staff account.',
+                style: TextStyle(color: Color(0xFF667085), height: 1.5),
+              ),
+              const SizedBox(height: 24),
+              _LabeledField(
+                label: 'Tenant subdomain',
+                controller: _tenant,
+                hint: 'your-venue',
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter your tenant subdomain.'
+                    : null,
+                textInputAction: TextInputAction.next,
+                prefixIcon: Icons.domain_outlined,
+              ),
+              const SizedBox(height: 15),
+              _LabeledField(
+                label: 'Email',
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                prefixIcon: Icons.mail_outline,
+                validator: (value) =>
+                    value == null ||
+                        !value.contains('@') ||
+                        !value.contains('.')
+                    ? 'Enter a valid email address.'
+                    : null,
+              ),
+              const SizedBox(height: 15),
+              _LabeledField(
+                label: 'Password',
+                controller: _password,
+                obscureText: _obscure,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _signIn(),
+                prefixIcon: Icons.lock_outline,
+                suffix: IconButton(
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                  ),
+                ),
+                validator: (value) => value == null || value.isEmpty
+                    ? 'Enter your password.'
+                    : null,
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 14),
+                _InlineError(_error!),
+              ],
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _busy ? null : _signIn,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: _busy
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Sign in'),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const _ApiEnvironmentNote(),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<String?> _askForMfaCode(BuildContext context) async {
+  final controller = TextEditingController();
+  final code = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Two-step verification'),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        maxLength: 10,
+        decoration: const InputDecoration(labelText: 'Authenticator code'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, controller.text.trim()),
+          child: const Text('Verify'),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  return code?.isEmpty == true ? null : code;
+}
+
+class TenantShell extends StatefulWidget {
+  const TenantShell({super.key, required this.session});
+
+  final MobileSession session;
+
+  @override
+  State<TenantShell> createState() => _TenantShellState();
+}
+
+class _TenantShellState extends State<TenantShell> {
+  int _tab = 0;
+  List<Map<String, dynamic>> _venues = [];
+  String? _venueId;
+  String? _venueError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVenues();
+  }
+
+  Future<void> _loadVenues() async {
+    try {
+      final venues = await hospitalityApi.getRows(
+        'venues',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+      );
+      if (!mounted) return;
+      setState(() {
+        _venues = venues;
+        if (_venueId == null && venues.isNotEmpty) {
+          _venueId = _stringValue(venues.first, ['id', 'venueId']);
+        }
+        _venueError = null;
+      });
+    } on ApiFailure catch (error) {
+      if (mounted) setState(() => _venueError = error.message);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _venueError = 'Could not load venues: $error');
+      }
+    }
+  }
+
+  String get _venueName {
+    for (final venue in _venues) {
+      if (_stringValue(venue, ['id', 'venueId']) == _venueId) {
+        return _stringValue(venue, ['name', 'displayName']) ?? 'Select a venue';
+      }
+    }
+    return widget.session.tenant;
+  }
+
+  Future<void> _signOut() async {
+    await hospitalityApi.clearTokens(
+      ApiPrincipal.tenant,
+      widget.session.tenant,
+    );
+    await hospitalityApi.clearSavedTenant(ApiPrincipal.tenant);
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      (_) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = <Widget>[
+      TenantOverviewTab(
+        session: widget.session,
+        venueId: _venueId,
+        venueName: _venueName,
+        venueError: _venueError,
+        onRefresh: _loadVenues,
+        onOpenModule: _openModule,
+      ),
+      TenantModulesTab(
+        session: widget.session,
+        venueId: _venueId,
+        onOpenModule: _openModule,
+      ),
+      ApiRecordsScreen(
+        title: 'Customers',
+        path: 'customers?page=1&pageSize=30',
+        session: widget.session,
+        emptyMessage: 'No customer records are available for this tenant.',
+      ),
+      TenantMoreTab(session: widget.session, onSignOut: _signOut),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 82,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'HOSPITALITYOS',
+              style: TextStyle(
+                fontSize: 11,
+                letterSpacing: 1.2,
+                color: Color(0xFFD8E1EF),
+              ),
+            ),
+            const SizedBox(height: 5),
+            if (_venues.isNotEmpty)
+              DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _venueId,
+                  dropdownColor: enamel,
+                  iconEnabledColor: Colors.white,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  items: _venues
+                      .map((venue) {
+                        final id = _stringValue(venue, ['id', 'venueId']);
+                        return DropdownMenuItem(
+                          value: id,
+                          child: Text(
+                            _stringValue(venue, ['name', 'displayName']) ??
+                                'Venue',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      })
+                      .where((item) => item.value != null)
+                      .toList(),
+                  onChanged: (value) => setState(() => _venueId = value),
+                ),
+              )
+            else
+              Text(
+                _venueName,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh venue list',
+            onPressed: _loadVenues,
+            icon: const Icon(Icons.sync),
+          ),
+        ],
+      ),
+      body: IndexedStack(index: _tab, children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (index) => setState(() => _tab = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          NavigationDestination(icon: Icon(Icons.work_outline), label: 'Work'),
+          NavigationDestination(
+            icon: Icon(Icons.people_outline),
+            label: 'Customers',
+          ),
+          NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
+        ],
+      ),
+    );
+  }
+
+  void _openModule(ModuleSpec module) {
+    if (module.requiresVenue && _venueId == null) {
+      _showMessage(context, 'Select a venue before opening this module.');
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ApiRecordsScreen(
+          title: module.title,
+          path: module.path,
+          session: widget.session,
+          query: module.requiresVenue && _venueId != null
+              ? {'venueId': _venueId!}
+              : const {},
+          emptyMessage: module.emptyMessage,
+          supportsCrud: module.supportsCrud,
+        ),
+      ),
+    );
+  }
+}
+
+class TenantOverviewTab extends StatelessWidget {
+  const TenantOverviewTab({
+    super.key,
+    required this.session,
+    required this.venueId,
+    required this.venueName,
+    required this.venueError,
+    required this.onRefresh,
+    required this.onOpenModule,
+  });
+
+  final MobileSession session;
+  final String? venueId;
+  final String venueName;
+  final String? venueError;
+  final Future<void> Function() onRefresh;
+  final ValueChanged<ModuleSpec> onOpenModule;
+
+  Future<String> _count(String path) async {
+    final payload = await hospitalityApi.getJson(
+      path,
+      principal: ApiPrincipal.tenant,
+      tenant: session.tenant,
+    );
+    if (payload is Map) {
+      final count = payload['count'] ?? payload['totalCount'];
+      if (count is num) return count.toString();
+      if (payload['items'] is List) {
+        return (payload['items'] as List).length.toString();
+      }
+    }
+    if (payload is List) return payload.length.toString();
+    return '0';
+  }
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: onRefresh,
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(18, 19, 18, 24),
+      children: [
+        Text(
+          'Today at $venueName',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            color: enamel,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(_todayLabel(), style: const TextStyle(color: Color(0xFF667085))),
+        const SizedBox(height: 18),
+        _WorkspaceStatus(error: venueError, onRetry: onRefresh),
+        const SizedBox(height: 20),
+        const _SectionLabel('AT A GLANCE'),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.maxWidth > 540 ? 4 : 2;
+            return GridView.count(
+              crossAxisCount: columns,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: columns == 2 ? 1.8 : 1.55,
+              children: [
+                _MetricTile(
+                  label: 'Orders',
+                  icon: Icons.receipt_long_outlined,
+                  future: _count('orders?page=1&pageSize=1'),
+                ),
+                _MetricTile(
+                  label: 'Reservations',
+                  icon: Icons.event_available_outlined,
+                  future: _count('reservations'),
+                ),
+                _MetricTile(
+                  label: 'Team members',
+                  icon: Icons.groups_outlined,
+                  future: _count('staff-members?page=1&pageSize=1'),
+                ),
+                _MetricTile(
+                  label: 'Low stock',
+                  icon: Icons.inventory_2_outlined,
+                  future: _count(
+                    'reports/low-stock${venueId == null ? '' : '?venueId=$venueId'}',
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 22),
+        const _SectionLabel('NEXT ACTIONS'),
+        const SizedBox(height: 10),
+        _ActionRow(
+          icon: Icons.receipt_long_outlined,
+          title: 'Review orders',
+          subtitle: 'Open the order queue and update service',
+          onTap: () => onOpenModule(_moduleByTitle('Orders')),
+        ),
+        const SizedBox(height: 8),
+        _ActionRow(
+          icon: Icons.calendar_month_outlined,
+          title: 'View reservations',
+          subtitle: 'Check bookings and upcoming arrivals',
+          onTap: () => onOpenModule(_moduleByTitle('Reservations')),
+        ),
+        const SizedBox(height: 8),
+        _ActionRow(
+          icon: Icons.inventory_2_outlined,
+          title: 'Check inventory',
+          subtitle: 'Review stock, counts and suppliers',
+          onTap: () => onOpenModule(_moduleByTitle('Inventory')),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          'Counts reflect the API response available to your account.',
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: const Color(0xFF667085)),
+        ),
+      ],
+    ),
+  );
+}
+
+class _WorkspaceStatus extends StatelessWidget {
+  const _WorkspaceStatus({required this.error, required this.onRetry});
+
+  final String? error;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: error == null ? const Color(0xFFE6F4F1) : const Color(0xFFFFF3DD),
+      border: Border.all(
+        color: error == null
+            ? const Color(0xFFB8DCD7)
+            : const Color(0xFFE6B642),
+      ),
+      borderRadius: BorderRadius.circular(9),
+    ),
+    child: Row(
+      children: [
+        Icon(
+          error == null ? Icons.info_outline : Icons.sync_problem_outlined,
+          color: error == null ? const Color(0xFF17685F) : enamel,
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Text(
+            error == null
+                ? 'Venue selected · summary values come from the API'
+                : 'Venue data could not be loaded: $error',
+            style: TextStyle(
+              color: error == null ? const Color(0xFF17685F) : ink,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
+        ),
+        if (error != null)
+          IconButton(
+            tooltip: 'Retry',
+            onPressed: onRetry,
+            icon: const Icon(Icons.refresh),
+          ),
+      ],
+    ),
+  );
+}
+
+class _MetricTile extends StatelessWidget {
+  const _MetricTile({
+    required this.label,
+    required this.icon,
+    required this.future,
+  });
+
+  final String label;
+  final IconData icon;
+  final Future<String> future;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(13),
+      child: FutureBuilder<String>(
+        future: future,
+        builder: (context, snapshot) {
+          final value = snapshot.hasData
+              ? snapshot.data!
+              : snapshot.hasError
+              ? '—'
+              : '…';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Icon(icon, color: indigo, size: 19),
+              Text(
+                value,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: enamel,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                snapshot.hasError ? '$label · unavailable' : label,
+                style: const TextStyle(color: Color(0xFF667085), fontSize: 11),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class TenantModulesTab extends StatefulWidget {
+  const TenantModulesTab({
+    super.key,
+    required this.session,
+    required this.venueId,
+    required this.onOpenModule,
+  });
+
+  final MobileSession session;
+  final String? venueId;
+  final ValueChanged<ModuleSpec> onOpenModule;
+
+  @override
+  State<TenantModulesTab> createState() => _TenantModulesTabState();
+}
+
+class _TenantModulesTabState extends State<TenantModulesTab> {
+  String _search = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = <String, List<ModuleSpec>>{};
+    for (final module in tenantModules) {
+      if (!module.title.toLowerCase().contains(_search.toLowerCase())) continue;
+      groups.putIfAbsent(module.group, () => []).add(module);
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+      children: [
+        Text(
+          'Work',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            color: enamel,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'Open a workspace. Access remains governed by your role and tenant plan.',
+          style: TextStyle(color: Color(0xFF667085), height: 1.45),
+        ),
+        const SizedBox(height: 15),
+        TextField(
+          onChanged: (value) => setState(() => _search = value),
+          decoration: const InputDecoration(
+            hintText: 'Find a module',
+            prefixIcon: Icon(Icons.search),
+          ),
+        ),
+        const SizedBox(height: 14),
+        for (final entry in groups.entries) ...[
+          _SectionLabel(entry.key.toUpperCase()),
+          const SizedBox(height: 9),
+          for (final module in entry.value) ...[
+            _ActionRow(
+              icon: module.icon,
+              title: module.title,
+              subtitle: module.subtitle,
+              onTap: () => widget.onOpenModule(module),
+            ),
+            const SizedBox(height: 8),
+          ],
+          const SizedBox(height: 14),
+        ],
+        if (groups.isEmpty)
+          const _EmptyState(
+            icon: Icons.search_off,
+            title: 'No matching modules',
+            detail: 'Try a different search term.',
+          ),
+      ],
+    );
+  }
+}
+
+class ModuleSpec {
+  const ModuleSpec(
+    this.title,
+    this.group,
+    this.path,
+    this.subtitle,
+    this.icon, {
+    this.requiresVenue = false,
+    this.supportsCrud = false,
+    this.emptyMessage = 'No records were returned.',
+  });
+
+  final String title;
+  final String group;
+  final String path;
+  final String subtitle;
+  final IconData icon;
+  final bool requiresVenue;
+  final bool supportsCrud;
+  final String emptyMessage;
+}
+
+class _WorkflowPromptField {
+  const _WorkflowPromptField(
+    this.name,
+    this.label, {
+    this.keyboardType,
+    this.initialValue = '',
+    this.optional = false,
+  });
+
+  final String name;
+  final String label;
+  final TextInputType? keyboardType;
+  final String initialValue;
+  final bool optional;
+}
+
+const tenantModules = <ModuleSpec>[
+  ModuleSpec(
+    'Orders',
+    'Service',
+    'orders?page=1&pageSize=50',
+    'Point of sale and current orders',
+    Icons.receipt_long_outlined,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'Kitchen',
+    'Service',
+    'kitchen/tickets?activeOnly=true',
+    'Kitchen tickets and production',
+    Icons.soup_kitchen_outlined,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'Tables',
+    'Service',
+    'dining-tables',
+    'Dining sections and tables',
+    Icons.table_restaurant_outlined,
+    requiresVenue: true,
+    supportsCrud: true,
+  ),
+  ModuleSpec(
+    'Reservations',
+    'Service',
+    'reservations',
+    'Bookings and availability',
+    Icons.event_available_outlined,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'Waitlist',
+    'Service',
+    'waitlist',
+    'Guest queue and seating',
+    Icons.format_list_numbered,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'Deliveries',
+    'Service',
+    'deliveries',
+    'Dispatch and delivery progress',
+    Icons.delivery_dining_outlined,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'Staff',
+    'People',
+    'staff-members?page=1&pageSize=50',
+    'Team directory and roles',
+    Icons.groups_outlined,
+  ),
+  ModuleSpec(
+    'Shifts',
+    'People',
+    'operational-shifts',
+    'Operational schedules',
+    Icons.calendar_month_outlined,
+    requiresVenue: true,
+    supportsCrud: true,
+  ),
+  ModuleSpec(
+    'Shift assignments',
+    'People',
+    'shift-assignments',
+    'Assigned shifts',
+    Icons.assignment_ind_outlined,
+  ),
+  ModuleSpec(
+    'Shift swaps',
+    'People',
+    'shift-swaps',
+    'Swap requests',
+    Icons.swap_horiz,
+  ),
+  ModuleSpec(
+    'Time clock',
+    'People',
+    'time-clock',
+    'Clock entries',
+    Icons.access_time,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'Time off',
+    'People',
+    'time-off',
+    'Leave requests',
+    Icons.beach_access_outlined,
+  ),
+  ModuleSpec(
+    'Payroll',
+    'People',
+    'payroll/runs',
+    'Payroll periods and runs',
+    Icons.payments_outlined,
+  ),
+  ModuleSpec(
+    'Menu',
+    'Catalog & stock',
+    'menu-items?page=1&pageSize=50',
+    'Items offered by your venues',
+    Icons.restaurant_menu,
+    requiresVenue: true,
+    supportsCrud: true,
+  ),
+  ModuleSpec(
+    'Menu categories',
+    'Catalog & stock',
+    'menu-categories',
+    'Menu organization',
+    Icons.category_outlined,
+    requiresVenue: true,
+    supportsCrud: true,
+  ),
+  ModuleSpec(
+    'Inventory',
+    'Catalog & stock',
+    'inventory-items',
+    'Stock items and quantities',
+    Icons.inventory_2_outlined,
+    requiresVenue: true,
+    supportsCrud: true,
+  ),
+  ModuleSpec(
+    'Inventory counts',
+    'Catalog & stock',
+    'inventory-counts',
+    'Stocktake records',
+    Icons.fact_check_outlined,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'Cost control',
+    'Catalog & stock',
+    'inventory-cost-control/locations',
+    'Recipes, costs and valuation',
+    Icons.price_check_outlined,
+  ),
+  ModuleSpec(
+    'Suppliers',
+    'Catalog & stock',
+    'suppliers',
+    'Supplier directory and procurement',
+    Icons.local_shipping_outlined,
+  ),
+  ModuleSpec(
+    'Finance',
+    'Business',
+    'finance/accounts',
+    'Accounts and financial workflows',
+    Icons.account_balance_outlined,
+  ),
+  ModuleSpec(
+    'Payments',
+    'Business',
+    'payments',
+    'Payment and settlement records',
+    Icons.credit_card_outlined,
+  ),
+  ModuleSpec(
+    'Tax rates',
+    'Business',
+    'tax-rates',
+    'Configured taxes',
+    Icons.percent_outlined,
+  ),
+  ModuleSpec(
+    'Reports',
+    'Business',
+    'reports/saved-reports',
+    'Saved and operational reports',
+    Icons.analytics_outlined,
+  ),
+  ModuleSpec(
+    'Audit logs',
+    'Business',
+    'audit-logs',
+    'Tenant audit history',
+    Icons.history,
+  ),
+  ModuleSpec(
+    'Customers',
+    'Business',
+    'customers?page=1&pageSize=50',
+    'Customer directory',
+    Icons.people_outline,
+  ),
+  ModuleSpec(
+    'Communications',
+    'Business',
+    'customer-communications/campaigns',
+    'Customer messages',
+    Icons.mark_email_unread_outlined,
+  ),
+  ModuleSpec(
+    'Gift cards',
+    'Business',
+    'gift-cards',
+    'Gift card balances and activity',
+    Icons.card_giftcard,
+  ),
+  ModuleSpec(
+    'Loyalty',
+    'Business',
+    'loyalty/programs',
+    'Rewards program setup',
+    Icons.loyalty_outlined,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'Promotions',
+    'Business',
+    'promotions',
+    'Offers and campaigns',
+    Icons.local_offer_outlined,
+  ),
+  ModuleSpec(
+    'Hotel PMS',
+    'Business',
+    'hotel/rooms',
+    'Rooms, reservations and housekeeping',
+    Icons.hotel_outlined,
+  ),
+  ModuleSpec(
+    'Tourism',
+    'Business',
+    'tourism/dashboard',
+    'Departures, bookings and operations',
+    Icons.travel_explore,
+  ),
+  ModuleSpec(
+    'Fleet',
+    'Business',
+    'fleet/vehicles',
+    'Vehicles and trip operations',
+    Icons.directions_car_outlined,
+  ),
+  ModuleSpec(
+    'Automations',
+    'Business',
+    'automations',
+    'Automated workflows',
+    Icons.auto_awesome_outlined,
+  ),
+  ModuleSpec(
+    'User access',
+    'Business',
+    'auth/users',
+    'Staff accounts and role access',
+    Icons.manage_accounts_outlined,
+  ),
+  ModuleSpec(
+    'Subscription',
+    'Business',
+    'subscription',
+    'Plan and billing details',
+    Icons.receipt_outlined,
+  ),
+];
+
+ModuleSpec _moduleByTitle(String title) =>
+    tenantModules.firstWhere((module) => module.title == title);
+
+class TenantMoreTab extends StatelessWidget {
+  const TenantMoreTab({
+    super.key,
+    required this.session,
+    required this.onSignOut,
+  });
+
+  final MobileSession session;
+  final Future<void> Function() onSignOut;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+    children: [
+      Text(
+        'More',
+        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+          color: enamel,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      const SizedBox(height: 16),
+      Card(
+        child: ListTile(
+          leading: const CircleAvatar(
+            backgroundColor: Color(0xFFEDF1FF),
+            child: Icon(Icons.person_outline, color: indigo),
+          ),
+          title: Text(session.email),
+          subtitle: Text('Tenant · ${session.tenant}'),
+        ),
+      ),
+      const SizedBox(height: 9),
+      _ActionRow(
+        icon: Icons.receipt_outlined,
+        title: 'Subscription',
+        subtitle: 'Plan, billing and module access',
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ApiRecordsScreen(
+              title: 'Subscription',
+              path: 'subscription',
+              session: session,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 9),
+      _ActionRow(
+        icon: Icons.credit_card_outlined,
+        title: 'Payment accounts',
+        subtitle: 'Configured collection and payout accounts',
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ApiRecordsScreen(
+              title: 'Payment accounts',
+              path: 'payment-accounts',
+              session: session,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 9),
+      _ActionRow(
+        icon: Icons.webhook_outlined,
+        title: 'Webhooks & API keys',
+        subtitle: 'View connected API access',
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => ApiRecordsScreen(
+              title: 'Webhooks',
+              path: 'webhooks',
+              session: session,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 9),
+      _ActionRow(
+        icon: Icons.logout,
+        title: 'Sign out',
+        subtitle: 'End this tenant session on this device',
+        onTap: onSignOut,
+      ),
+      const SizedBox(height: 20),
+      const _ApiEnvironmentNote(),
+    ],
+  );
+}
+
+class ApiRecordsScreen extends StatefulWidget {
+  const ApiRecordsScreen({
+    super.key,
+    required this.title,
+    required this.path,
+    required this.session,
+    this.query = const {},
+    this.supportsCrud = false,
+    this.emptyMessage = 'No records were returned.',
+  });
+
+  final String title;
+  final String path;
+  final MobileSession session;
+  final Map<String, String> query;
+  final bool supportsCrud;
+  final String emptyMessage;
+
+  @override
+  State<ApiRecordsScreen> createState() => _ApiRecordsScreenState();
+}
+
+class _ApiRecordsScreenState extends State<ApiRecordsScreen> {
+  late Future<List<Map<String, dynamic>>> _records;
+
+  @override
+  void initState() {
+    super.initState();
+    _records = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant ApiRecordsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.path != widget.path ||
+        oldWidget.session.tenant != widget.session.tenant ||
+        oldWidget.query != widget.query ||
+        oldWidget.supportsCrud != widget.supportsCrud) {
+      _records = _load();
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _load() => hospitalityApi.getRows(
+    widget.path,
+    principal: widget.session.principal,
+    tenant: widget.session.tenant,
+    query: widget.query,
+  );
+
+  Future<void> _refresh() async {
+    setState(() => _records = _load());
+    await _records;
+  }
+
+  Future<void> _editRecord([Map<String, dynamic>? record]) async {
+    final initial = record == null
+        ? '{}'
+        : const JsonEncoder.withIndent('  ').convert(record);
+    final controller = TextEditingController(text: initial);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(record == null ? 'Create record' : 'Edit record'),
+        content: SizedBox(
+          width: 520,
+          child: TextField(
+            controller: controller,
+            keyboardType: TextInputType.multiline,
+            maxLines: 16,
+            decoration: const InputDecoration(
+              labelText: 'JSON payload',
+              alignLabelWithHint: true,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(record == null ? 'Create' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved != true) {
+      controller.dispose();
+      return;
+    }
+    try {
+      final payload = jsonDecode(controller.text);
+      controller.dispose();
+      if (payload is! Map) {
+        throw const ApiFailure('The payload must be a JSON object.');
+      }
+      final body = Map<String, dynamic>.from(payload);
+      if (record == null) {
+        final selectedVenueId = widget.query['venueId'];
+        if (selectedVenueId != null &&
+            !body.containsKey('venueId') &&
+            !body.containsKey('VenueId')) {
+          body['venueId'] = selectedVenueId;
+        }
+        final createPath = widget.path.split('?').first;
+        await hospitalityApi.postJson(
+          createPath,
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+          body: body,
+        );
+      } else {
+        final id = _stringValue(record, ['id', 'recordId']);
+        if (id == null) {
+          throw const ApiFailure('This record does not expose an editable ID.');
+        }
+        await hospitalityApi.putJson(
+          '${widget.path.split('?').first}/$id',
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+          body: body,
+        );
+      }
+      if (!mounted) return;
+      _showMessage(
+        context,
+        record == null ? 'Record created.' : 'Record saved.',
+      );
+      await _refresh();
+    } on ApiFailure catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } on FormatException catch (_) {
+      if (mounted) _showMessage(context, 'Enter valid JSON.');
+    }
+  }
+
+  Future<void> _deleteRecord(Map<String, dynamic> record) async {
+    final id = _stringValue(record, ['id', 'recordId']);
+    if (id == null) {
+      _showMessage(context, 'This record does not expose a deletable ID.');
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete record'),
+        content: const Text('Delete this record permanently?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await hospitalityApi.deleteJson(
+        '${widget.path.split('?').first}/$id',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+      );
+      if (!mounted) return;
+      _showMessage(context, 'Record deleted.');
+      await _refresh();
+    } on ApiFailure catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    }
+  }
+
+  Future<Map<String, String>?> _promptFields(
+    String title,
+    List<_WorkflowPromptField> fields,
+  ) async {
+    final controllers = {
+      for (final field in fields)
+        field.name: TextEditingController(text: field.initialValue),
+    };
+    try {
+      final saved = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final field in fields)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TextField(
+                      controller: controllers[field.name],
+                      keyboardType: field.keyboardType,
+                      decoration: InputDecoration(
+                        labelText: field.label,
+                        helperText: field.optional ? 'Optional' : null,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Continue'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || saved != true) return null;
+      return {
+        for (final field in fields)
+          if (controllers[field.name]!.text.trim().isNotEmpty)
+            field.name: controllers[field.name]!.text.trim(),
+      };
+    } finally {
+      for (final controller in controllers.values) {
+        controller.dispose();
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>?> _promptInventoryCountLine() async {
+    try {
+      final items = await hospitalityApi.getRows(
+        'inventory-items?page=1&pageSize=100',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+        query: widget.query,
+      );
+      final countableItems = items
+          .where((item) => _stringValue(item, ['id']) != null)
+          .toList();
+      if (!mounted) return null;
+      if (countableItems.isEmpty) {
+        _showMessage(context, 'No inventory items are available to count.');
+        return null;
+      }
+
+      var selectedId = _stringValue(countableItems.first, ['id']);
+      final quantity = TextEditingController();
+      try {
+        return await showDialog<Map<String, dynamic>>(
+          context: context,
+          builder: (context) => StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Record inventory count'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Inventory item',
+                    ),
+                    items: [
+                      for (final item in countableItems)
+                        DropdownMenuItem(
+                          value: _stringValue(item, ['id']),
+                          child: Text(
+                            _stringValue(item, ['name']) ?? 'Unnamed item',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => selectedId = value),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: quantity,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Counted quantity',
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    final countedQuantity = double.tryParse(
+                      quantity.text.trim(),
+                    );
+                    if (selectedId == null ||
+                        countedQuantity == null ||
+                        countedQuantity < 0) {
+                      _showMessage(
+                        context,
+                        'Choose an item and enter a quantity of zero or more.',
+                      );
+                      return;
+                    }
+                    Navigator.pop(context, {
+                      'inventoryItemId': selectedId,
+                      'countedQuantity': countedQuantity,
+                    });
+                  },
+                  child: const Text('Save count'),
+                ),
+              ],
+            ),
+          ),
+        );
+      } finally {
+        quantity.dispose();
+      }
+    } on ApiFailure catch (error) {
+      if (mounted) _showMessage(context, error.message);
+      return null;
+    } catch (error) {
+      if (mounted) {
+        _showMessage(context, 'Could not load inventory items: $error');
+      }
+      return null;
+    }
+  }
+
+  Future<void> _startInventoryCount() async {
+    final venueId = widget.query['venueId'];
+    if (venueId == null) {
+      _showMessage(context, 'Select a venue before starting a count.');
+      return;
+    }
+    final values = await _promptFields('Start inventory count', const [
+      _WorkflowPromptField('notes', 'Notes', optional: true),
+    ]);
+    if (!mounted || values == null) return;
+    try {
+      await hospitalityApi.postJson(
+        'inventory-counts',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+        body: {
+          'venueId': venueId,
+          'notes': values['notes'],
+          'blindCount': false,
+        },
+      );
+      if (!mounted) return;
+      _showMessage(context, 'Inventory count started.');
+      await _refresh();
+    } on ApiFailure catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } catch (error) {
+      if (mounted) _showMessage(context, 'Could not start count: $error');
+    }
+  }
+
+  Future<void> _joinWaitlist() async {
+    final venueId = widget.query['venueId'];
+    if (venueId == null) {
+      _showMessage(context, 'Select a venue before adding a guest.');
+      return;
+    }
+    final values = await _promptFields('Add guest to waitlist', const [
+      _WorkflowPromptField('customerName', 'Guest name'),
+      _WorkflowPromptField(
+        'customerPhone',
+        'Phone number',
+        keyboardType: TextInputType.phone,
+        optional: true,
+      ),
+      _WorkflowPromptField(
+        'partySize',
+        'Party size',
+        keyboardType: TextInputType.number,
+        initialValue: '2',
+      ),
+      _WorkflowPromptField(
+        'quotedWaitMinutes',
+        'Quoted wait minutes',
+        keyboardType: TextInputType.number,
+        optional: true,
+      ),
+    ]);
+    if (!mounted || values == null) return;
+    final name = values['customerName']?.trim() ?? '';
+    final partySize = int.tryParse(values['partySize'] ?? '');
+    final quotedWait = values['quotedWaitMinutes'] == null
+        ? null
+        : int.tryParse(values['quotedWaitMinutes']!);
+    if (name.isEmpty ||
+        partySize == null ||
+        partySize <= 0 ||
+        (values['quotedWaitMinutes'] != null && quotedWait == null)) {
+      _showMessage(context, 'Enter a guest name and valid party size/wait.');
+      return;
+    }
+    try {
+      await hospitalityApi.postJson(
+        'waitlist',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+        body: {
+          'venueId': venueId,
+          'customerName': name,
+          'customerPhone': values['customerPhone'],
+          'partySize': partySize,
+          'quotedWaitMinutes': quotedWait,
+        },
+      );
+      if (!mounted) return;
+      _showMessage(context, 'Guest added to the waitlist.');
+      await _refresh();
+    } on ApiFailure catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } catch (error) {
+      if (mounted) _showMessage(context, 'Could not add guest: $error');
+    }
+  }
+
+  Future<void> _createModuleRecord() async {
+    switch (widget.title) {
+      case 'Inventory counts':
+        await _startInventoryCount();
+        break;
+      case 'Waitlist':
+        await _joinWaitlist();
+        break;
+      default:
+        await _editRecord();
+    }
+  }
+
+  Future<void> _runWorkflowAction(
+    TenantWorkflowAction action,
+    Map<String, dynamic> record,
+  ) async {
+    final id = _stringValue(record, ['id', 'ticketId', 'reservationId']);
+    if (id == null) return;
+    final body = Map<String, dynamic>.from(action.body);
+    var path = action.path;
+    switch (action.input) {
+      case TenantWorkflowInput.none:
+        break;
+      case TenantWorkflowInput.diningTableId:
+        final values = await _promptFields('Seat guests', [
+          _WorkflowPromptField(
+            'diningTableId',
+            'Dining table ID',
+            initialValue: _stringValue(record, ['diningTableId']) ?? '',
+          ),
+        ]);
+        if (!mounted || values == null) return;
+        final tableId = values['diningTableId'];
+        if (tableId == null || tableId.isEmpty) {
+          _showMessage(context, 'Enter a dining table ID.');
+          return;
+        }
+        body['diningTableId'] = tableId;
+        break;
+      case TenantWorkflowInput.driverId:
+        final values = await _promptFields('Assign delivery driver', const [
+          _WorkflowPromptField('driverId', 'Driver ID'),
+        ]);
+        if (!mounted || values == null) return;
+        final driverId = values['driverId'];
+        if (driverId == null || driverId.isEmpty) {
+          _showMessage(context, 'Enter a driver ID.');
+          return;
+        }
+        body['driverId'] = driverId;
+        break;
+      case TenantWorkflowInput.stockQuantityAndReason:
+        final values = await _promptFields('Update inventory stock', const [
+          _WorkflowPromptField(
+            'quantityDelta',
+            'Quantity change (negative to remove stock)',
+            keyboardType: TextInputType.numberWithOptions(
+              decimal: true,
+              signed: true,
+            ),
+          ),
+          _WorkflowPromptField('notes', 'Reason or notes'),
+        ]);
+        if (!mounted || values == null) return;
+        final quantityDelta = double.tryParse(values['quantityDelta'] ?? '');
+        if (quantityDelta == null ||
+            quantityDelta == 0 ||
+            (action.body['movementType'] == 'Received' && quantityDelta < 0) ||
+            (values['notes']?.isNotEmpty != true)) {
+          _showMessage(context, 'Enter a valid quantity change and reason.');
+          return;
+        }
+        body['quantityDelta'] = quantityDelta;
+        body['notes'] = values['notes'];
+        break;
+      case TenantWorkflowInput.stockWaste:
+        final values = await _promptFields('Record inventory waste', const [
+          _WorkflowPromptField(
+            'quantity',
+            'Quantity wasted',
+            keyboardType: TextInputType.numberWithOptions(decimal: true),
+          ),
+          _WorkflowPromptField('reason', 'Reason'),
+        ]);
+        if (!mounted || values == null) return;
+        final quantity = double.tryParse(values['quantity'] ?? '');
+        if (quantity == null || quantity <= 0 || values['reason'] == null) {
+          _showMessage(context, 'Enter a positive quantity and reason.');
+          return;
+        }
+        body['quantity'] = quantity;
+        body['reason'] = values['reason'];
+        break;
+      case TenantWorkflowInput.inventoryCountLine:
+        final values = await _promptInventoryCountLine();
+        if (values == null) return;
+        body['countedQuantity'] = values['countedQuantity'];
+        path = '${action.path}/${values['inventoryItemId']}';
+        break;
+    }
+    try {
+      if (action.method == 'PUT') {
+        await hospitalityApi.putJson(
+          path,
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+          body: body,
+        );
+      } else {
+        await hospitalityApi.postJson(
+          path,
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+          body: body,
+        );
+      }
+      if (!mounted) return;
+      _showMessage(context, '${action.label} completed.');
+      await _refresh();
+    } on ApiFailure catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } catch (error) {
+      if (mounted) {
+        _showMessage(
+          context,
+          'Could not ${action.label.toLowerCase()}: $error',
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.title),
+      actions: [
+        IconButton(
+          tooltip: 'Refresh',
+          onPressed: _refresh,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: RefreshIndicator(
+      onRefresh: _refresh,
+      child: FutureBuilder<List<Map<String, dynamic>>>(
+        future: _records,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const _ScrollableMessage(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return _ScrollableMessage(
+              child: _ErrorPanel(
+                title: 'Could not load ${widget.title.toLowerCase()}',
+                detail: snapshot.error.toString(),
+                onRetry: _refresh,
+              ),
+            );
+          }
+          final records = snapshot.data ?? [];
+          if (records.isEmpty) {
+            return _ScrollableMessage(
+              child: _EmptyState(
+                icon: Icons.inbox_outlined,
+                title: 'Nothing to show yet',
+                detail: widget.emptyMessage,
+              ),
+            );
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: records.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, index) => Card(
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap:
+                    widget.session.principal == ApiPrincipal.tenant &&
+                        widget.supportsCrud
+                    ? () => _editRecord(records[index])
+                    : null,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(
+                    children: [
+                      _RecordCard(record: records[index], index: index),
+                      if (widget.session.principal == ApiPrincipal.tenant &&
+                          widget.supportsCrud)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              TextButton(
+                                onPressed: () => _editRecord(records[index]),
+                                child: const Text('Edit'),
+                              ),
+                              TextButton(
+                                onPressed: () => _deleteRecord(records[index]),
+                                child: const Text('Delete'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (widget.session.principal == ApiPrincipal.tenant &&
+                          tenantWorkflowActions(
+                            widget.title,
+                            records[index],
+                          ).isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 6,
+                            children: [
+                              for (final action in tenantWorkflowActions(
+                                widget.title,
+                                records[index],
+                              ))
+                                TextButton(
+                                  onPressed: () => _runWorkflowAction(
+                                    action,
+                                    records[index],
+                                  ),
+                                  child: Text(action.label),
+                                ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+    floatingActionButton:
+        widget.session.principal == ApiPrincipal.tenant &&
+            (widget.supportsCrud ||
+                widget.title == 'Inventory counts' ||
+                widget.title == 'Waitlist')
+        ? FloatingActionButton.extended(
+            onPressed: _createModuleRecord,
+            icon: const Icon(Icons.add),
+            label: Text(switch (widget.title) {
+              'Inventory counts' => 'Start count',
+              'Waitlist' => 'Add guest',
+              _ => 'Create',
+            }),
+          )
+        : null,
+  );
+}
+
+class _RecordCard extends StatelessWidget {
+  const _RecordCard({required this.record, required this.index});
+
+  final Map<String, dynamic> record;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final title =
+        _stringValue(record, [
+          'name',
+          'displayName',
+          'orderNumber',
+          'reference',
+          'title',
+          'email',
+        ]) ??
+        'Record ${index + 1}';
+    final status = _stringValue(record, [
+      'status',
+      'orderStatus',
+      'paymentStatus',
+    ]);
+    final visible = record.entries
+        .where(
+          (entry) =>
+              entry.value != null &&
+              entry.value is! Map &&
+              entry.value is! List,
+        )
+        .where((entry) => entry.key.toLowerCase() != 'id')
+        .take(3)
+        .toList();
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(
+                      color: enamel,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (status != null) ...[
+                  const SizedBox(width: 8),
+                  _StatusChip(status),
+                ],
+              ],
+            ),
+            if (visible.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final field in visible)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    '${_label(field.key)}: ${_displayValue(field.value)}',
+                    style: const TextStyle(
+                      color: Color(0xFF58657A),
+                      fontSize: 12,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CustomerShell extends StatefulWidget {
+  const CustomerShell({super.key, this.initialTenant});
+
+  final String? initialTenant;
+
+  @override
+  State<CustomerShell> createState() => _CustomerShellState();
+}
+
+class _CustomerShellState extends State<CustomerShell> {
+  int _tab = 0;
+  String? _tenant;
+  MobileSession? _session;
+  bool _restoring = true;
+  String? _restoreError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialTenant != null && widget.initialTenant!.isNotEmpty) {
+      _tenant = widget.initialTenant;
+      hospitalityApi.saveTenant(ApiPrincipal.customer, widget.initialTenant!);
+    }
+    _restoreCustomer();
+  }
+
+  Future<void> _restoreCustomer() async {
+    String? tenant;
+    MobileSession? session;
+    String? restoreError;
+    try {
+      tenant = await hospitalityApi.savedTenant(ApiPrincipal.customer);
+      if ((tenant == null || tenant.isEmpty) &&
+          widget.initialTenant != null &&
+          widget.initialTenant!.isNotEmpty) {
+        tenant = widget.initialTenant;
+      }
+      if (tenant != null && tenant.isNotEmpty) {
+        final token = await hospitalityApi.accessToken(
+          ApiPrincipal.customer,
+          tenant,
+        );
+        if (token != null) {
+          final me = await hospitalityApi.getJson(
+            'storefront/auth/me',
+            principal: ApiPrincipal.customer,
+            tenant: tenant,
+          );
+          session = MobileSession(
+            principal: ApiPrincipal.customer,
+            tenant: tenant,
+            email: _stringValue(me, ['email']) ?? '',
+          );
+        }
+      }
+    } catch (error) {
+      restoreError = 'Could not restore your customer session: $error';
+    }
+    if (!mounted) return;
+    setState(() {
+      _tenant = tenant;
+      _session = session;
+      _restoring = false;
+      _restoreError = restoreError;
+    });
+  }
+
+  Future<void> _setTenant(String tenant) async {
+    await hospitalityApi.saveTenant(ApiPrincipal.customer, tenant);
+    if (mounted) setState(() => _tenant = tenant);
+  }
+
+  Future<void> _signIn() async {
+    final tenant = _tenant;
+    if (tenant == null || tenant.isEmpty) return;
+    final session = await Navigator.of(context).push<MobileSession>(
+      MaterialPageRoute(builder: (_) => CustomerSignInScreen(tenant: tenant)),
+    );
+    if (session != null && mounted) setState(() => _session = session);
+  }
+
+  Future<void> _signOut() async {
+    final session = _session;
+    if (session != null) {
+      await hospitalityApi.clearTokens(ApiPrincipal.customer, session.tenant);
+    }
+    if (mounted) setState(() => _session = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = <Widget>[
+      CustomerBrowseTab(
+        tenant: _tenant,
+        session: _session,
+        onTenantSaved: _setTenant,
+        onSignIn: _signIn,
+      ),
+      CustomerOrdersTab(tenant: _tenant, session: _session, onSignIn: _signIn),
+      CustomerReservationsTab(
+        tenant: _tenant,
+        session: _session,
+        onTenantSaved: _setTenant,
+        onSignIn: _signIn,
+      ),
+      CustomerAccountTab(
+        tenant: _tenant,
+        session: _session,
+        restoring: _restoring,
+        restoreError: _restoreError,
+        onSignIn: _signIn,
+        onSignOut: _signOut,
+      ),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('HospitalityOS'),
+        leading: IconButton(
+          tooltip: 'Choose app',
+          onPressed: () => Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+            (_) => false,
+          ),
+          icon: const Icon(Icons.arrow_back),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Change restaurant',
+            onPressed: () => setState(() {
+              _tenant = null;
+              _session = null;
+              _tab = 0;
+            }),
+            icon: const Icon(Icons.storefront_outlined),
+          ),
+        ],
+      ),
+      body: IndexedStack(index: _tab, children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (index) => setState(() => _tab = index),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.restaurant_menu),
+            label: 'Explore',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            label: 'Orders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.event_outlined),
+            label: 'Reservations',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'Account',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class CustomerBrowseTab extends StatefulWidget {
+  const CustomerBrowseTab({
+    super.key,
+    required this.tenant,
+    required this.session,
+    required this.onTenantSaved,
+    required this.onSignIn,
+  });
+
+  final String? tenant;
+  final MobileSession? session;
+  final ValueChanged<String> onTenantSaved;
+  final Future<void> Function() onSignIn;
+
+  @override
+  State<CustomerBrowseTab> createState() => _CustomerBrowseTabState();
+}
+
+class _CustomerBrowseTabState extends State<CustomerBrowseTab> {
+  final _tenantController = TextEditingController();
+  final _searchController = TextEditingController();
+  List<Map<String, dynamic>> _venues = [];
+  List<Map<String, dynamic>> _menu = [];
+  String? _selectedVenue;
+  String? _selectedCategory;
+  bool _loading = false;
+  String? _error;
+  final Map<String, int> _cart = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _tenantController.text = widget.tenant ?? '';
+    if (widget.tenant != null && widget.tenant!.isNotEmpty) {
+      _loadStorefront(widget.tenant!);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomerBrowseTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tenant != oldWidget.tenant &&
+        (widget.tenant == null || widget.tenant!.isEmpty)) {
+      _tenantController.clear();
+      _selectedVenue = null;
+      _selectedCategory = null;
+      _venues = [];
+      _menu = [];
+      _cart.clear();
+      _error = null;
+      _loading = false;
+    } else if (widget.tenant != oldWidget.tenant &&
+        widget.tenant != null &&
+        widget.tenant!.isNotEmpty) {
+      _tenantController.text = widget.tenant!;
+      if (_venues.isEmpty) _loadStorefront(widget.tenant!);
+    }
+  }
+
+  @override
+  void dispose() {
+    _tenantController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadStorefront(String tenant) async {
+    final slug = tenant.trim().toLowerCase();
+    if (slug.isEmpty) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _menu = [];
+      _venues = [];
+      _selectedCategory = null;
+      _searchController.clear();
+      _cart.clear();
+    });
+    try {
+      final results = await Future.wait([
+        hospitalityApi.getJson(
+          'storefront/tenant',
+          principal: ApiPrincipal.customer,
+          tenant: slug,
+        ),
+        hospitalityApi.getRows(
+          'storefront/venues',
+          principal: ApiPrincipal.customer,
+          tenant: slug,
+        ),
+      ]);
+      final venues = results[1] as List<Map<String, dynamic>>;
+      final selected = venues.isNotEmpty
+          ? _stringValue(venues.first, ['id', 'venueId'])
+          : null;
+      if (!mounted) return;
+      setState(() {
+        _venues = venues;
+        _selectedVenue = selected;
+        _loading = false;
+      });
+      widget.onTenantSaved(slug);
+      if (selected != null) await _loadMenu(slug, selected);
+    } on ApiFailure catch (error) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = error.message;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Could not load this storefront: $error';
+        });
+      }
+    }
+  }
+
+  Future<void> _discoverStorefronts() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await hospitalityApi.getRows(
+        'marketplace/storefronts',
+        principal: ApiPrincipal.customer,
+        tenant: '',
+        query: const {'page': '1', 'pageSize': '50'},
+      );
+      if (!mounted) return;
+      setState(() => _loading = false);
+      if (rows.isEmpty) {
+        _showMessage(context, 'No online storefronts are available.');
+        return;
+      }
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(18, 16, 18, 8),
+                child: Text(
+                  'Choose a storefront',
+                  style: TextStyle(
+                    color: enamel,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              for (final row in rows)
+                ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0xFFEDF1FF),
+                    child: Icon(Icons.storefront_outlined, color: indigo),
+                  ),
+                  title: Text(
+                    _stringValue(row, ['name']) ?? 'Hospitality venue',
+                  ),
+                  subtitle: Text(_stringValue(row, ['subdomain']) ?? ''),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(
+                    context,
+                  ).pop(_stringValue(row, ['subdomain'])),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (selected != null && selected.isNotEmpty) {
+        await _loadStorefront(selected);
+      }
+    } on ApiFailure catch (error) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = error.message;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Could not discover storefronts: $error';
+        });
+      }
+    }
+  }
+
+  Future<void> _loadMenu(String tenant, String venueId) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final rows = await hospitalityApi.getRows(
+        'storefront/menu',
+        principal: ApiPrincipal.customer,
+        tenant: tenant,
+        query: {'venueId': venueId, 'page': '1', 'pageSize': '50'},
+      );
+      if (mounted) {
+        setState(() {
+          _menu = rows;
+          _loading = false;
+        });
+      }
+    } on ApiFailure catch (error) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = error.message;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Could not load the menu: $error';
+        });
+      }
+    }
+  }
+
+  Future<void> _openCart() async {
+    if (_selectedVenue == null || _cart.isEmpty) return;
+    var session = widget.session;
+    if (session == null) {
+      await widget.onSignIn();
+      if (!mounted) return;
+      session = widget.session;
+    }
+    if (session == null) {
+      _showMessage(context, 'Sign in to place your order.');
+      return;
+    }
+    final selectedItems = _menu
+        .where((item) => _cart.containsKey(_stringValue(item, ['id'])))
+        .toList();
+    final placed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => CustomerCheckoutScreen(
+          tenant: session!.tenant,
+          session: session,
+          venueId: _selectedVenue!,
+          items: selectedItems,
+          quantities: Map.of(_cart),
+        ),
+      ),
+    );
+    if (placed == true && mounted) setState(_cart.clear);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tenant = widget.tenant;
+    final categories =
+        _menu
+            .map((item) => _stringValue(item, ['category']))
+            .whereType<String>()
+            .where((category) => category.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
+    final filtered = _menu.where((item) {
+      final term = _searchController.text.toLowerCase().trim();
+      final category = _stringValue(item, ['category']);
+      if (_selectedCategory != null && category != _selectedCategory) {
+        return false;
+      }
+      if (term.isEmpty) return true;
+      final name = _stringValue(item, ['name'])?.toLowerCase() ?? '';
+      final description =
+          _stringValue(item, ['description'])?.toLowerCase() ?? '';
+      return name.contains(term) || description.contains(term);
+    }).toList();
+    return Column(
+      children: [
+        if (tenant == null || tenant.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _tenantController,
+                    textInputAction: TextInputAction.go,
+                    onSubmitted: (_) => _loadStorefront(_tenantController.text),
+                    decoration: const InputDecoration(
+                      labelText: 'Restaurant code',
+                      hintText: 'Enter the venue subdomain',
+                      prefixIcon: Icon(Icons.storefront_outlined),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  tooltip: 'Find restaurant',
+                  onPressed: () => _loadStorefront(_tenantController.text),
+                  icon: const Icon(Icons.arrow_forward),
+                ),
+              ],
+            ),
+          ),
+        if (tenant == null || tenant.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _discoverStorefronts,
+                icon: const Icon(Icons.explore_outlined),
+                label: const Text('Browse available storefronts'),
+              ),
+            ),
+          ),
+        if (_venues.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+            child: DropdownButtonFormField<String>(
+              initialValue: _selectedVenue,
+              decoration: const InputDecoration(
+                labelText: 'Choose a venue',
+                prefixIcon: Icon(Icons.location_on_outlined),
+              ),
+              items: _venues
+                  .map((venue) {
+                    final id = _stringValue(venue, ['id', 'venueId']);
+                    return DropdownMenuItem<String>(
+                      value: id,
+                      child: Text(
+                        _stringValue(venue, ['name']) ?? 'Venue',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    );
+                  })
+                  .where((item) => item.value != null)
+                  .toList(),
+              onChanged: (value) {
+                if (value == null || tenant == null) return;
+                setState(() {
+                  _selectedVenue = value;
+                  _selectedCategory = null;
+                  _searchController.clear();
+                  _cart.clear();
+                  _menu = [];
+                });
+                _loadMenu(tenant, value);
+              },
+            ),
+          ),
+        if (_menu.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'Search the menu',
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
+          ),
+        if (categories.isNotEmpty)
+          SizedBox(
+            height: 45,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              scrollDirection: Axis.horizontal,
+              children: [
+                ChoiceChip(
+                  label: const Text('All'),
+                  selected: _selectedCategory == null,
+                  onSelected: (_) => setState(() => _selectedCategory = null),
+                ),
+                for (final category in categories) ...[
+                  const SizedBox(width: 7),
+                  ChoiceChip(
+                    label: Text(category),
+                    selected: _selectedCategory == category,
+                    onSelected: (_) =>
+                        setState(() => _selectedCategory = category),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: _ErrorPanel(
+              title: 'Storefront unavailable',
+              detail: _error!,
+              onRetry: tenant == null ? null : () => _loadStorefront(tenant),
+            ),
+          ),
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        Expanded(
+          child: _loading && _menu.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : _menu.isEmpty && _error == null
+              ? _ScrollableMessage(
+                  child: _EmptyState(
+                    icon: Icons.restaurant_menu,
+                    title: tenant == null || tenant.isEmpty
+                        ? 'Find a restaurant'
+                        : 'Menu is not available',
+                    detail: tenant == null || tenant.isEmpty
+                        ? 'Enter the restaurant code from its website or invitation.'
+                        : 'This venue has no available menu items right now.',
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 18),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 9),
+                  itemBuilder: (context, index) => _MenuItemCard(
+                    item: filtered[index],
+                    quantity:
+                        _cart[_stringValue(filtered[index], ['id']) ?? ''] ?? 0,
+                    onAdd: () {
+                      final id = _stringValue(filtered[index], ['id']);
+                      if (id == null) return;
+                      setState(() => _cart[id] = (_cart[id] ?? 0) + 1);
+                    },
+                    onRemove: () {
+                      final id = _stringValue(filtered[index], ['id']);
+                      if (id == null) return;
+                      setState(() {
+                        final next = (_cart[id] ?? 0) - 1;
+                        if (next <= 0) {
+                          _cart.remove(id);
+                        } else {
+                          _cart[id] = next;
+                        }
+                      });
+                    },
+                  ),
+                ),
+        ),
+        if (_cart.isNotEmpty)
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _openCart,
+                  icon: const Icon(Icons.shopping_bag_outlined),
+                  label: Text(
+                    'Review order · ${_cart.values.fold<int>(0, (a, b) => a + b)} items',
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _MenuItemCard extends StatelessWidget {
+  const _MenuItemCard({
+    required this.item,
+    required this.quantity,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final Map<String, dynamic> item;
+  final int quantity;
+  final VoidCallback onAdd;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = _stringValue(item, ['name']) ?? 'Menu item';
+    final description = _stringValue(item, ['description']);
+    final price = item['price'];
+    final currency = _stringValue(item, ['currencyCode']) ?? '';
+    final photo = _stringValue(item, ['photoUrl']);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _MenuPhoto(url: photo, name: name),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      color: enamel,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (description != null && description.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      description,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF667085),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    price is num
+                        ? '$currency ${price.toStringAsFixed(2)}'
+                        : currency,
+                    style: const TextStyle(
+                      color: enamel,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
+            quantity == 0
+                ? IconButton.filledTonal(
+                    tooltip: 'Add $name',
+                    onPressed: onAdd,
+                    icon: const Icon(Icons.add),
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Remove one $name',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onRemove,
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                      Text(
+                        '$quantity',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      IconButton(
+                        tooltip: 'Add one $name',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onAdd,
+                        icon: const Icon(Icons.add_circle_outline),
+                      ),
+                    ],
+                  ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuPhoto extends StatelessWidget {
+  const _MenuPhoto({required this.url, required this.name});
+
+  final String? url;
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = url == null ? null : Uri.tryParse(url!);
+    if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.network(
+          uri.toString(),
+          width: 70,
+          height: 70,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _placeholder,
+        ),
+      );
+    }
+    return _placeholder;
+  }
+
+  Widget get _placeholder => Container(
+    width: 70,
+    height: 70,
+    decoration: BoxDecoration(
+      color: const Color(0xFFEDF1FF),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Center(
+      child: Text(
+        name.isEmpty ? '•' : name.characters.first.toUpperCase(),
+        style: const TextStyle(
+          color: indigo,
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+  );
+}
+
+class CustomerSignInScreen extends StatefulWidget {
+  const CustomerSignInScreen({super.key, required this.tenant});
+
+  final String tenant;
+
+  @override
+  State<CustomerSignInScreen> createState() => _CustomerSignInScreenState();
+}
+
+class _CustomerSignInScreenState extends State<CustomerSignInScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _code = TextEditingController();
+  bool _register = false;
+  bool _teamCode = false;
+  bool _acceptedPolicies = false;
+  bool _codeSent = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    _name.dispose();
+    _phone.dispose();
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_register && !_acceptedPolicies) {
+      setState(
+        () => _error = 'Accept the Terms and Privacy Policy to continue.',
+      );
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      Map<String, dynamic> response;
+      if (_teamCode) {
+        if (!_codeSent) {
+          await hospitalityApi.postJson(
+            'storefront/auth/team-login-code',
+            principal: ApiPrincipal.customer,
+            tenant: widget.tenant,
+            authenticated: false,
+            body: {'email': _email.text.trim()},
+          );
+          if (mounted) setState(() => _codeSent = true);
+          return;
+        }
+        final result = await hospitalityApi.postJson(
+          'storefront/auth/team-login-code/verify',
+          principal: ApiPrincipal.customer,
+          tenant: widget.tenant,
+          authenticated: false,
+          body: {'email': _email.text.trim(), 'code': _code.text.trim()},
+        );
+        if (result is! Map<String, dynamic>) {
+          throw const ApiFailure(
+            'The sign-in endpoint returned an invalid response.',
+          );
+        }
+        response = result;
+      } else if (_register) {
+        final result = await hospitalityApi.postJson(
+          'storefront/auth/register/checkout',
+          principal: ApiPrincipal.customer,
+          tenant: widget.tenant,
+          authenticated: false,
+          body: {
+            'email': _email.text.trim(),
+            'phone': _phone.text.trim(),
+            'fullName': _name.text.trim(),
+            'password': _password.text,
+            'acceptedTerms': true,
+            'acceptedPrivacy': true,
+            'emailMarketingOptIn': false,
+          },
+        );
+        if (result is! Map<String, dynamic>) {
+          throw const ApiFailure(
+            'The registration endpoint returned an invalid response.',
+          );
+        }
+        response = result;
+      } else {
+        final result = await hospitalityApi.postJson(
+          'storefront/auth/login',
+          principal: ApiPrincipal.customer,
+          tenant: widget.tenant,
+          authenticated: false,
+          body: {'email': _email.text.trim(), 'password': _password.text},
+        );
+        if (result is! Map<String, dynamic>) {
+          throw const ApiFailure(
+            'The sign-in endpoint returned an invalid response.',
+          );
+        }
+        response = result;
+      }
+      await hospitalityApi.saveTokens(
+        ApiPrincipal.customer,
+        widget.tenant,
+        response,
+      );
+      await hospitalityApi.saveTenant(ApiPrincipal.customer, widget.tenant);
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        MobileSession(
+          principal: ApiPrincipal.customer,
+          tenant: widget.tenant,
+          email: _email.text.trim(),
+        ),
+      );
+    } on ApiFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Could not connect to the API: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(
+        _teamCode
+            ? 'Team member sign in'
+            : _register
+            ? 'Create your account'
+            : 'Customer sign in',
+      ),
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: 'Choose sign-in method',
+          onSelected: (value) => setState(() {
+            _teamCode = value == 'team';
+            _register = value == 'register';
+            _error = null;
+            _codeSent = false;
+          }),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'individual', child: Text('Password sign in')),
+            PopupMenuItem(value: 'team', child: Text('Team email code')),
+            PopupMenuItem(value: 'register', child: Text('Create an account')),
+          ],
+        ),
+      ],
+    ),
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(22),
+            children: [
+              Text(
+                _teamCode
+                    ? 'Use your team account'
+                    : _register
+                    ? 'Join this storefront'
+                    : 'Welcome back',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: enamel,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Signing in to ${widget.tenant}.',
+                style: const TextStyle(color: Color(0xFF667085)),
+              ),
+              const SizedBox(height: 22),
+              if (_register) ...[
+                _LabeledField(
+                  label: 'Full name',
+                  controller: _name,
+                  textInputAction: TextInputAction.next,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter your name.'
+                      : null,
+                ),
+                const SizedBox(height: 13),
+                _LabeledField(
+                  label: 'Phone',
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.next,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter a phone number.'
+                      : null,
+                ),
+                const SizedBox(height: 13),
+              ],
+              _LabeledField(
+                label: 'Email',
+                controller: _email,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                validator: (value) => value == null || !value.contains('@')
+                    ? 'Enter a valid email address.'
+                    : null,
+              ),
+              if (!_teamCode) ...[
+                const SizedBox(height: 13),
+                _LabeledField(
+                  label: 'Password',
+                  controller: _password,
+                  obscureText: true,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _submit(),
+                  validator: (value) => value == null || value.isEmpty
+                      ? 'Enter your password.'
+                      : _register && value.length < 8
+                      ? 'Use at least 8 characters.'
+                      : null,
+                ),
+              ],
+              if (_teamCode && _codeSent) ...[
+                const SizedBox(height: 13),
+                _LabeledField(
+                  label: '6-digit code',
+                  controller: _code,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  validator: (value) =>
+                      value == null ||
+                          !RegExp(r'^\d{6}$').hasMatch(value.trim())
+                      ? 'Enter the 6-digit code sent to your email.'
+                      : null,
+                ),
+              ],
+              if (_register) ...[
+                const SizedBox(height: 4),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _acceptedPolicies,
+                  onChanged: (value) =>
+                      setState(() => _acceptedPolicies = value ?? false),
+                  title: const Text(
+                    'I accept the Terms and Privacy Policy',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 10),
+                _InlineError(_error!),
+              ],
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: _busy ? null : _submit,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: _busy
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          _teamCode
+                              ? _codeSent
+                                    ? 'Verify code'
+                                    : 'Send sign-in code'
+                              : _register
+                              ? 'Create account'
+                              : 'Sign in',
+                        ),
+                ),
+              ),
+              if (_teamCode && _codeSent)
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _codeSent = false),
+                  child: const Text('Send another code'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class CustomerCheckoutScreen extends StatefulWidget {
+  const CustomerCheckoutScreen({
+    super.key,
+    required this.tenant,
+    required this.session,
+    required this.venueId,
+    required this.items,
+    required this.quantities,
+  });
+
+  final String tenant;
+  final MobileSession? session;
+  final String venueId;
+  final List<Map<String, dynamic>> items;
+  final Map<String, int> quantities;
+
+  @override
+  State<CustomerCheckoutScreen> createState() => _CustomerCheckoutScreenState();
+}
+
+class _CustomerCheckoutScreenState extends State<CustomerCheckoutScreen> {
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _street = TextEditingController();
+  final _partnerCode = TextEditingController();
+  final _account = TextEditingController();
+  final _expiryMonth = TextEditingController();
+  final _expiryYear = TextEditingController();
+  final _cvv = TextEditingController();
+  bool _delivery = false;
+  bool _placing = false;
+  String? _error;
+  String? _pendingPaymentOrderId;
+  String _paymentMethod = 'cash';
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _street.dispose();
+    _partnerCode.dispose();
+    _account.dispose();
+    _expiryMonth.dispose();
+    _expiryYear.dispose();
+    _cvv.dispose();
+    super.dispose();
+  }
+
+  Future<MobileSession?> _ensureSession() async {
+    if (widget.session != null) return widget.session;
+    return Navigator.of(context).push<MobileSession>(
+      MaterialPageRoute(
+        builder: (_) => CustomerSignInScreen(tenant: widget.tenant),
+      ),
+    );
+  }
+
+  Future<void> _placeOrder() async {
+    if (_placing) return;
+    if (_name.text.trim().isEmpty || _phone.text.trim().isEmpty) {
+      setState(() => _error = 'Enter your name and phone number.');
+      return;
+    }
+    if (_delivery && _street.text.trim().isEmpty) {
+      setState(() => _error = 'Enter the delivery street address.');
+      return;
+    }
+    final accountNumber = _account.text.trim();
+    final cardNumber = accountNumber.replaceAll(RegExp(r'[\s-]'), '');
+    if (_paymentMethod != 'cash' &&
+        (_partnerCode.text.trim().isEmpty || accountNumber.isEmpty)) {
+      setState(() => _error = 'Enter the payment partner and account number.');
+      return;
+    }
+    final expiryMonth = int.tryParse(_expiryMonth.text.trim());
+    final expiryYear = int.tryParse(_expiryYear.text.trim());
+    final cvv = _cvv.text.trim();
+    if (_paymentMethod == 'card' &&
+        (expiryMonth == null ||
+            expiryMonth < 1 ||
+            expiryMonth > 12 ||
+            expiryYear == null ||
+            expiryYear < 1 ||
+            expiryYear > 99 ||
+            !RegExp(r'^\d{12,19}$').hasMatch(cardNumber) ||
+            !RegExp(r'^\d{3,4}$').hasMatch(cvv))) {
+      setState(
+        () => _error =
+            'Enter a valid card number, expiry month/year (YY), and 3- or 4-digit CVV.',
+      );
+      return;
+    }
+    setState(() {
+      _placing = true;
+      _error = null;
+    });
+    try {
+      final session = await _ensureSession();
+      if (session == null || !mounted) return;
+      final lines = widget.quantities.entries
+          .where((entry) => entry.value > 0)
+          .map(
+            (entry) => {
+              'menuItemId': entry.key,
+              'quantity': entry.value,
+              'notes': null,
+            },
+          )
+          .toList();
+      final body = <String, dynamic>{
+        'venueId': widget.venueId,
+        'fulfillmentType': _delivery ? 'Delivery' : 'Pickup',
+        'lines': lines,
+        'deliveryAddress': _delivery
+            ? {
+                'street': _street.text.trim(),
+                'city': null,
+                'region': null,
+                'postalCode': null,
+                'country': null,
+                'notes': null,
+                'latitude': null,
+                'longitude': null,
+              }
+            : null,
+        'customerName': _name.text.trim(),
+        'customerPhone': _phone.text.trim(),
+        'paymentMethod': _paymentMethod,
+      };
+      var orderId = _pendingPaymentOrderId;
+      if (orderId == null) {
+        final placed = await hospitalityApi.postJson(
+          'storefront/orders',
+          principal: ApiPrincipal.customer,
+          tenant: session.tenant,
+          body: body,
+        );
+        orderId = placed is Map
+            ? _stringValue(Map<String, dynamic>.from(placed), ['orderId'])
+            : null;
+        if (orderId == null) {
+          throw const ApiFailure(
+            'The order response did not include an order ID.',
+          );
+        }
+        if (_paymentMethod != 'cash') {
+          _pendingPaymentOrderId = orderId;
+        }
+      }
+      if (_paymentMethod != 'cash') {
+        final payment = await hospitalityApi.postJson(
+          'storefront/orders/$orderId/payment',
+          principal: ApiPrincipal.customer,
+          tenant: session.tenant,
+          body: {
+            'partnerCode': _partnerCode.text.trim(),
+            'accountNoOrCardNoOrMSISDN': _paymentMethod == 'card'
+                ? cardNumber
+                : accountNumber,
+            'accountName': _name.text.trim(),
+            'expiryDateMonth': expiryMonth ?? 0,
+            'expiryDateYear': expiryYear ?? 0,
+            'cvv': cvv,
+            'narration': 'Mobile app order payment',
+          },
+        );
+        if (payment is Map) {
+          final redirect = _stringValue(Map<String, dynamic>.from(payment), [
+            'redirectHtml',
+            'clientSecret',
+          ]);
+          if (redirect != null && redirect.startsWith('http')) {
+            await launchUrl(
+              Uri.parse(redirect),
+              mode: LaunchMode.externalApplication,
+            );
+          }
+        }
+      }
+      if (!mounted) return;
+      _pendingPaymentOrderId = null;
+      _showMessage(
+        context,
+        _paymentMethod == 'cash'
+            ? 'Order placed. Pay cash when it arrives.'
+            : 'Order placed and payment initiated.',
+      );
+      Navigator.of(context).pop(true);
+    } on ApiFailure catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = _pendingPaymentOrderId == null
+              ? error.message
+              : 'Order placed, but payment failed: ${error.message}. Retry payment to avoid placing a duplicate order.',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _error = _pendingPaymentOrderId == null
+              ? 'Could not place order: $error'
+              : 'Order placed, but payment failed: $error. Retry payment to avoid placing a duplicate order.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _placing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final subtotal = widget.items.fold<double>(0, (total, item) {
+      final id = _stringValue(item, ['id']);
+      final price = item['price'];
+      if (id == null || price is! num) return total;
+      return total + price.toDouble() * (widget.quantities[id] ?? 0);
+    });
+    return Scaffold(
+      appBar: AppBar(title: const Text('Review order')),
+      body: ListView(
+        padding: const EdgeInsets.all(18),
+        children: [
+          for (final item in widget.items)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_stringValue(item, ['name']) ?? 'Item'),
+              subtitle: Text(
+                'Quantity ${widget.quantities[_stringValue(item, ['id'])] ?? 0}',
+              ),
+              trailing: Text(
+                _formatPrice(
+                  item['price'],
+                  _stringValue(item, ['currencyCode']) ?? '',
+                  widget.quantities[_stringValue(item, ['id'])] ?? 0,
+                ),
+              ),
+            ),
+          const Divider(height: 25),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Subtotal',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              Text(
+                subtotal.toStringAsFixed(2),
+                style: const TextStyle(
+                  color: enamel,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          _LabeledField(
+            label: 'Name for the order',
+            controller: _name,
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: 12),
+          _LabeledField(
+            label: 'Phone number',
+            controller: _phone,
+            keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Deliver this order'),
+            subtitle: const Text('Leave off for venue pickup'),
+            value: _delivery,
+            onChanged: (value) => setState(() => _delivery = value),
+          ),
+          if (_delivery) ...[
+            const SizedBox(height: 8),
+            _LabeledField(
+              label: 'Delivery street address',
+              controller: _street,
+              textInputAction: TextInputAction.done,
+            ),
+          ],
+          const SizedBox(height: 8),
+          const Text(
+            'Payment',
+            style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
+          ),
+          AbsorbPointer(
+            absorbing: _pendingPaymentOrderId != null,
+            child: RadioGroup<String>(
+              groupValue: _paymentMethod,
+              onChanged: (value) =>
+                  setState(() => _paymentMethod = value ?? 'cash'),
+              child: const Column(
+                children: [
+                  RadioListTile<String>(
+                    contentPadding: EdgeInsets.zero,
+                    value: 'cash',
+                    title: Text('Cash'),
+                    subtitle: Text('Pay on pickup or delivery'),
+                  ),
+                  RadioListTile<String>(
+                    contentPadding: EdgeInsets.zero,
+                    value: 'card',
+                    title: Text('Card'),
+                  ),
+                  RadioListTile<String>(
+                    contentPadding: EdgeInsets.zero,
+                    value: 'mobileMoney',
+                    title: Text('Mobile money'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_paymentMethod != 'cash') ...[
+            _LabeledField(
+              label: 'Payment partner code',
+              controller: _partnerCode,
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 12),
+            _LabeledField(
+              label: _paymentMethod == 'card'
+                  ? 'Card number'
+                  : 'Mobile money number',
+              controller: _account,
+              keyboardType: _paymentMethod == 'card'
+                  ? TextInputType.number
+                  : TextInputType.phone,
+              textInputAction: TextInputAction.next,
+            ),
+            if (_paymentMethod == 'card') ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _LabeledField(
+                      label: 'Expiry month',
+                      controller: _expiryMonth,
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _LabeledField(
+                      label: 'Expiry year (YY)',
+                      controller: _expiryYear,
+                      keyboardType: TextInputType.number,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _LabeledField(
+                      label: 'CVV',
+                      controller: _cvv,
+                      keyboardType: TextInputType.number,
+                      obscureText: true,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+          if (_pendingPaymentOrderId != null) ...[
+            const SizedBox(height: 12),
+            const Text(
+              'Your order is placed. Retry payment here to avoid creating a duplicate order.',
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 14),
+            _InlineError(_error!),
+          ],
+          const SizedBox(height: 18),
+          FilledButton(
+            onPressed: _placing ? null : _placeOrder,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: _placing
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      _pendingPaymentOrderId == null
+                          ? 'Place order'
+                          : 'Retry payment',
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _formatPrice(dynamic price, String currency, int quantity) {
+  if (price is! num) return currency;
+  return '$currency ${(price * quantity).toStringAsFixed(2)}';
+}
+
+class CustomerOrdersTab extends StatelessWidget {
+  const CustomerOrdersTab({
+    super.key,
+    required this.tenant,
+    required this.session,
+    required this.onSignIn,
+  });
+
+  final String? tenant;
+  final MobileSession? session;
+  final Future<void> Function() onSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tenant == null || tenant!.isEmpty) {
+      return const _CustomerNeedsTenant(
+        title: 'Choose a restaurant first',
+        detail: 'Find a storefront in Explore to see its customer features.',
+      );
+    }
+    if (session == null) {
+      return _CustomerSignInPrompt(
+        title: 'Your orders',
+        detail: 'Sign in to view order and delivery status.',
+        onSignIn: onSignIn,
+      );
+    }
+    return _CustomerRowsTab(
+      title: 'Your orders',
+      path: 'storefront/orders?page=1&pageSize=30',
+      session: session!,
+      emptyMessage: 'Orders you place with this venue will appear here.',
+    );
+  }
+}
+
+class CustomerReservationsTab extends StatefulWidget {
+  const CustomerReservationsTab({
+    super.key,
+    required this.tenant,
+    required this.session,
+    required this.onTenantSaved,
+    required this.onSignIn,
+  });
+
+  final String? tenant;
+  final MobileSession? session;
+  final ValueChanged<String> onTenantSaved;
+  final Future<void> Function() onSignIn;
+
+  @override
+  State<CustomerReservationsTab> createState() =>
+      _CustomerReservationsTabState();
+}
+
+class _CustomerReservationsTabState extends State<CustomerReservationsTab> {
+  List<Map<String, dynamic>> _reservations = [];
+  List<Map<String, dynamic>> _venues = [];
+  String? _venueId;
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.tenant != null && widget.session != null) _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomerReservationsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tenant != oldWidget.tenant ||
+        widget.session?.email != oldWidget.session?.email) {
+      if (widget.tenant != null && widget.session != null) {
+        _load();
+      }
+    }
+  }
+
+  Future<void> _load() async {
+    final tenant = widget.tenant;
+    final session = widget.session;
+    if (tenant == null || session == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait([
+        hospitalityApi.getRows(
+          'storefront/reservations',
+          principal: ApiPrincipal.customer,
+          tenant: tenant,
+        ),
+        hospitalityApi.getRows(
+          'storefront/venues',
+          principal: ApiPrincipal.customer,
+          tenant: tenant,
+        ),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _reservations = results[0];
+        _venues = results[1];
+        _venueId ??= _venues.isEmpty
+            ? null
+            : _stringValue(_venues.first, ['id', 'venueId']);
+        _loading = false;
+      });
+    } on ApiFailure catch (error) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = error.message;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Could not load reservations: $error';
+        });
+      }
+    }
+  }
+
+  Future<void> _cancelReservation(Map<String, dynamic> reservation) async {
+    final id = _stringValue(reservation, ['id', 'reservationId']);
+    if (id == null || widget.tenant == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel reservation'),
+        content: const Text('Cancel this table reservation request?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await hospitalityApi.postJson(
+        'storefront/reservations/$id/cancel',
+        principal: ApiPrincipal.customer,
+        tenant: widget.tenant!,
+        body: const {},
+      );
+      if (!mounted) return;
+      _showMessage(context, 'Reservation cancelled.');
+      await _load();
+    } on ApiFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    }
+  }
+
+  Future<void> _createReservation() async {
+    if (_venueId == null || widget.session == null) return;
+    final now = DateTime.now();
+    final date = await showDatePicker(
+      context: context,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+      initialDate: now.add(const Duration(days: 1)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 19, minute: 0),
+    );
+    if (time == null || !mounted) return;
+    final partyController = TextEditingController(text: '2');
+    final notesController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Request a table'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: partyController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Party size'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: notesController,
+              decoration: const InputDecoration(labelText: 'Notes (optional)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    final partySize = int.tryParse(partyController.text.trim());
+    final notes = notesController.text.trim();
+    partyController.dispose();
+    notesController.dispose();
+    if (confirmed != true ||
+        partySize == null ||
+        partySize < 1 ||
+        partySize > 20) {
+      if (confirmed == true && mounted) {
+        _showMessage(context, 'Party size must be from 1 to 20.');
+      }
+      return;
+    }
+    final dateTime = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    try {
+      final availableTables = await hospitalityApi.getRows(
+        'storefront/reservations/availability/tables',
+        principal: ApiPrincipal.customer,
+        tenant: widget.tenant!,
+        query: {
+          'venueId': _venueId!,
+          'partySize': partySize.toString(),
+          'reservationTime': dateTime.toUtc().toIso8601String(),
+        },
+      );
+      if (availableTables.isEmpty) {
+        throw const ApiFailure(
+          'No tables are available for that time and party size.',
+        );
+      }
+      await hospitalityApi.postJson(
+        'storefront/reservations',
+        principal: ApiPrincipal.customer,
+        tenant: widget.tenant!,
+        body: {
+          'venueId': _venueId,
+          'partySize': partySize,
+          'reservationTime': dateTime.toUtc().toIso8601String(),
+          'notes': notes.isEmpty ? null : notes,
+          'diningTableId': _stringValue(availableTables.first, [
+            'id',
+            'diningTableId',
+          ]),
+        },
+      );
+      if (!mounted) return;
+      _showMessage(context, 'Reservation request sent.');
+      await _load();
+    } on ApiFailure catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not request a table: $error');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.tenant == null || widget.tenant!.isEmpty) {
+      return const _CustomerNeedsTenant(
+        title: 'Choose a restaurant first',
+        detail: 'Find a storefront in Explore before requesting a table.',
+      );
+    }
+    if (widget.session == null) {
+      return _CustomerSignInPrompt(
+        title: 'Reservations',
+        detail: 'Sign in to manage your bookings.',
+        onSignIn: widget.onSignIn,
+      );
+    }
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Reservations',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: enamel,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: _venues.isEmpty ? null : _createReservation,
+                icon: const Icon(Icons.add),
+                label: const Text('Request'),
+              ),
+            ],
+          ),
+        ),
+        if (_venues.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+            child: DropdownButtonFormField<String>(
+              initialValue: _venueId,
+              decoration: const InputDecoration(labelText: 'Venue'),
+              items: _venues
+                  .map((venue) {
+                    final id = _stringValue(venue, ['id', 'venueId']);
+                    return DropdownMenuItem<String>(
+                      value: id,
+                      child: Text(_stringValue(venue, ['name']) ?? 'Venue'),
+                    );
+                  })
+                  .where((item) => item.value != null)
+                  .toList(),
+              onChanged: (value) => setState(() => _venueId = value),
+            ),
+          ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: _InlineError(_error!),
+          ),
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _reservations.isEmpty
+              ? const _ScrollableMessage(
+                  child: _EmptyState(
+                    icon: Icons.event_available_outlined,
+                    title: 'No reservations yet',
+                    detail:
+                        'Your table requests and bookings will appear here.',
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(18),
+                  itemCount: _reservations.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 9),
+                  itemBuilder: (context, index) => Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _cancelReservation(_reservations[index]),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _RecordCard(
+                              record: _reservations[index],
+                              index: index,
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 14),
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  'Cancel reservation',
+                                  style: TextStyle(
+                                    color: indigo,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class CustomerAccountTab extends StatefulWidget {
+  const CustomerAccountTab({
+    super.key,
+    required this.tenant,
+    required this.session,
+    required this.restoring,
+    required this.restoreError,
+    required this.onSignIn,
+    required this.onSignOut,
+  });
+
+  final String? tenant;
+  final MobileSession? session;
+  final bool restoring;
+  final String? restoreError;
+  final Future<void> Function() onSignIn;
+  final Future<void> Function() onSignOut;
+
+  @override
+  State<CustomerAccountTab> createState() => _CustomerAccountTabState();
+}
+
+class _CustomerAccountTabState extends State<CustomerAccountTab> {
+  Map<String, dynamic>? _preferences;
+  bool _loadingPreferences = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreferences();
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomerAccountTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.session?.email != oldWidget.session?.email) _loadPreferences();
+  }
+
+  Future<void> _loadPreferences() async {
+    if (widget.session == null) return;
+    setState(() {
+      _loadingPreferences = true;
+      _error = null;
+    });
+    try {
+      final result = await hospitalityApi.getJson(
+        'storefront/auth/me/communication-preferences',
+        principal: ApiPrincipal.customer,
+        tenant: widget.session!.tenant,
+      );
+      if (mounted) {
+        setState(() {
+          _preferences = result is Map<String, dynamic> ? result : null;
+          _loadingPreferences = false;
+        });
+      }
+    } on ApiFailure catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _loadingPreferences = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = 'Could not load preferences: $error';
+          _loadingPreferences = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _setPreference(String field, bool value) async {
+    final session = widget.session;
+    if (session == null) return;
+    final current = Map<String, dynamic>.from(_preferences ?? {});
+    current[field] = value;
+    setState(() => _preferences = current);
+    try {
+      await hospitalityApi.putJson(
+        'storefront/auth/me/communication-preferences',
+        principal: ApiPrincipal.customer,
+        tenant: session.tenant,
+        body: {
+          'emailMarketingOptIn': current['emailMarketingOptIn'] == true,
+          'smsMarketingOptIn': current['smsMarketingOptIn'] == true,
+        },
+      );
+    } on ApiFailure catch (error) {
+      if (mounted) {
+        setState(() => _error = error.message);
+        await _loadPreferences();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.restoring) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final session = widget.session;
+    if (session == null) {
+      return _ScrollableMessage(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.restoreError != null) ...[
+              _InlineError(widget.restoreError!),
+              const SizedBox(height: 14),
+            ],
+            const Icon(Icons.person_outline, color: indigo, size: 36),
+            const SizedBox(height: 10),
+            const Text(
+              'Your account',
+              style: TextStyle(
+                fontSize: 18,
+                color: enamel,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              widget.tenant == null
+                  ? 'Find a restaurant in Explore, then sign in to access your account.'
+                  : 'Sign in to manage your customer account.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Color(0xFF667085), height: 1.5),
+            ),
+            if (widget.tenant != null) ...[
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: widget.onSignIn,
+                child: const Text('Sign in'),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+      children: [
+        Text(
+          'Your account',
+          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+            color: enamel,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 13),
+        Card(
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0xFFEDF1FF),
+              child: Icon(Icons.person_outline, color: indigo),
+            ),
+            title: Text(session.email),
+            subtitle: Text('Customer · ${session.tenant}'),
+          ),
+        ),
+        const SizedBox(height: 18),
+        const _SectionLabel('COMMUNICATION PREFERENCES'),
+        const SizedBox(height: 8),
+        if (_loadingPreferences)
+          const Center(child: CircularProgressIndicator())
+        else if (_preferences != null) ...[
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            tileColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+              side: const BorderSide(color: line),
+            ),
+            title: const Text('Email updates'),
+            subtitle: const Text('Offers and news from this venue'),
+            value: _preferences!['emailMarketingOptIn'] == true,
+            onChanged: (value) => _setPreference('emailMarketingOptIn', value),
+          ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            tileColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+              side: const BorderSide(color: line),
+            ),
+            title: const Text('SMS updates'),
+            subtitle: const Text('Messages from this venue'),
+            value: _preferences!['smsMarketingOptIn'] == true,
+            onChanged: (value) => _setPreference('smsMarketingOptIn', value),
+          ),
+        ] else
+          _ErrorPanel(
+            title: 'Preferences unavailable',
+            detail: _error ?? 'The API did not return communication settings.',
+            onRetry: _loadPreferences,
+          ),
+        if (_error != null) ...[
+          const SizedBox(height: 10),
+          _InlineError(_error!),
+        ],
+        const SizedBox(height: 20),
+        OutlinedButton.icon(
+          onPressed: widget.onSignOut,
+          icon: const Icon(Icons.logout),
+          label: const Text('Sign out'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CustomerRowsTab extends StatelessWidget {
+  const _CustomerRowsTab({
+    required this.title,
+    required this.path,
+    required this.session,
+    required this.emptyMessage,
+  });
+
+  final String title;
+  final String path;
+  final MobileSession session;
+  final String emptyMessage;
+
+  @override
+  Widget build(BuildContext context) => ApiRecordsScreen(
+    title: title,
+    path: path,
+    session: session,
+    emptyMessage: emptyMessage,
+  );
+}
+
+class _CustomerSignInPrompt extends StatelessWidget {
+  const _CustomerSignInPrompt({
+    required this.title,
+    required this.detail,
+    required this.onSignIn,
+  });
+
+  final String title;
+  final String detail;
+  final Future<void> Function()? onSignIn;
+
+  @override
+  Widget build(BuildContext context) => _ScrollableMessage(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.person_outline, color: indigo, size: 36),
+        const SizedBox(height: 10),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            color: enamel,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          detail,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Color(0xFF667085), height: 1.5),
+        ),
+        if (onSignIn != null) ...[
+          const SizedBox(height: 16),
+          FilledButton(onPressed: onSignIn, child: const Text('Sign in')),
+        ],
+      ],
+    ),
+  );
+}
+
+class _CustomerNeedsTenant extends StatelessWidget {
+  const _CustomerNeedsTenant({required this.title, required this.detail});
+
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => _ScrollableMessage(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.storefront_outlined, color: indigo, size: 36),
+        const SizedBox(height: 10),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            color: enamel,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          detail,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Color(0xFF667085), height: 1.5),
+        ),
+      ],
+    ),
+  );
+}
+
+class _LabeledField extends StatelessWidget {
+  const _LabeledField({
+    required this.label,
+    required this.controller,
+    this.hint,
+    this.validator,
+    this.keyboardType,
+    this.textInputAction,
+    this.obscureText = false,
+    this.prefixIcon,
+    this.suffix,
+    this.onSubmitted,
+  });
+
+  final String label;
+  final String? hint;
+  final TextEditingController controller;
+  final String? Function(String?)? validator;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final bool obscureText;
+  final IconData? prefixIcon;
+  final Widget? suffix;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => TextFormField(
+    controller: controller,
+    validator: validator,
+    keyboardType: keyboardType,
+    textInputAction: textInputAction,
+    obscureText: obscureText,
+    onFieldSubmitted: onSubmitted,
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: prefixIcon == null ? null : Icon(prefixIcon),
+      suffixIcon: suffix,
+    ),
+  );
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.label);
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    label,
+    style: const TextStyle(
+      color: Color(0xFF58657A),
+      fontSize: 11,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 0.7,
+    ),
+  );
+}
+
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEDF1FF),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(icon, color: indigo, size: 19),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: Color(0xFF667085),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: Color(0xFF667085)),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip(this.status);
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = status.toLowerCase();
+    final Color color;
+    final Color background;
+    if (normalized.contains('cancel') ||
+        normalized.contains('failed') ||
+        normalized.contains('overdue')) {
+      color = const Color(0xFF8B3022);
+      background = const Color(0xFFFDEBE7);
+    } else if (normalized.contains('pending') ||
+        normalized.contains('review') ||
+        normalized.contains('delay')) {
+      color = const Color(0xFF7A5200);
+      background = const Color(0xFFFFF3DD);
+    } else {
+      color = const Color(0xFF17685F);
+      background = const Color(0xFFE6F4F1);
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        status,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _InlineError extends StatelessWidget {
+  const _InlineError(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFDEBE7),
+      border: Border.all(color: const Color(0xFFEDB6AA)),
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Text(
+      message,
+      style: const TextStyle(
+        color: Color(0xFF8B3022),
+        fontSize: 13,
+        height: 1.4,
+      ),
+    ),
+  );
+}
+
+class _ErrorPanel extends StatelessWidget {
+  const _ErrorPanel({required this.title, required this.detail, this.onRetry});
+
+  final String title;
+  final String detail;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: Color(0xFF8B3022),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            detail,
+            style: const TextStyle(
+              color: Color(0xFF58657A),
+              fontSize: 12,
+              height: 1.45,
+            ),
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Try again'),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({
+    required this.icon,
+    required this.title,
+    required this.detail,
+  });
+
+  final IconData icon;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 34, color: indigo),
+      const SizedBox(height: 10),
+      Text(
+        title,
+        style: const TextStyle(
+          color: enamel,
+          fontWeight: FontWeight.w700,
+          fontSize: 16,
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        detail,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: Color(0xFF667085),
+          fontSize: 13,
+          height: 1.45,
+        ),
+      ),
+    ],
+  );
+}
+
+class _ScrollableMessage extends StatelessWidget {
+  const _ScrollableMessage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        child: Center(
+          child: Padding(padding: const EdgeInsets.all(24), child: child),
+        ),
+      ),
+    ),
+  );
+}
+
+String _todayLabel() {
+  final now = DateTime.now();
+  const days = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  return '${days[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}';
+}
+
+String? _stringValue(dynamic row, List<String> keys) {
+  if (row is! Map) return null;
+  for (final key in keys) {
+    final value = row[key];
+    if (value != null && value.toString().trim().isNotEmpty) {
+      return value.toString();
+    }
+  }
+  return null;
+}
+
+String _label(String key) {
+  final spaced = key.replaceAllMapped(
+    RegExp(r'([a-z0-9])([A-Z])'),
+    (match) => '${match[1]} ${match[2]}',
+  );
+  return spaced[0].toUpperCase() + spaced.substring(1);
+}
+
+String _displayValue(dynamic value) {
+  if (value is DateTime) return value.toLocal().toString();
+  if (value is String && DateTime.tryParse(value) != null) {
+    return DateTime.parse(value).toLocal().toString();
+  }
+  if (value is bool) return value ? 'Yes' : 'No';
+  return value.toString();
+}
+
+void _showMessage(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}

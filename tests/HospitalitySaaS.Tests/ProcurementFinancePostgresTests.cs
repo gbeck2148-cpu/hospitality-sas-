@@ -32,6 +32,7 @@ public sealed class ProcurementFinancePostgresTests
         var venueId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var inventoryItemId = Guid.NewGuid();
+        var inventoryLocationId = Guid.NewGuid();
         var inventoryAccountId = Guid.NewGuid();
         var grniAccountId = Guid.NewGuid();
         var priceVarianceAccountId = Guid.NewGuid();
@@ -62,11 +63,16 @@ public sealed class ProcurementFinancePostgresTests
                     VALUES (@tenantId, 'Procurement finance test', @subdomain, 'USA', 'USD', 'UTC');
                     INSERT INTO venues (id, tenant_id, name, venue_type)
                     VALUES (@venueId, @tenantId, 'Test venue', 'Restaurant');
+                    INSERT INTO inventory_locations (id, tenant_id, venue_id, name, code, is_default)
+                    VALUES (@inventoryLocationId, @tenantId, @venueId, 'Main store', 'MAIN', TRUE);
                     INSERT INTO suppliers (id, tenant_id, name, withholding_tax_rate)
                     VALUES (@supplierId, @tenantId, 'Test supplier', 10);
                     INSERT INTO inventory_items
                         (id, tenant_id, venue_id, name, unit, current_quantity, reorder_threshold)
                     VALUES (@itemId, @tenantId, @venueId, 'Test stock', 'Each', 3, 0);
+                    INSERT INTO inventory_balances
+                        (tenant_id, inventory_item_id, location_id, quantity)
+                    VALUES (@tenantId, @itemId, @inventoryLocationId, 3);
                     INSERT INTO chart_of_accounts
                         (id, tenant_id, code, name, account_type, normal_balance)
                     VALUES
@@ -105,6 +111,7 @@ public sealed class ProcurementFinancePostgresTests
                 command.Parameters.AddWithValue("venueId", venueId);
                 command.Parameters.AddWithValue("supplierId", supplierId);
                 command.Parameters.AddWithValue("itemId", inventoryItemId);
+                command.Parameters.AddWithValue("inventoryLocationId", inventoryLocationId);
                 command.Parameters.AddWithValue("inventoryAccountId", inventoryAccountId);
                 command.Parameters.AddWithValue("grniAccountId", grniAccountId);
                 command.Parameters.AddWithValue("priceVarianceAccountId", priceVarianceAccountId);
@@ -1009,8 +1016,26 @@ public sealed class ProcurementFinancePostgresTests
                         null),
                     CancellationToken.None);
                 Assert.True(nextPeriod.Success, nextPeriod.Error);
-                Assert.True((await financeService.ClosePeriodAsync(
-                    nextPeriod.Id!.Value, actorId, CancellationToken.None)).Success);
+                await using (var reconciliationConnection = new NpgsqlConnection(connectionString))
+                {
+                    await reconciliationConnection.OpenAsync();
+                    await using var reconciliationCommand = new NpgsqlCommand("""
+                        INSERT INTO control_account_reconciliations
+                            (id, tenant_id, reconciliation_type, venue_id, as_of_date, currency_code,
+                             status, created_by_user_id, created_at)
+                        SELECT gen_random_uuid(), @tenantId, required_type, NULL, @periodEnd,
+                               'USD', 'SignedOff', @actorId, NOW()
+                        FROM unnest(ARRAY['AR','Inventory','PayrollLiability','Deposits','ProviderSettlement']::text[]) AS required_type
+                        ON CONFLICT DO NOTHING;
+                        """, reconciliationConnection);
+                    reconciliationCommand.Parameters.AddWithValue("tenantId", tenantId);
+                    reconciliationCommand.Parameters.AddWithValue("periodEnd", new DateOnly(2101, 12, 31));
+                    reconciliationCommand.Parameters.AddWithValue("actorId", actorId);
+                    await reconciliationCommand.ExecuteNonQueryAsync();
+                }
+                var closePeriod = await financeService.ClosePeriodAsync(
+                    nextPeriod.Id!.Value, actorId, CancellationToken.None);
+                Assert.True(closePeriod.Success, closePeriod.Error);
                 Assert.True((await financeService.LockPeriodAsync(
                     nextPeriod.Id.Value, actorId, CancellationToken.None)).Success);
                 Assert.True((await financeService.ReopenPeriodAsync(
@@ -1044,6 +1069,7 @@ public sealed class ProcurementFinancePostgresTests
                 "ALTER TABLE ap_invoice_lines DISABLE TRIGGER USER",
                 "ALTER TABLE purchase_order_receipt_lines DISABLE TRIGGER USER",
                 "ALTER TABLE purchase_order_receipts DISABLE TRIGGER USER",
+                "ALTER TABLE inventory_cost_transactions DISABLE TRIGGER USER",
                 "ALTER TABLE stock_movements DISABLE TRIGGER USER",
                 "ALTER TABLE ap_invoices DISABLE TRIGGER USER",
                 "ALTER TABLE journal_entries DISABLE TRIGGER USER",
@@ -1083,10 +1109,12 @@ public sealed class ProcurementFinancePostgresTests
                 "DELETE FROM ap_invoice_lines WHERE tenant_id = @tenantId",
                 "DELETE FROM purchase_order_receipt_lines WHERE tenant_id = @tenantId",
                 "DELETE FROM purchase_order_receipts WHERE tenant_id = @tenantId",
+                "DELETE FROM inventory_cost_transactions WHERE tenant_id = @tenantId",
                 "DELETE FROM stock_movements WHERE tenant_id = @tenantId",
                 "DELETE FROM procurement_account_mappings WHERE tenant_id = @tenantId",
                 "DELETE FROM tenant_payment_gateway_configs WHERE tenant_id = @tenantId",
                 "DELETE FROM ap_invoices WHERE tenant_id = @tenantId",
+                "DELETE FROM accounting_posting_requests WHERE tenant_id = @tenantId",
                 "DELETE FROM journal_entries WHERE tenant_id = @tenantId",
                 "DELETE FROM procurement_approval_decisions WHERE tenant_id = @tenantId",
                 "DELETE FROM procurement_approval_requests WHERE tenant_id = @tenantId",
@@ -1116,6 +1144,7 @@ public sealed class ProcurementFinancePostgresTests
                          "ledger_health_runs", "ap_subledger_movements", "ar_receipts", "ap_payments",
                          "bank_transactions", "bank_reconciliations", "ar_invoices", "ap_invoice_match_exceptions",
                          "ap_invoice_lines", "purchase_order_receipt_lines", "purchase_order_receipts",
+                         "inventory_cost_transactions",
                          "stock_movements", "ap_invoices", "journal_entries", "journal_lines", "suppliers",
                          "purchase_orders", "purchase_order_lines", "purchase_order_amendments",
                          "purchase_order_commitments", "supplier_payment_beneficiaries",

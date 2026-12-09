@@ -43,7 +43,7 @@ export function InventoryPage() {
   const [countNotes, setCountNotes] = useState('');
   const [blindCount, setBlindCount] = useState(false);
   const [scheduledFor, setScheduledFor] = useState('');
-  const [costTab, setCostTab] = useState<'valuation' | 'cogs' | 'margins' | 'expiry'>('valuation');
+  const [costTab, setCostTab] = useState<'valuation' | 'cogs' | 'margins' | 'expiry' | 'transfers' | 'purchasing'>('valuation');
   const [fromDate, setFromDate] = useState(() => {
     const date = new Date();
     date.setUTCDate(date.getUTCDate() - 30);
@@ -84,6 +84,16 @@ export function InventoryPage() {
   const expiry = useApi(
     () => venueId ? inventoryApi.getExpiryLots(venueId, 14) : Promise.resolve(null),
     [venueId],
+    !!venueId,
+  );
+  const transferReport = useApi(
+    () => venueId ? inventoryApi.getTransferReport(fromDate, toDate, venueId) : Promise.resolve(null),
+    [venueId, fromDate, toDate],
+    !!venueId,
+  );
+  const purchasingReport = useApi(
+    () => venueId ? inventoryApi.getPurchasingReport(fromDate, toDate, venueId) : Promise.resolve(null),
+    [venueId, fromDate, toDate],
     !!venueId,
   );
 
@@ -327,10 +337,10 @@ export function InventoryPage() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 id="cost-control-heading" className="text-lg font-semibold text-gray-900">Cost control</h2>
-              <p className="text-sm text-gray-500">Valuation, COGS, menu margin, and expiry views for this venue.</p>
+              <p className="text-sm text-gray-500">Valuation, COGS, menu margin, expiry, transfer, and purchasing views for this venue.</p>
             </div>
             <div className="flex flex-wrap gap-1 rounded-lg bg-gray-100 p-1" role="tablist" aria-label="Cost control reports">
-              {(['valuation', 'cogs', 'margins', 'expiry'] as const).map(tab => (
+              {(['valuation', 'cogs', 'margins', 'expiry', 'transfers', 'purchasing'] as const).map(tab => (
                 <button
                   key={tab}
                   type="button"
@@ -410,6 +420,58 @@ export function InventoryPage() {
                 ))}
               </div>
             ) : <p className="mt-4 text-sm text-gray-500">No lots expire within 14 days.</p>
+          )}
+
+          {costTab === 'transfers' && (
+            transferReport.loading ? <div className="mt-4"><LoadingSpinner message="Loading transfer report..." /></div> :
+            transferReport.error ? <div className="mt-4"><ErrorBanner error={transferReport.error} onRetry={transferReport.refresh} /></div> :
+            transferReport.data ? (
+              <div className="mt-4 space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  <input type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} className="input-field" aria-label="Transfer report from date" />
+                  <input type="date" value={toDate} onChange={event => setToDate(event.target.value)} className="input-field" aria-label="Transfer report to date" />
+                </div>
+                <p className="text-sm text-gray-600">
+                  {transferReport.data.totals?.transferCount ?? 0} transfers · received value {transferReport.data.totals?.receivedValue?.toLocaleString() ?? '0'} · variance {transferReport.data.totals?.varianceQuantity?.toLocaleString() ?? '0'}
+                </p>
+                {(transferReport.data.transfers ?? []).length === 0 ? <p className="text-sm text-gray-500">No transfers in this period.</p> : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead><tr className="border-b text-left text-gray-500"><th className="py-2">Status</th><th>From</th><th>To</th><th>Dispatched</th><th>Received</th><th>Variance</th><th>Value</th></tr></thead>
+                      <tbody className="divide-y">{transferReport.data.transfers.map((transfer: any) => (
+                        <tr key={transfer.id}><td className="py-2">{transfer.status}</td><td>{transfer.sourceLocation ?? '—'}</td><td>{transfer.destinationLocation ?? '—'}</td><td>{transfer.dispatchedQuantity}</td><td>{transfer.receivedQuantity}</td><td>{transfer.varianceQuantity}</td><td>{transfer.receivedValue?.toLocaleString()}</td></tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ) : <p className="mt-4 text-sm text-gray-500">No transfer report data.</p>
+          )}
+
+          {costTab === 'purchasing' && (
+            purchasingReport.loading ? <div className="mt-4"><LoadingSpinner message="Loading purchasing report..." /></div> :
+            purchasingReport.error ? <div className="mt-4"><ErrorBanner error={purchasingReport.error} onRetry={purchasingReport.refresh} /></div> :
+            purchasingReport.data ? (
+              <div className="mt-4 space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  <input type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} className="input-field" aria-label="Purchasing report from date" />
+                  <input type="date" value={toDate} onChange={event => setToDate(event.target.value)} className="input-field" aria-label="Purchasing report to date" />
+                </div>
+                <p className="text-sm text-gray-600">
+                  {purchasingReport.data.totals?.requisitionCount ?? 0} requisitions · {purchasingReport.data.totals?.draftCount ?? 0} drafts · estimated total {purchasingReport.data.totals?.estimatedTotal?.toLocaleString() ?? '0'}
+                </p>
+                {(purchasingReport.data.requisitions ?? []).length === 0 ? <p className="text-sm text-gray-500">No requisitions in this period.</p> : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead><tr className="border-b text-left text-gray-500"><th className="py-2">Requisition</th><th>Status</th><th>Lines</th><th>Currency</th><th>Estimate</th></tr></thead>
+                      <tbody className="divide-y">{purchasingReport.data.requisitions.map((requisition: any) => (
+                        <tr key={requisition.id}><td className="py-2">{requisition.title}</td><td>{requisition.status}</td><td>{requisition.lineCount}</td><td>{requisition.currencyCode}</td><td>{requisition.estimatedTotal?.toLocaleString()}</td></tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ) : <p className="mt-4 text-sm text-gray-500">No purchasing report data.</p>
           )}
         </section>
       )}

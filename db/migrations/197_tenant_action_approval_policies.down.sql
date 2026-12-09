@@ -1,0 +1,2 @@
+DROP TRIGGER IF EXISTS trg_audit_tenant_action_approval_policies ON tenant_action_approval_policies;
+DROP TABLE IF EXISTS tenant_action_approval_policies;

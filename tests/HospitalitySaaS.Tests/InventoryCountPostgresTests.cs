@@ -22,6 +22,194 @@ public sealed class InventoryPostgresFactAttribute : FactAttribute
 public sealed class InventoryCountPostgresTests
 {
     [InventoryPostgresFact]
+    public async Task FullCostControlScenarioReconcilesInventoryAndCogsToLedger()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("INVENTORY_TEST_CONNECTION_STRING")!;
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        var tenantId = Guid.NewGuid();
+        var venueId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var inventoryAccountId = Guid.NewGuid();
+        var cogsAccountId = Guid.NewGuid();
+        var offsetAccountId = Guid.NewGuid();
+        var feeAccountId = Guid.NewGuid();
+        var refundAccountId = Guid.NewGuid();
+        var collectionAssetId = Guid.NewGuid();
+        var payoutAssetId = Guid.NewGuid();
+        var openingJournalId = Guid.NewGuid();
+        var receiptJournalId = Guid.NewGuid();
+        var cogsJournalId = Guid.NewGuid();
+        var subdomain = $"full-reconcile-{Guid.NewGuid():N}";
+
+        await using var seed = new NpgsqlCommand("""
+            INSERT INTO tenants (id, name, subdomain, country_code, currency_code, timezone)
+            VALUES (@tenantId, 'Full cost reconciliation', @subdomain, 'USA', 'USD', 'UTC');
+            INSERT INTO venues (id, tenant_id, name, venue_type)
+            VALUES (@venueId, @tenantId, 'Reconciliation venue', 'Restaurant');
+            INSERT INTO inventory_locations
+                (id, tenant_id, venue_id, name, code, is_default)
+            VALUES (@locationId, @tenantId, @venueId, 'Main store', 'MAIN', TRUE);
+            INSERT INTO accounting_periods
+                (tenant_id, venue_id, period_start, period_end, status)
+            VALUES (@tenantId, @venueId, '2000-01-01', '2100-12-31', 'Open');
+            INSERT INTO inventory_items
+                (id, tenant_id, venue_id, name, unit, base_unit_code,
+                 current_quantity, reorder_threshold, unit_cost)
+            VALUES (@itemId, @tenantId, @venueId, 'Reconciled item', 'Each', 'Each', 12, 0, 6);
+            INSERT INTO inventory_balances
+                (tenant_id, inventory_item_id, location_id, quantity)
+            VALUES (@tenantId, @itemId, @locationId, 12);
+            INSERT INTO inventory_cost_settings (tenant_id, valuation_method)
+            VALUES (@tenantId, 'WeightedAverage');
+            INSERT INTO inventory_categories (tenant_id, venue_id, name)
+            VALUES (@tenantId, @venueId, 'Test food')
+            RETURNING id;
+            """, connection);
+        seed.Parameters.AddWithValue("tenantId", tenantId);
+        seed.Parameters.AddWithValue("subdomain", subdomain);
+        seed.Parameters.AddWithValue("venueId", venueId);
+        seed.Parameters.AddWithValue("itemId", itemId);
+        seed.Parameters.AddWithValue("locationId", locationId);
+        var categoryId = await seed.ExecuteScalarAsync();
+        if (categoryId is not Guid resolvedCategoryId)
+            throw new InvalidOperationException("Could not seed reconciliation category.");
+
+        await using var setup = new NpgsqlCommand("""
+            UPDATE inventory_items SET inventory_category_id = @categoryId
+            WHERE tenant_id = @tenantId AND id = @itemId;
+            INSERT INTO inventory_cost_layers
+                (tenant_id, inventory_item_id, location_id, lot_id, source_type,
+                 original_quantity, remaining_quantity, unit_cost, landed_cost)
+            VALUES (@tenantId, @itemId, @locationId, NULL, 'opening_balance', 10, 4, 5.6000, 0),
+                   (@tenantId, @itemId, @locationId, NULL, 'goods_receipt', 10, 11, 6, 0);
+            INSERT INTO inventory_cost_transactions
+                (tenant_id, inventory_item_id, location_id, source_type, source_id,
+                 quantity_delta, value_delta, unit_cost, created_at)
+            VALUES
+                (@tenantId, @itemId, @locationId, 'goods_receipt', gen_random_uuid(), 10, 60, 6, NOW()),
+                (@tenantId, @itemId, @locationId, 'pos_sale', gen_random_uuid(), -4, -20, 5, NOW()),
+                (@tenantId, @itemId, @locationId, 'waste_writeoff', gen_random_uuid(), -2, -12, 6, NOW()),
+                (@tenantId, @itemId, @locationId, 'stock_adjustment', gen_random_uuid(), -2, -12, 6, NOW());
+            INSERT INTO chart_of_accounts
+                (id, tenant_id, venue_id, code, name, account_type, normal_balance)
+            VALUES
+                (@inventoryAccountId, @tenantId, NULL, 'FULL-INVENTORY', 'Inventory control', 'Asset', 'Debit'),
+                (@cogsAccountId, @tenantId, NULL, 'FULL-COGS', 'Cost of goods sold', 'Expense', 'Debit'),
+                (@offsetAccountId, @tenantId, NULL, 'FULL-OFFSET', 'Inventory offset', 'Liability', 'Credit'),
+                (@feeAccountId, @tenantId, NULL, 'FULL-FEE', 'Provider fee', 'Expense', 'Debit'),
+                (@refundAccountId, @tenantId, NULL, 'FULL-REFUND', 'Refund expense', 'Expense', 'Debit'),
+                (@collectionAssetId, @tenantId, NULL, 'FULL-COLLECTION', 'Collection asset', 'Asset', 'Debit'),
+                (@payoutAssetId, @tenantId, NULL, 'FULL-PAYOUT', 'Payout asset', 'Asset', 'Debit');
+            INSERT INTO tenant_payment_account_mappings
+                (tenant_id, collection_asset_account_id, collection_counter_account_id,
+                 payout_asset_account_id, payout_counter_account_id, refund_account_id,
+                 provider_fee_expense_account_id, inventory_asset_account_id, cost_of_goods_sold_account_id)
+            VALUES (@tenantId, @collectionAssetId, @offsetAccountId,
+                    @payoutAssetId, @offsetAccountId, @refundAccountId,
+                    @feeAccountId, @inventoryAccountId, @cogsAccountId);
+            INSERT INTO journal_entries
+                (id, tenant_id, venue_id, journal_date, source_type, description, status, posted_at)
+            VALUES
+                (@openingJournalId, @tenantId, @venueId, CURRENT_DATE - 2, 'opening_inventory', 'Opening stock', 'Draft', NULL),
+                (@receiptJournalId, @tenantId, @venueId, CURRENT_DATE - 1, 'goods_receipt', 'Goods receipt', 'Draft', NULL),
+                (@cogsJournalId, @tenantId, @venueId, CURRENT_DATE, 'inventory_activity', 'POS waste transfer count', 'Draft', NULL);
+            INSERT INTO journal_lines
+                (tenant_id, journal_entry_id, account_id, debit, credit)
+            VALUES
+                (@tenantId, @openingJournalId, @inventoryAccountId, 56, 0),
+                (@tenantId, @openingJournalId, @offsetAccountId, 0, 56),
+                (@tenantId, @receiptJournalId, @inventoryAccountId, 60, 0),
+                (@tenantId, @receiptJournalId, @offsetAccountId, 0, 60),
+                (@tenantId, @cogsJournalId, @cogsAccountId, 44, 0),
+                (@tenantId, @cogsJournalId, @inventoryAccountId, 0, 44);
+            UPDATE journal_entries
+            SET status = 'Posted', posted_at = NOW()
+            WHERE id IN (@openingJournalId, @receiptJournalId, @cogsJournalId)
+              AND tenant_id = @tenantId;
+            """, connection);
+        setup.Parameters.AddWithValue("tenantId", tenantId);
+        setup.Parameters.AddWithValue("venueId", venueId);
+        setup.Parameters.AddWithValue("itemId", itemId);
+        setup.Parameters.AddWithValue("locationId", locationId);
+        setup.Parameters.AddWithValue("categoryId", resolvedCategoryId);
+        setup.Parameters.AddWithValue("inventoryAccountId", inventoryAccountId);
+        setup.Parameters.AddWithValue("cogsAccountId", cogsAccountId);
+        setup.Parameters.AddWithValue("offsetAccountId", offsetAccountId);
+        setup.Parameters.AddWithValue("feeAccountId", feeAccountId);
+        setup.Parameters.AddWithValue("refundAccountId", refundAccountId);
+        setup.Parameters.AddWithValue("collectionAssetId", collectionAssetId);
+        setup.Parameters.AddWithValue("payoutAssetId", payoutAssetId);
+        setup.Parameters.AddWithValue("openingJournalId", openingJournalId);
+        setup.Parameters.AddWithValue("receiptJournalId", receiptJournalId);
+        setup.Parameters.AddWithValue("cogsJournalId", cogsJournalId);
+        await setup.ExecuteNonQueryAsync();
+
+        await using var reconciliation = new NpgsqlCommand("""
+            WITH activity AS (
+                SELECT
+                    COALESCE(SUM(CASE WHEN source_type = 'goods_receipt' THEN value_delta ELSE 0 END), 0) purchases,
+                    COALESCE(SUM(CASE WHEN source_type = 'pos_sale' THEN -value_delta ELSE 0 END), 0) pos_cogs,
+                    COALESCE(SUM(CASE WHEN source_type = 'waste_writeoff' THEN -value_delta ELSE 0 END), 0) waste_cogs,
+                    COALESCE(SUM(CASE WHEN source_type = 'stock_adjustment' THEN -value_delta ELSE 0 END), 0) count_cogs
+                FROM inventory_cost_transactions
+                WHERE tenant_id = @tenantId
+                  AND inventory_item_id = @itemId
+                  AND created_at::date = CURRENT_DATE
+            ),
+            balances AS (
+                SELECT COALESCE(SUM(balance.quantity * item.unit_cost), 0) closing_stock
+                FROM inventory_balances balance
+                JOIN inventory_items item ON item.id = balance.inventory_item_id
+                WHERE balance.tenant_id = @tenantId
+                  AND balance.location_id = @locationId
+            )
+            SELECT
+                56 + activity.purchases - balances.closing_stock AS formula_cogs,
+                activity.pos_cogs + activity.waste_cogs + activity.count_cogs AS theoretical_and_variance_cogs,
+                COALESCE((
+                    SELECT SUM(line.debit - line.credit)
+                    FROM journal_lines line
+                    JOIN journal_entries entry ON entry.id = line.journal_entry_id
+                    WHERE entry.tenant_id = @tenantId
+                      AND entry.status = 'Posted'
+                      AND entry.venue_id = @venueId
+                      AND line.account_id = @cogsAccountId
+                      AND entry.journal_date <= CURRENT_DATE
+                ), 0) ledger_cogs
+            FROM activity CROSS JOIN balances;
+            """, connection);
+        reconciliation.Parameters.AddWithValue("tenantId", tenantId);
+        reconciliation.Parameters.AddWithValue("itemId", itemId);
+        reconciliation.Parameters.AddWithValue("locationId", locationId);
+        reconciliation.Parameters.AddWithValue("venueId", venueId);
+        reconciliation.Parameters.AddWithValue("cogsAccountId", cogsAccountId);
+        await using var reader = await reconciliation.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        var formulaCogs = reader.GetDecimal(0);
+        var theoreticalCogs = reader.GetDecimal(1);
+        var ledgerCogs = reader.GetDecimal(2);
+        Assert.Equal(44m, formulaCogs);
+        Assert.Equal(44m, theoreticalCogs);
+        Assert.Equal(44m, ledgerCogs);
+        Assert.Equal(formulaCogs, ledgerCogs);
+        await reader.DisposeAsync();
+
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using (var disable = new NpgsqlCommand(
+            "SET LOCAL session_replication_role = replica", connection, transaction))
+            await disable.ExecuteNonQueryAsync();
+        await using (var cleanup = new NpgsqlCommand(
+            "DELETE FROM tenants WHERE id = @tenantId", connection, transaction))
+        {
+            cleanup.Parameters.AddWithValue("tenantId", tenantId);
+            await cleanup.ExecuteNonQueryAsync();
+        }
+        await transaction.CommitAsync();
+    }
+
+    [InventoryPostgresFact]
     public async Task ValuationBalancesReconcileToInventoryControlAccount()
     {
         var connectionString = Environment.GetEnvironmentVariable("INVENTORY_TEST_CONNECTION_STRING")!;

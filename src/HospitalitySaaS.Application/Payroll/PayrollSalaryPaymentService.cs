@@ -427,7 +427,7 @@ public class PayrollSalaryPaymentService
         var byId = payoutIds.Length == 0
             ? new Dictionary<Guid, TenantPaymentPayout>()
             : await _db.Set<TenantPaymentPayout>().AsNoTracking()
-                .Where(item => item.TenantId == tenantId && payoutIds.Contains(item.Id))
+                .Where(item => item.TenantId == tenantId && payoutIds.Any(id => id == item.Id))
                 .ToDictionaryAsync(item => item.Id, ct);
 
         var fallbackKeys = new List<Guid>();
@@ -443,7 +443,7 @@ public class PayrollSalaryPaymentService
         var byKey = fallbackKeys.Count == 0
             ? new Dictionary<Guid, TenantPaymentPayout>()
             : await _db.Set<TenantPaymentPayout>().AsNoTracking()
-                .Where(item => item.TenantId == tenantId && fallbackKeys.Contains(item.IdempotencyKey))
+                .Where(item => item.TenantId == tenantId && fallbackKeys.Any(key => key == item.IdempotencyKey))
                 .ToDictionaryAsync(item => item.IdempotencyKey, ct);
 
         var result = new Dictionary<Guid, TenantPaymentPayout>();

@@ -150,7 +150,7 @@ public sealed class FinanceStatementService
         var (compareFrom, compareTo) = ComparisonRange(fromDate, toDate, comparativeFrom, comparativeTo);
         var current = await GetTotalsAsync(fromDate, toDate, venueId, ct);
         var comparative = await GetTotalsAsync(compareFrom, compareTo, venueId, ct);
-        var accounts = current.Keys.Union(comparative.Keys).ToArray();
+        var accounts = current.Keys.Union(comparative.Keys).ToList();
         var metadata = await _db.ChartOfAccounts.AsNoTracking()
             .Where(account => accounts.Contains(account.Id))
             .ToDictionaryAsync(account => account.Id, ct);
@@ -308,7 +308,7 @@ public sealed class FinanceStatementService
                 where line.AccountId == accountId &&
                       entry.Status == "Posted" &&
                       entry.JournalDate < fromDate &&
-                      (venueId == null || entry.VenueId == venueId)
+                      (venueId == null || (line.VenueId ?? entry.VenueId) == venueId)
                 group line by line.AccountId into accountGroup
                 select new { Debit = accountGroup.Sum(line => line.Debit), Credit = accountGroup.Sum(line => line.Credit) })
             .FirstOrDefaultAsync(ct);
@@ -322,7 +322,7 @@ public sealed class FinanceStatementService
                       entry.Status == "Posted" &&
                       entry.JournalDate >= fromDate &&
                       entry.JournalDate <= toDate &&
-                      (venueId == null || entry.VenueId == venueId)
+                      (venueId == null || (line.VenueId ?? entry.VenueId) == venueId)
                 orderby entry.JournalDate, entry.CreatedAt, line.Id
                 select new GeneralLedgerDetailLine(
                     entry.Id,
@@ -357,7 +357,7 @@ public sealed class FinanceStatementService
                 where entry.Status == "Posted" &&
                       entry.JournalDate >= fromDate &&
                       entry.JournalDate <= toDate &&
-                      (venueId == null || entry.VenueId == venueId)
+                      (venueId == null || (line.VenueId ?? entry.VenueId) == venueId)
                 group line by line.AccountId into accountGroup
                 select new
                 {
@@ -376,7 +376,7 @@ public sealed class FinanceStatementService
                 join entry in _db.JournalEntries.AsNoTracking() on line.JournalEntryId equals entry.Id
                 where entry.Status == "Posted" &&
                       entry.JournalDate <= asOf &&
-                      (venueId == null || entry.VenueId == venueId)
+                      (venueId == null || (line.VenueId ?? entry.VenueId) == venueId)
                 group line by line.AccountId into accountGroup
                 select new
                 {
@@ -474,7 +474,7 @@ public sealed class FinanceStatementService
                       entry.Status == "Posted" &&
                       entry.JournalDate >= fromDate &&
                       entry.JournalDate <= toDate &&
-                      (venueId == null || entry.VenueId == venueId)
+                      (venueId == null || (line.VenueId ?? entry.VenueId) == venueId)
                 select line.Debit - line.Credit)
             .SumAsync(ct);
         return new CashFlowCalculation(

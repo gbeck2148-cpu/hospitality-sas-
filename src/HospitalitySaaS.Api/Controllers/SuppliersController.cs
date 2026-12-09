@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using HospitalitySaaS.Api.Security;
 using System.Security.Claims;
+using System.Text.Json;
+using HospitalitySaaS.Application.Automations;
 
 namespace HospitalitySaaS.Api.Controllers;
 
@@ -36,7 +38,7 @@ public record SubmitSupplierBeneficiaryChangeDto(
     string? AccountNumber,
     string? CurrencyCode,
     bool IsActive = true);
-public record DecideSupplierBeneficiaryChangeDto(string Decision, string? Reason);
+public record DecideSupplierBeneficiaryChangeDto(string Decision, string? Reason, Guid? ProposalId);
 
 public record CreatePurchaseOrderDto(
     Guid VenueId, Guid SupplierId, DateTimeOffset ExpectedDeliveryDate, string? Notes,
@@ -99,6 +101,7 @@ public class SuppliersController : ControllerBase
     private readonly SupplierBeneficiaryService _beneficiaryService;
     private readonly ProcurementWorkflowService _procurementWorkflow;
     private readonly GoodsReceiptService _goodsReceiptService;
+    private readonly AutomationService _automations;
 
     public SuppliersController(
         AppDbContext db,
@@ -106,7 +109,8 @@ public class SuppliersController : ControllerBase
         SupplierService service,
         SupplierBeneficiaryService beneficiaryService,
         ProcurementWorkflowService procurementWorkflow,
-        GoodsReceiptService goodsReceiptService)
+        GoodsReceiptService goodsReceiptService,
+        AutomationService automations)
     {
         _db = db;
         _tenantContext = tenantContext;
@@ -114,6 +118,7 @@ public class SuppliersController : ControllerBase
         _beneficiaryService = beneficiaryService;
         _procurementWorkflow = procurementWorkflow;
         _goodsReceiptService = goodsReceiptService;
+        _automations = automations;
     }
 
     // ─── Suppliers ──────────────────────────────────────────────────
@@ -246,9 +251,23 @@ public class SuppliersController : ControllerBase
         var actorId = CurrentActorId();
         if (actorId is null)
             return Unauthorized(new { error = "An authenticated user ID is required." });
+        if (dto.ProposalId is not Guid proposalId)
+            return Conflict(new { error = "A proposal ID is required to change supplier bank details." });
+        var gate = await _automations.ValidateHumanApprovalGateAsync(
+            proposalId, actorId.Value, "SupplierBankChange", null, null, null, ct);
+        if (!gate.Success)
+            return Conflict(new { error = gate.Error });
 
         var result = await _beneficiaryService.DecideChangeAsync(
             id, actorId.Value, dto.Decision, dto.Reason, ct);
+        if (result.Success)
+            await _automations.ExecuteApprovedProposalAsync(
+                proposalId,
+                actorId.Value,
+                new ExecuteErpProposalRequest(
+                    "SupplierBeneficiaryChange", id, null, null,
+                    JsonSerializer.Serialize(new { decision = dto.Decision })),
+                ct);
         return result.Success
             ? Ok(new { id = result.Id, alreadyApplied = result.AlreadyApplied })
             : result.Error == "Beneficiary change request not found."

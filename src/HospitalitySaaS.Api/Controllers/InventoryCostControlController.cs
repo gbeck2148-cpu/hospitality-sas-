@@ -1,13 +1,18 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using HospitalitySaaS.Application.Inventory;
 using HospitalitySaaS.Application.Finance;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
 using HospitalitySaaS.Infrastructure.Tenancy;
+using HospitalitySaaS.Api.Storefront;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using HospitalitySaaS.Api.Security;
+using HospitalitySaaS.Application.Automations;
 
 namespace HospitalitySaaS.Api.Controllers;
 
@@ -45,6 +50,8 @@ public sealed record CreateInventoryTransferDto(
     IReadOnlyList<InventoryTransferLineInput> Lines);
 public sealed record ReceiveInventoryTransferDto(IReadOnlyList<InventoryTransferReceiptLineInput> Lines);
 public sealed record InventoryTransferReceiptLineInput(Guid InventoryTransferLineId, decimal ReceivedQuantity, string? VarianceReason = null);
+public sealed record ApplyMenuPriceDto(decimal ProposedPrice);
+public sealed record ReverseInventoryDocumentDto(string Reason);
 
 [ApiController]
 [Route("api/v1/inventory-cost-control")]
@@ -55,21 +62,30 @@ public sealed class InventoryCostControlController : ControllerBase
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
     private readonly RecipeCostingService _recipeCosting;
+    private readonly InventoryActionIdempotencyService _idempotency;
     private readonly InventoryService _inventory;
     private readonly IPostingService _postingService;
+    private readonly StorefrontChannelSyncService _channelSync;
+    private readonly AutomationService? _automations;
 
     public InventoryCostControlController(
         AppDbContext db,
         ITenantContext tenantContext,
         RecipeCostingService recipeCosting,
+        InventoryActionIdempotencyService idempotency,
         InventoryService inventory,
-        IPostingService postingService)
+        IPostingService postingService,
+        StorefrontChannelSyncService channelSync,
+        AutomationService? automations = null)
     {
         _db = db;
         _tenantContext = tenantContext;
         _recipeCosting = recipeCosting;
+        _idempotency = idempotency;
         _inventory = inventory;
         _postingService = postingService;
+        _channelSync = channelSync;
+        _automations = automations;
     }
 
     [HttpGet("valuation-method")]
@@ -109,7 +125,7 @@ public sealed class InventoryCostControlController : ControllerBase
         var layerValues = new Dictionary<(Guid ItemId, Guid LocationId), decimal>();
         if (method == "FIFO")
         {
-            var itemIds = balances.Select(balance => balance.Id).Distinct().ToArray();
+            var itemIds = balances.Select(balance => balance.Id).Distinct().ToList();
             var layers = await _db.InventoryCostLayers.AsNoTracking()
                 .Where(layer => itemIds.Contains(layer.InventoryItemId) && layer.RemainingQuantity > 0)
                 .Select(layer => new
@@ -231,6 +247,22 @@ public sealed class InventoryCostControlController : ControllerBase
         return Ok(new { alerts = lots, fefoSuggestions = fefo });
     }
 
+    [HttpGet("locations")]
+    public async Task<IActionResult> GetLocations([FromQuery] Guid? venueId, CancellationToken ct)
+    {
+        if (venueId == Guid.Empty)
+            return BadRequest(new { error = "Venue ID cannot be empty." });
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return BadRequest(new { error = "No tenant resolved for this request." });
+        var locations = await _db.InventoryLocations.AsNoTracking()
+            .Where(location => location.TenantId == tenantId &&
+                (venueId == null || location.VenueId == venueId) && location.IsActive)
+            .OrderBy(location => location.Name)
+            .Select(location => new { location.Id, location.VenueId, location.Name, location.Code })
+            .ToListAsync(ct);
+        return Ok(locations);
+    }
+
     [HttpGet("reports/cogs")]
     public async Task<IActionResult> GetCogsReport(
         [FromQuery] DateOnly fromDate,
@@ -259,7 +291,7 @@ public sealed class InventoryCostControlController : ControllerBase
                 item.CurrentQuantity
             })
             .ToListAsync(ct);
-        var itemIds = items.Select(item => item.Id).ToArray();
+        var itemIds = items.Select(item => item.Id).ToList();
         var currentValueByItem = items.ToDictionary(
             item => item.Id,
             item => item.CurrentQuantity * (item.UnitCost ?? 0m));
@@ -285,12 +317,50 @@ public sealed class InventoryCostControlController : ControllerBase
             .Where(entry => itemIds.Contains(entry.InventoryItemId))
             .Select(entry => new
             {
+                entry.Id,
                 entry.InventoryItemId,
                 entry.SourceType,
+                entry.QuantityDelta,
                 entry.ValueDelta,
+                entry.UnitCost,
                 entry.CreatedAt
             })
             .ToListAsync(ct);
+        var periodReceipts = transactions
+            .Where(entry => entry.SourceType == "goods_receipt" && entry.QuantityDelta > 0 &&
+                entry.CreatedAt >= start && entry.CreatedAt < endExclusive)
+            .ToArray();
+        var standardCosts = await _db.InventoryStandardCostHistories.AsNoTracking()
+            .Where(history => itemIds.Contains(history.InventoryItemId) &&
+                history.EffectiveFrom < to.AddDays(1))
+            .Select(history => new
+            {
+                history.InventoryItemId,
+                history.StandardCost,
+                history.EffectiveFrom,
+                history.CreatedAt
+            })
+            .ToListAsync(ct);
+        var purchasePriceVarianceByTransaction = new Dictionary<Guid, decimal>();
+        var unpricedPurchaseTransactionIds = new HashSet<Guid>();
+        foreach (var receipt in periodReceipts)
+        {
+            var receiptDate = DateOnly.FromDateTime(receipt.CreatedAt.UtcDateTime);
+            var priorStandardCost = standardCosts
+                .Where(history => history.InventoryItemId == receipt.InventoryItemId &&
+                    history.EffectiveFrom < receiptDate)
+                .OrderByDescending(history => history.EffectiveFrom)
+                .ThenByDescending(history => history.CreatedAt)
+                .FirstOrDefault();
+            if (priorStandardCost is null)
+            {
+                unpricedPurchaseTransactionIds.Add(receipt.Id);
+                continue;
+            }
+
+            purchasePriceVarianceByTransaction[receipt.Id] =
+                (receipt.UnitCost - priorStandardCost.StandardCost) * receipt.QuantityDelta;
+        }
         var categoryNames = await _db.InventoryCategories.AsNoTracking()
             .ToDictionaryAsync(category => category.Id, category => category.Name, ct);
         var categoryRows = items.GroupBy(item => item.InventoryCategoryId)
@@ -315,6 +385,14 @@ public sealed class InventoryCostControlController : ControllerBase
                 var stocktakeAdjustments = -periodTransactions
                     .Where(entry => entry.SourceType == "stock_adjustment")
                     .Sum(entry => entry.ValueDelta);
+                var categoryReceipts = periodTransactions
+                    .Where(entry => entry.SourceType == "goods_receipt" && entry.QuantityDelta > 0)
+                    .ToArray();
+                var unpricedReceipts = categoryReceipts.Count(entry =>
+                    unpricedPurchaseTransactionIds.Contains(entry.Id));
+                var purchasePriceVariance = categoryReceipts.Length == 0 || unpricedReceipts > 0
+                    ? (decimal?)null
+                    : categoryReceipts.Sum(entry => purchasePriceVarianceByTransaction[entry.Id]);
                 var periodNetChange = periodTransactions.Sum(entry => entry.ValueDelta);
                 var openingValue = closingValue - periodNetChange;
                 var formulaCogs = openingValue + purchases - closingValue;
@@ -330,7 +408,11 @@ public sealed class InventoryCostControlController : ControllerBase
                     TheoreticalPosCogs = decimal.Round(theoreticalCogs, 2),
                     WasteWriteOffs = decimal.Round(waste, 2),
                     StocktakeAdjustments = decimal.Round(stocktakeAdjustments, 2),
-                    UnrecordedUsageVariance = decimal.Round(formulaCogs - theoreticalCogs - waste - stocktakeAdjustments, 2)
+                    UnrecordedUsageVariance = decimal.Round(formulaCogs - theoreticalCogs - waste - stocktakeAdjustments, 2),
+                    PurchasePriceVariance = purchasePriceVariance is null
+                        ? (decimal?)null
+                        : decimal.Round(purchasePriceVariance.Value, 2),
+                    PriceVarianceUnpricedReceipts = unpricedReceipts
                 };
             })
             .ToList();
@@ -368,6 +450,11 @@ public sealed class InventoryCostControlController : ControllerBase
                 wasteWriteOffs = categoryRows.Sum(row => row.WasteWriteOffs),
                 stocktakeAdjustments = categoryRows.Sum(row => row.StocktakeAdjustments),
                 unrecordedUsageVariance = categoryRows.Sum(row => row.UnrecordedUsageVariance),
+                purchasePriceVariance = categoryRows.Any(row => row.PriceVarianceUnpricedReceipts > 0)
+                    ? (decimal?)null
+                    : categoryRows.Where(row => row.PurchasePriceVariance.HasValue)
+                        .Sum(row => row.PurchasePriceVariance!.Value),
+                priceVarianceUnpricedReceipts = categoryRows.Sum(row => row.PriceVarianceUnpricedReceipts),
                 ledgerCogs,
                 varianceToLedger = ledgerCogs is null
                     ? (decimal?)null
@@ -507,6 +594,58 @@ public sealed class InventoryCostControlController : ControllerBase
             ContributionChange = decimal.Round(projectedContribution - contributionAtCurrentPrice, 2),
             Assumption = "Projection holds quantity sold constant; demand elasticity is not estimated."
         });
+    }
+
+    [HttpPost("menu-items/{menuItemId:guid}/price-impact/apply")]
+    [RequireModuleEntitlement("menu_catalog")]
+    public async Task<IActionResult> ApplyMenuPriceImpact(
+        Guid menuItemId,
+        [FromBody] ApplyMenuPriceDto dto,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken ct)
+    {
+        if (dto.ProposedPrice < 0)
+            return BadRequest(new { error = "Proposed price cannot be negative." });
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return BadRequest(new { error = "No tenant resolved for this request." });
+        var actorId = GetCurrentUserId();
+        if (actorId is null)
+            return Unauthorized();
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "menu-price-impact.apply";
+        var action = await _idempotency.BeginAsync(
+            ResolveIdempotencyKey(idempotencyKey, menuItemId, actionType),
+            actionType,
+            new { menuItemId, dto.ProposedPrice, actorId },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
+
+        var item = await _db.MenuItems.FirstOrDefaultAsync(candidate =>
+            candidate.Id == menuItemId && candidate.TenantId == tenantId, ct);
+        if (item is null)
+            return NotFound();
+        var quote = await _recipeCosting.CalculateMenuItemCostAsync(menuItemId, DateTimeOffset.UtcNow, ct);
+        if (quote?.CostPerPortion is null)
+            return Conflict(new { error = "A complete recipe cost is required before applying a menu price." });
+
+        var previousPrice = item.Price;
+        item.Price = dto.ProposedPrice;
+        await _channelSync.StageMenuItemChangeAsync(item, "upsert", ct);
+        var response = new
+        {
+            item.Id,
+            item.Name,
+            PreviousPrice = previousPrice,
+            item.Price,
+            RecipeCost = quote.CostPerPortion,
+            ContributionMargin = decimal.Round(item.Price - quote.CostPerPortion.Value, 2, MidpointRounding.AwayFromZero)
+        };
+        await _idempotency.CompleteAsync(action, StatusCodes.Status200OK, response, ct);
+        await transaction.CommitAsync(ct);
+        return Ok(response);
     }
 
     [HttpGet("reports/price-movement")]
@@ -758,6 +897,19 @@ public sealed class InventoryCostControlController : ControllerBase
         return CreatedAtAction(nameof(GetRecipeVersions), new { prepItemId = prepItem.Id }, new { id = prepItem.Id });
     }
 
+    [HttpGet("prep-items")]
+    public async Task<IActionResult> GetPrepItems([FromQuery] Guid venueId, CancellationToken ct)
+    {
+        if (venueId == Guid.Empty || _tenantContext.TenantId is not Guid tenantId)
+            return BadRequest(new { error = "A venue is required." });
+        var prepItems = await _db.PrepItems.AsNoTracking()
+            .Where(item => item.TenantId == tenantId && item.VenueId == venueId && item.IsActive)
+            .OrderBy(item => item.Name)
+            .Select(item => new { item.Id, item.VenueId, item.Name, item.OutputUnitCode })
+            .ToListAsync(ct);
+        return Ok(prepItems);
+    }
+
     [HttpPost("recipes")]
     public async Task<IActionResult> CreateRecipeVersion(
         [FromBody] CreateRecipeVersionDto dto,
@@ -783,14 +935,14 @@ public sealed class InventoryCostControlController : ControllerBase
             return NotFound(new { error = "Recipe owner was not found." });
 
         var inventoryIds = dto.Ingredients.Where(ingredient => ingredient.InventoryItemId.HasValue)
-            .Select(ingredient => ingredient.InventoryItemId!.Value).Distinct().ToArray();
+            .Select(ingredient => ingredient.InventoryItemId!.Value).Distinct().ToList();
         var prepIds = dto.Ingredients.Where(ingredient => ingredient.PrepItemId.HasValue)
-            .Select(ingredient => ingredient.PrepItemId!.Value).Distinct().ToArray();
+            .Select(ingredient => ingredient.PrepItemId!.Value).Distinct().ToList();
         var inventoryItems = await _db.InventoryItems.Where(item => inventoryIds.Contains(item.Id))
             .ToDictionaryAsync(item => item.Id, ct);
         var prepItems = await _db.PrepItems.Where(item => prepIds.Contains(item.Id))
             .ToDictionaryAsync(item => item.Id, ct);
-        if (inventoryItems.Count != inventoryIds.Length || prepItems.Count != prepIds.Length)
+        if (inventoryItems.Count != inventoryIds.Count || prepItems.Count != prepIds.Count)
             return BadRequest(new { error = "Every recipe ingredient must exist in this tenant." });
 
         foreach (var ingredient in dto.Ingredients)
@@ -874,6 +1026,7 @@ public sealed class InventoryCostControlController : ControllerBase
         }
         _db.RecipeVersions.Add(version);
         await _db.SaveChangesAsync(ct);
+        await _recipeCosting.RecordActiveMenuCostHistoryAsync(dto.EffectiveFrom, ct);
         await transaction.CommitAsync(ct);
         return CreatedAtAction(nameof(GetRecipeVersions), new
         {
@@ -934,7 +1087,10 @@ public sealed class InventoryCostControlController : ControllerBase
     }
 
     [HttpPost("waste")]
-    public async Task<IActionResult> CreateWaste([FromBody] CreateInventoryWasteDto dto, CancellationToken ct)
+    public async Task<IActionResult> CreateWaste(
+        [FromBody] CreateInventoryWasteDto dto,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken ct)
     {
         if (_tenantContext.TenantId is not Guid tenantId)
             return BadRequest(new { error = "No tenant resolved for this request." });
@@ -945,16 +1101,18 @@ public sealed class InventoryCostControlController : ControllerBase
             return BadRequest(new { error = "Each inventory item may appear only once in a waste document." });
 
         var location = await _db.InventoryLocations.AsNoTracking()
-            .FirstOrDefaultAsync(candidate => candidate.Id == dto.LocationId && candidate.IsActive, ct);
+            .Where(candidate => candidate.Id == dto.LocationId && candidate.IsActive)
+            .Select(candidate => new { candidate.Id, candidate.VenueId })
+            .FirstOrDefaultAsync(ct);
         if (location is null)
             return NotFound(new { error = "Active inventory location not found." });
 
-        var itemIds = dto.Lines.Select(line => line.InventoryItemId).ToArray();
+        var itemIds = dto.Lines.Select(line => line.InventoryItemId).ToList();
         var items = await _db.InventoryItems.AsNoTracking()
             .Where(item => itemIds.Contains(item.Id) && item.VenueId == location.VenueId)
             .Select(item => item.Id)
             .ToListAsync(ct);
-        if (items.Count != itemIds.Length)
+        if (items.Count != itemIds.Count)
             return BadRequest(new { error = "All waste items must belong to the location's venue." });
 
         foreach (var line in dto.Lines.Where(line => line.LotId.HasValue))
@@ -970,6 +1128,18 @@ public sealed class InventoryCostControlController : ControllerBase
         var userId = GetCurrentUserId();
         if (userId is null)
             return Unauthorized();
+        if (idempotencyKey is not Guid wasteRequestKey || wasteRequestKey == Guid.Empty)
+            return BadRequest(new { error = "An idempotency key is required." });
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "waste.create";
+        var action = await _idempotency.BeginAsync(
+            wasteRequestKey,
+            actionType,
+            new { dto.LocationId, dto.ReasonCode, dto.Notes, dto.PhotoUrl, Lines = dto.Lines.OrderBy(line => line.InventoryItemId).ToArray(), userId },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
         var document = new InventoryWasteDocument
         {
             Id = Guid.NewGuid(),
@@ -991,8 +1161,10 @@ public sealed class InventoryCostControlController : ControllerBase
             }).ToList()
         };
         _db.InventoryWasteDocuments.Add(document);
-        await _db.SaveChangesAsync(ct);
-        return CreatedAtAction(nameof(GetWaste), new { wasteId = document.Id }, document);
+        var response = new { document.Id, document.Status, document.VenueId, document.LocationId };
+        await _idempotency.CompleteAsync(action, StatusCodes.Status201Created, response, ct);
+        await transaction.CommitAsync(ct);
+        return CreatedAtAction(nameof(GetWaste), new { wasteId = document.Id }, response);
     }
 
     [HttpGet("waste/{wasteId:guid}")]
@@ -1004,26 +1176,70 @@ public sealed class InventoryCostControlController : ControllerBase
         return document is null ? NotFound() : Ok(document);
     }
 
-    [HttpPost("waste/{wasteId:guid}/submit")]
-    public async Task<IActionResult> SubmitWaste(Guid wasteId, CancellationToken ct)
+    [HttpGet("waste")]
+    public async Task<IActionResult> ListWaste([FromQuery] Guid venueId, CancellationToken ct)
     {
+        if (venueId == Guid.Empty || _tenantContext.TenantId is not Guid tenantId)
+            return BadRequest(new { error = "A venue is required." });
+        var documents = await _db.InventoryWasteDocuments.AsNoTracking()
+            .Include(document => document.Lines)
+            .Where(document => document.TenantId == tenantId && document.VenueId == venueId)
+            .OrderByDescending(document => document.CreatedAt)
+            .ToListAsync(ct);
+        return Ok(documents);
+    }
+    [HttpPost("waste/{wasteId:guid}/submit")]
+    public async Task<IActionResult> SubmitWaste(
+        Guid wasteId,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken ct)
+    {
+        var actorId = GetCurrentUserId();
+        if (actorId is null)
+            return Unauthorized();
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "waste.submit";
+        var action = await _idempotency.BeginAsync(
+            ResolveIdempotencyKey(idempotencyKey, wasteId, actionType),
+            actionType,
+            new { wasteId, actorId },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
+
         var document = await _db.InventoryWasteDocuments.FirstOrDefaultAsync(candidate => candidate.Id == wasteId, ct);
         if (document is null)
             return NotFound();
         if (document.Status != "Draft")
             return Conflict(new { error = $"Waste document is already '{document.Status}'." });
         document.Status = "PendingApproval";
-        await _db.SaveChangesAsync(ct);
-        return Ok(new { document.Id, document.Status });
+        var response = new { document.Id, document.Status };
+        await _idempotency.CompleteAsync(action, StatusCodes.Status200OK, response, ct);
+        await transaction.CommitAsync(ct);
+        return Ok(response);
     }
 
     [HttpPost("waste/{wasteId:guid}/approve")]
-    public async Task<IActionResult> ApproveWaste(Guid wasteId, CancellationToken ct)
+    public async Task<IActionResult> ApproveWaste(
+        Guid wasteId,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        [FromQuery] Guid? proposalId = null,
+        CancellationToken ct = default)
     {
         var approverId = GetCurrentUserId();
         if (approverId is null)
             return Unauthorized();
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "waste.approve";
+        var action = await _idempotency.BeginAsync(
+            ResolveIdempotencyKey(idempotencyKey, wasteId, actionType),
+            actionType,
+            new { wasteId, approverId },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
         var document = await _db.InventoryWasteDocuments
             .Include(candidate => candidate.Lines)
             .FirstOrDefaultAsync(candidate => candidate.Id == wasteId, ct);
@@ -1033,6 +1249,15 @@ public sealed class InventoryCostControlController : ControllerBase
             return Conflict(new { error = $"Waste document is '{document.Status}', not pending approval." });
         if (document.CreatedByUserId == approverId)
             return Conflict(new { error = "The requester cannot approve their own waste document." });
+        if (proposalId is not Guid validProposalId)
+            return Conflict(new { error = "A proposal ID is required to approve a stock write-off." });
+        if (_automations is not null)
+        {
+            var gate = await _automations.ValidateHumanApprovalGateAsync(
+                validProposalId, approverId.Value, "StockWriteOff", document.VenueId, 0m, null, ct);
+            if (!gate.Success)
+                return Conflict(new { error = gate.Error });
+        }
 
         var mapping = await _db.TenantPaymentAccountMappings.AsNoTracking().FirstOrDefaultAsync(ct);
         if (mapping?.InventoryAssetAccountId is not Guid inventoryAccountId ||
@@ -1093,17 +1318,42 @@ public sealed class InventoryCostControlController : ControllerBase
         document.Status = "Posted";
         document.ApprovedByUserId = approverId;
         document.ApprovedAt = DateTimeOffset.UtcNow;
-        await _db.SaveChangesAsync(ct);
+        var response = new { document.Id, document.Status, document.JournalEntryId, totalValue };
+        if (_automations is not null)
+        {
+            await _automations.ExecuteApprovedProposalAsync(
+                validProposalId,
+                approverId.Value,
+                new ExecuteErpProposalRequest(
+                    "InventoryWasteDocument", document.Id,
+                    document.JournalEntryId, null,
+                    JsonSerializer.Serialize(response)),
+                ct);
+        }
+        await _idempotency.CompleteAsync(action, StatusCodes.Status200OK, response, ct);
         await transaction.CommitAsync(ct);
-        return Ok(new { document.Id, document.Status, document.JournalEntryId, totalValue });
+        return Ok(response);
     }
 
     [HttpPost("waste/{wasteId:guid}/reject")]
-    public async Task<IActionResult> RejectWaste(Guid wasteId, CancellationToken ct)
+    public async Task<IActionResult> RejectWaste(
+        Guid wasteId,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken ct)
     {
         var approverId = GetCurrentUserId();
         if (approverId is null)
             return Unauthorized();
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "waste.reject";
+        var action = await _idempotency.BeginAsync(
+            ResolveIdempotencyKey(idempotencyKey, wasteId, actionType),
+            actionType,
+            new { wasteId, approverId },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
         var document = await _db.InventoryWasteDocuments.FirstOrDefaultAsync(candidate => candidate.Id == wasteId, ct);
         if (document is null)
             return NotFound();
@@ -1112,15 +1362,148 @@ public sealed class InventoryCostControlController : ControllerBase
         document.Status = "Rejected";
         document.ApprovedByUserId = approverId;
         document.ApprovedAt = DateTimeOffset.UtcNow;
+        var response = new { document.Id, document.Status };
+        await _idempotency.CompleteAsync(action, StatusCodes.Status200OK, response, ct);
+        await transaction.CommitAsync(ct);
+        return Ok(response);
+    }
+
+    [HttpPost("waste/{wasteId:guid}/reverse")]
+    public async Task<IActionResult> ReverseWaste(
+        Guid wasteId,
+        [FromBody] ReverseInventoryDocumentDto dto,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken ct)
+    {
+        if (idempotencyKey is not Guid requestKey || requestKey == Guid.Empty)
+            return BadRequest(new { error = "An idempotency key is required." });
+        if (string.IsNullOrWhiteSpace(dto.Reason) || dto.Reason.Trim().Length > 500)
+            return BadRequest(new { error = "A reversal reason of at most 500 characters is required." });
+        var actorId = GetCurrentUserId();
+        if (actorId is null)
+            return Unauthorized();
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return BadRequest(new { error = "No tenant resolved for this request." });
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "waste.reverse";
+        var action = await _idempotency.BeginAsync(
+            requestKey,
+            actionType,
+            new { wasteId, reason = dto.Reason.Trim(), actorId },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
+
+        var document = await _db.InventoryWasteDocuments
+            .Include(candidate => candidate.Lines)
+            .FirstOrDefaultAsync(candidate => candidate.Id == wasteId && candidate.TenantId == tenantId, ct);
+        if (document is null)
+            return NotFound();
+        if (document.Status != "Posted")
+            return Conflict(new { error = $"Only posted waste documents can be reversed; current status is '{document.Status}'." });
+        if (document.CreatedByUserId == actorId || document.ApprovedByUserId == actorId)
+            return Conflict(new { error = "The original requester or approver cannot reverse this waste document." });
+        if (document.Lines.Any(line => line.UnitCost is null))
+            return Conflict(new { error = "Every posted waste line must have a recorded cost before reversal." });
+
+        Guid? reversalJournalEntryId = null;
+        if (document.JournalEntryId is Guid originalJournalId)
+        {
+            var journalReversal = await _postingService.ReverseJournalAsync(
+                originalJournalId,
+                requestKey,
+                null,
+                dto.Reason.Trim(),
+                ct);
+            if (!journalReversal.Success || journalReversal.Id is not Guid journalId)
+                return Conflict(new { error = journalReversal.Error ?? "Could not reverse the waste journal." });
+            reversalJournalEntryId = journalId;
+        }
+
+        var reversalId = Guid.NewGuid();
+        var lines = document.Lines.Select(line => new
+        {
+            line.Id,
+            line.InventoryItemId,
+            line.LotId,
+            line.Quantity,
+            UnitCost = line.UnitCost!.Value,
+            Value = decimal.Round(line.Quantity * line.UnitCost.Value, 4, MidpointRounding.AwayFromZero)
+        }).ToArray();
+        _db.InventoryWasteReversals.Add(new InventoryWasteReversal
+        {
+            Id = reversalId,
+            TenantId = tenantId,
+            WasteDocumentId = document.Id,
+            ActorUserId = actorId.Value,
+            Reason = dto.Reason.Trim(),
+            IdempotencyKey = requestKey,
+            ReversalJournalEntryId = reversalJournalEntryId,
+            LinesJson = JsonSerializer.Serialize(lines),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        document.Status = "Reversed";
         await _db.SaveChangesAsync(ct);
-        return Ok(new { document.Id, document.Status });
+
+        foreach (var line in document.Lines)
+        {
+            var restored = await _inventory.RestoreAtCostAsync(
+                line.InventoryItemId,
+                document.LocationId,
+                line.Quantity,
+                line.UnitCost!.Value,
+                "inventory_waste_reversal",
+                reversalId,
+                reversalJournalEntryId,
+                line.LotId,
+                $"Reversal of waste {document.Id}: {dto.Reason.Trim()}",
+                ct);
+            if (!restored.Success)
+                return Conflict(new { error = restored.Error });
+        }
+
+        var response = new
+        {
+            reversalId,
+            wasteDocumentId = document.Id,
+            status = document.Status,
+            reversalJournalEntryId
+        };
+        await _idempotency.CompleteAsync(action, StatusCodes.Status200OK, response, ct);
+        await transaction.CommitAsync(ct);
+        return Ok(response);
     }
 
     private Guid? GetCurrentUserId() =>
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ? userId : null;
 
+    private Guid ResolveIdempotencyKey(Guid? key, Guid entityId, string action) =>
+        key is Guid requestedKey && requestedKey != Guid.Empty
+            ? requestedKey
+            : new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(
+                $"{_tenantContext.TenantId:N}:{action}:{entityId:N}"))[..16]);
+
+    private IActionResult? ReplayOrConflict(InventoryActionStart action)
+    {
+        if (action.Error is not null)
+            return Conflict(new { error = action.Error });
+        return action.Replay is InventoryActionReplay replay
+            ? new ContentResult
+            {
+                StatusCode = replay.StatusCode,
+                ContentType = "application/json",
+                Content = replay.ResponseJson
+            }
+            : null;
+    }
+
     [HttpPost("transfers")]
-    public async Task<IActionResult> CreateTransfer([FromBody] CreateInventoryTransferDto dto, CancellationToken ct)
+    public async Task<IActionResult> CreateTransfer(
+        [FromBody] CreateInventoryTransferDto dto,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken ct)
     {
         if (_tenantContext.TenantId is not Guid tenantId)
             return BadRequest(new { error = "No tenant resolved for this request." });
@@ -1129,23 +1512,46 @@ public sealed class InventoryCostControlController : ControllerBase
             dto.Lines.Any(line => line.InventoryItemId == Guid.Empty || line.Quantity <= 0))
             return BadRequest(new { error = "Choose two different locations and positive transfer quantities." });
         var source = await _db.InventoryLocations.AsNoTracking()
-            .FirstOrDefaultAsync(location => location.Id == dto.SourceLocationId && location.IsActive, ct);
+            .Where(location => location.Id == dto.SourceLocationId && location.IsActive)
+            .Select(location => new { location.Id, location.VenueId })
+            .FirstOrDefaultAsync(ct);
         var destination = await _db.InventoryLocations.AsNoTracking()
-            .FirstOrDefaultAsync(location => location.Id == dto.DestinationLocationId && location.IsActive, ct);
+            .Where(location => location.Id == dto.DestinationLocationId && location.IsActive)
+            .Select(location => new { location.Id, location.VenueId })
+            .FirstOrDefaultAsync(ct);
         if (source is null || destination is null)
             return NotFound(new { error = "Source or destination location was not found." });
 
-        var itemIds = dto.Lines.Select(line => line.InventoryItemId).Distinct().ToArray();
+        var itemIds = dto.Lines.Select(line => line.InventoryItemId).Distinct().ToList();
         var itemsExist = await _db.InventoryItems.AsNoTracking()
             .Where(item => itemIds.Contains(item.Id) && item.VenueId == source.VenueId)
             .Select(item => item.Id)
             .CountAsync(ct);
-        if (itemsExist != itemIds.Length)
+        if (itemsExist != itemIds.Count)
             return BadRequest(new { error = "Transfer items must belong to the source venue." });
 
         var requesterId = GetCurrentUserId();
         if (requesterId is null)
             return Unauthorized();
+        if (idempotencyKey is not Guid transferRequestKey || transferRequestKey == Guid.Empty)
+            return BadRequest(new { error = "An idempotency key is required." });
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "transfer.create";
+        var action = await _idempotency.BeginAsync(
+            transferRequestKey,
+            actionType,
+            new
+            {
+                dto.SourceLocationId,
+                dto.DestinationLocationId,
+                dto.Notes,
+                Lines = dto.Lines.OrderBy(line => line.InventoryItemId).ToArray(),
+                requesterId
+            },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
         var transfer = new InventoryTransfer
         {
             Id = Guid.NewGuid(),
@@ -1166,8 +1572,10 @@ public sealed class InventoryCostControlController : ControllerBase
             }).ToList()
         };
         _db.InventoryTransfers.Add(transfer);
-        await _db.SaveChangesAsync(ct);
-        return Ok(new { transfer.Id, transfer.Status });
+        var response = new { transfer.Id, transfer.Status };
+        await _idempotency.CompleteAsync(action, StatusCodes.Status201Created, response, ct);
+        await transaction.CommitAsync(ct);
+        return CreatedAtAction(nameof(ListTransfers), new { venueId = source.VenueId }, response);
     }
 
     [HttpGet("transfers")]
@@ -1177,8 +1585,8 @@ public sealed class InventoryCostControlController : ControllerBase
             ? await _db.InventoryLocations.AsNoTracking()
                 .Where(location => location.VenueId == venue)
                 .Select(location => location.Id)
-                .ToArrayAsync(ct)
-            : Array.Empty<Guid>();
+                .ToListAsync(ct)
+            : new List<Guid>();
         var transfers = await _db.InventoryTransfers.AsNoTracking()
             .Include(transfer => transfer.Lines)
             .Where(transfer => venueId == null || sourceIds.Contains(transfer.SourceLocationId)
@@ -1189,13 +1597,170 @@ public sealed class InventoryCostControlController : ControllerBase
         return Ok(transfers);
     }
 
+    [HttpGet("reports/transfers")]
+    public async Task<IActionResult> GetTransferReport(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? venueId,
+        CancellationToken ct)
+    {
+        if (to < from)
+            return BadRequest(new { error = "The end date must be on or after the start date." });
+        if (to > DateOnly.FromDateTime(DateTime.UtcNow))
+            return BadRequest(new { error = "The end date cannot be in the future." });
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return BadRequest(new { error = "No tenant resolved for this request." });
+
+        var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var endExclusive = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var transfers = await _db.InventoryTransfers.AsNoTracking()
+            .Include(transfer => transfer.Lines)
+            .Where(transfer => transfer.TenantId == tenantId &&
+                transfer.RequestedAt >= start &&
+                transfer.RequestedAt < endExclusive &&
+                (venueId == null ||
+                    _db.InventoryLocations.Any(location =>
+                        location.Id == transfer.SourceLocationId && location.VenueId == venueId) ||
+                    _db.InventoryLocations.Any(location =>
+                        location.Id == transfer.DestinationLocationId && location.VenueId == venueId)))
+            .OrderByDescending(transfer => transfer.RequestedAt)
+            .ToListAsync(ct);
+
+        var locationIds = transfers
+            .SelectMany(transfer => new[] { transfer.SourceLocationId, transfer.DestinationLocationId })
+            .Distinct()
+            .ToList();
+        var locations = await _db.InventoryLocations.AsNoTracking()
+            .Where(location => location.TenantId == tenantId && locationIds.Contains(location.Id))
+            .Select(location => new { location.Id, location.Name })
+            .ToDictionaryAsync(location => location.Id, ct);
+        var rows = transfers.Select(transfer =>
+        {
+            var requested = transfer.Lines.Sum(line => line.RequestedQuantity);
+            var dispatched = transfer.Lines.Sum(line => line.DispatchedQuantity ?? 0m);
+            var received = transfer.Lines.Sum(line => line.ReceivedQuantity ?? 0m);
+            var receivedValue = transfer.Lines.Sum(line =>
+                decimal.Round((line.ReceivedQuantity ?? 0m) * (line.UnitCost ?? 0m), 4, MidpointRounding.AwayFromZero));
+            return new
+            {
+                transfer.Id,
+                transfer.Status,
+                transfer.RequestedAt,
+                SourceLocationId = transfer.SourceLocationId,
+                SourceLocation = locations.GetValueOrDefault(transfer.SourceLocationId)?.Name,
+                DestinationLocationId = transfer.DestinationLocationId,
+                DestinationLocation = locations.GetValueOrDefault(transfer.DestinationLocationId)?.Name,
+                RequestedQuantity = requested,
+                DispatchedQuantity = dispatched,
+                ReceivedQuantity = received,
+                VarianceQuantity = dispatched - received,
+                ReceivedValue = decimal.Round(receivedValue, 2, MidpointRounding.AwayFromZero),
+                LineCount = transfer.Lines.Count
+            };
+        }).ToList();
+
+        return Ok(new
+        {
+            from,
+            to,
+            venueId,
+            transfers = rows,
+            totals = new
+            {
+                transferCount = rows.Count,
+                requestedQuantity = rows.Sum(row => row.RequestedQuantity),
+                dispatchedQuantity = rows.Sum(row => row.DispatchedQuantity),
+                receivedQuantity = rows.Sum(row => row.ReceivedQuantity),
+                varianceQuantity = rows.Sum(row => row.VarianceQuantity),
+                receivedValue = decimal.Round(rows.Sum(row => row.ReceivedValue), 2, MidpointRounding.AwayFromZero)
+            }
+        });
+    }
+
+    [HttpGet("reports/purchasing")]
+    public async Task<IActionResult> GetPurchasingReport(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] Guid? venueId,
+        [FromQuery] string? status,
+        CancellationToken ct)
+    {
+        if (to < from)
+            return BadRequest(new { error = "The end date must be on or after the start date." });
+        if (to > DateOnly.FromDateTime(DateTime.UtcNow))
+            return BadRequest(new { error = "The end date cannot be in the future." });
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return BadRequest(new { error = "No tenant resolved for this request." });
+
+        var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var endExclusive = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var requisitions = await _db.ProcurementRequisitions.AsNoTracking()
+            .Include(requisition => requisition.Lines)
+            .Where(requisition => requisition.TenantId == tenantId &&
+                requisition.CreatedAt >= start &&
+                requisition.CreatedAt < endExclusive &&
+                (venueId == null || requisition.VenueId == venueId) &&
+                (status == null || requisition.Status == status))
+            .OrderByDescending(requisition => requisition.CreatedAt)
+            .ToListAsync(ct);
+        var rows = requisitions.Select(requisition => new
+        {
+            requisition.Id,
+            requisition.VenueId,
+            requisition.Title,
+            requisition.Status,
+            requisition.CurrencyCode,
+            requisition.EstimatedTotal,
+            requisition.CreatedAt,
+            lineCount = requisition.Lines.Count,
+            lines = requisition.Lines.Select(line => new
+            {
+                line.InventoryItemId,
+                line.PreferredSupplierId,
+                line.Description,
+                line.Quantity,
+                line.Unit,
+                line.EstimatedUnitCost,
+                line.EstimatedLineTotal
+            })
+        }).ToList();
+
+        return Ok(new
+        {
+            from,
+            to,
+            venueId,
+            status,
+            requisitions = rows,
+            totals = new
+            {
+                requisitionCount = rows.Count,
+                draftCount = rows.Count(row => row.Status == "Draft"),
+                estimatedTotal = decimal.Round(rows.Sum(row => row.EstimatedTotal), 2, MidpointRounding.AwayFromZero),
+                lineCount = rows.Sum(row => row.lineCount)
+            }
+        });
+    }
+
     [HttpPost("transfers/{transferId:guid}/dispatch")]
-    public async Task<IActionResult> DispatchTransfer(Guid transferId, CancellationToken ct)
+    public async Task<IActionResult> DispatchTransfer(
+        Guid transferId,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken ct)
     {
         var dispatcherId = GetCurrentUserId();
         if (dispatcherId is null)
             return Unauthorized();
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "transfer.dispatch";
+        var action = await _idempotency.BeginAsync(
+            ResolveIdempotencyKey(idempotencyKey, transferId, actionType),
+            actionType,
+            new { transferId, dispatcherId },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
         var transfer = await _db.InventoryTransfers
             .Include(candidate => candidate.Lines)
             .FirstOrDefaultAsync(candidate => candidate.Id == transferId, ct);
@@ -1221,21 +1786,37 @@ public sealed class InventoryCostControlController : ControllerBase
         transfer.Status = "InTransit";
         transfer.DispatchedByUserId = dispatcherId;
         transfer.DispatchedAt = DateTimeOffset.UtcNow;
-        await _db.SaveChangesAsync(ct);
+        var response = new { transfer.Id, transfer.Status };
+        await _idempotency.CompleteAsync(action, StatusCodes.Status200OK, response, ct);
         await transaction.CommitAsync(ct);
-        return Ok(new { transfer.Id, transfer.Status });
+        return Ok(response);
     }
 
     [HttpPost("transfers/{transferId:guid}/receive")]
     public async Task<IActionResult> ReceiveTransfer(
         Guid transferId,
         [FromBody] ReceiveInventoryTransferDto dto,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
         CancellationToken ct)
     {
         var receiverId = GetCurrentUserId();
         if (receiverId is null)
             return Unauthorized();
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "transfer.receive";
+        var action = await _idempotency.BeginAsync(
+            ResolveIdempotencyKey(idempotencyKey, transferId, actionType),
+            actionType,
+            new
+            {
+                transferId,
+                receiverId,
+                Lines = dto.Lines.OrderBy(line => line.InventoryTransferLineId).ToArray()
+            },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
         var transfer = await _db.InventoryTransfers
             .Include(candidate => candidate.Lines)
             .FirstOrDefaultAsync(candidate => candidate.Id == transferId, ct);
@@ -1279,9 +1860,13 @@ public sealed class InventoryCostControlController : ControllerBase
         }
 
         var source = await _db.InventoryLocations.AsNoTracking()
-            .FirstOrDefaultAsync(location => location.Id == transfer.SourceLocationId, ct);
+            .Where(location => location.Id == transfer.SourceLocationId)
+            .Select(location => new { location.VenueId })
+            .FirstOrDefaultAsync(ct);
         var destination = await _db.InventoryLocations.AsNoTracking()
-            .FirstOrDefaultAsync(location => location.Id == transfer.DestinationLocationId, ct);
+            .Where(location => location.Id == transfer.DestinationLocationId)
+            .Select(location => new { location.VenueId })
+            .FirstOrDefaultAsync(ct);
         if (source is null || destination is null)
             return Conflict(new { error = "Transfer locations no longer exist." });
 
@@ -1323,10 +1908,157 @@ public sealed class InventoryCostControlController : ControllerBase
         transfer.Status = "Received";
         transfer.ReceivedByUserId = receiverId;
         transfer.ReceivedAt = DateTimeOffset.UtcNow;
-        await _db.SaveChangesAsync(ct);
+        var response = new { transfer.Id, transfer.Status, transferValue };
+        await _idempotency.CompleteAsync(action, StatusCodes.Status200OK, response, ct);
         await transaction.CommitAsync(ct);
-        return Ok(new { transfer.Id, transfer.Status, transferValue });
+        return Ok(response);
     }
+
+    [HttpPost("transfers/{transferId:guid}/reverse")]
+    public async Task<IActionResult> ReverseTransfer(
+        Guid transferId,
+        [FromBody] ReverseInventoryDocumentDto dto,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken ct)
+    {
+        if (idempotencyKey is not Guid requestKey || requestKey == Guid.Empty)
+            return BadRequest(new { error = "An idempotency key is required." });
+        if (string.IsNullOrWhiteSpace(dto.Reason) || dto.Reason.Trim().Length > 500)
+            return BadRequest(new { error = "A reversal reason of at most 500 characters is required." });
+        var actorId = GetCurrentUserId();
+        if (actorId is null)
+            return Unauthorized();
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return BadRequest(new { error = "No tenant resolved for this request." });
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        const string actionType = "transfer.reverse";
+        var action = await _idempotency.BeginAsync(
+            requestKey,
+            actionType,
+            new { transferId, reason = dto.Reason.Trim(), actorId },
+            ct);
+        var replay = ReplayOrConflict(action);
+        if (replay is not null)
+            return replay;
+
+        var transfer = await _db.InventoryTransfers
+            .Include(candidate => candidate.Lines)
+            .FirstOrDefaultAsync(candidate => candidate.Id == transferId && candidate.TenantId == tenantId, ct);
+        if (transfer is null)
+            return NotFound();
+        if (transfer.Status != "Received")
+            return Conflict(new { error = "Only received transfers can be reversed." });
+        if (transfer.RequestedByUserId == actorId ||
+            transfer.DispatchedByUserId == actorId ||
+            transfer.ReceivedByUserId == actorId)
+            return Conflict(new { error = "The requester, dispatcher, or receiver cannot reverse this transfer." });
+        if (transfer.Lines.Count == 0 || transfer.Lines.Any(line =>
+                line.DispatchedQuantity != line.RequestedQuantity ||
+                line.ReceivedQuantity != line.DispatchedQuantity))
+            return Conflict(new { error = "Only fully dispatched and received transfers can be reversed." });
+
+        Guid? reversalJournalEntryId = null;
+        if (transfer.DestinationJournalEntryId is Guid originalJournalId)
+        {
+            var journalReversal = await _postingService.ReverseJournalAsync(
+                originalJournalId,
+                requestKey,
+                null,
+                dto.Reason.Trim(),
+                ct);
+            if (!journalReversal.Success || journalReversal.Id is not Guid journalId)
+                return Conflict(new { error = journalReversal.Error ?? "Could not reverse the transfer journal." });
+            reversalJournalEntryId = journalId;
+        }
+
+        var reversalId = Guid.NewGuid();
+        var reversalLines = transfer.Lines.Select(line => new
+        {
+            inventoryTransferLineId = line.Id,
+            line.InventoryItemId,
+            line.LotId,
+            line.RequestedQuantity,
+            line.DispatchedQuantity,
+            line.ReceivedQuantity,
+            line.UnitCost
+        }).ToArray();
+        _db.InventoryTransferReversals.Add(new InventoryTransferReversal
+        {
+            Id = reversalId,
+            TenantId = tenantId,
+            TransferId = transfer.Id,
+            ActorUserId = actorId.Value,
+            Reason = dto.Reason.Trim(),
+            IdempotencyKey = requestKey,
+            ReversalJournalEntryId = reversalJournalEntryId,
+            LinesJson = JsonSerializer.Serialize(reversalLines),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        transfer.Status = "Reversed";
+        await _db.SaveChangesAsync(ct);
+
+        foreach (var line in transfer.Lines)
+        {
+            var priorCostTransactionIds = await _db.InventoryCostTransactions.AsNoTracking()
+                .Where(entry => entry.SourceId == reversalId)
+                .Select(entry => entry.Id)
+                .ToListAsync(ct);
+            var removed = await _inventory.AdjustAsync(
+                line.InventoryItemId,
+                StockMovementType.Adjusted,
+                -line.ReceivedQuantity!.Value,
+                $"Reversal of transfer {transfer.Id}: {dto.Reason.Trim()}",
+                ct,
+                transfer.DestinationLocationId,
+                reversalId);
+            if (!removed.Success)
+                return Conflict(new { error = removed.Error });
+
+            var removalTransactions = await _db.InventoryCostTransactions.AsNoTracking()
+                .Where(entry => entry.SourceId == reversalId &&
+                    entry.InventoryItemId == line.InventoryItemId &&
+                    entry.QuantityDelta < 0 &&
+                    !priorCostTransactionIds.Contains(entry.Id))
+                .ToListAsync(ct);
+            var removedQuantity = -removalTransactions.Sum(entry => entry.QuantityDelta);
+            if (removedQuantity != line.ReceivedQuantity ||
+                RemovedTransactionsCostIsUnusable(removalTransactions))
+                return Conflict(new { error = "The destination stock has no usable cost layer for reversal." });
+
+            foreach (var removedLayer in removalTransactions)
+            {
+                var restored = await _inventory.RestoreAtCostAsync(
+                    line.InventoryItemId,
+                    transfer.SourceLocationId,
+                    -removedLayer.QuantityDelta,
+                    removedLayer.UnitCost,
+                    "inventory_transfer_reversal",
+                    reversalId,
+                    reversalJournalEntryId,
+                    line.LotId,
+                    $"Reversal of transfer {transfer.Id}: {dto.Reason.Trim()}",
+                    ct);
+                if (!restored.Success)
+                    return Conflict(new { error = restored.Error });
+            }
+        }
+
+        var response = new
+        {
+            reversalId,
+            transferId = transfer.Id,
+            status = transfer.Status,
+            reversalJournalEntryId
+        };
+        await _idempotency.CompleteAsync(action, StatusCodes.Status200OK, response, ct);
+        await transaction.CommitAsync(ct);
+        return Ok(response);
+    }
+
+    private static bool RemovedTransactionsCostIsUnusable(
+        IReadOnlyCollection<InventoryCostTransaction> transactions) =>
+        transactions.Count == 0 || transactions.Any(entry => entry.ValueDelta >= 0);
 
     private async Task ValidateInventoryUnitAsync(InventoryItem item, string unitCode, CancellationToken ct)
     {

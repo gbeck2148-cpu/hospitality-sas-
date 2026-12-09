@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using HospitalitySaaS.Api.Common;
 using HospitalitySaaS.Application.Finance;
 using HospitalitySaaS.Infrastructure.Persistence;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using HospitalitySaaS.Api.Security;
+using HospitalitySaaS.Application.Automations;
 
 namespace HospitalitySaaS.Api.Controllers;
 
@@ -22,7 +24,7 @@ public sealed record SetCashFlowClassificationDto(string? Classification);
 public sealed record AccountingBackfillDto(IReadOnlyList<AccountingBackfillItemRequest> Items);
 public sealed record ApproveAccountingBackfillDto(string? Note);
 public sealed record CreateAccountingPeriodDto(DateOnly PeriodStart, DateOnly PeriodEnd, Guid? VenueId);
-public sealed record ReopenAccountingPeriodDto(string Reason);
+public sealed record ReopenAccountingPeriodDto(string Reason, Guid? ProposalId);
 public sealed record CreateJournalLineDto(Guid AccountId, decimal Debit, decimal Credit, string? Memo);
 public sealed record CreateJournalDraftDto(
     Guid IdempotencyKey,
@@ -126,6 +128,13 @@ public sealed record ApplySupplierAdvanceDto(
     decimal Amount,
     DateOnly ApplicationDate);
 public sealed record SignOffApReconciliationDto(string? Note);
+public sealed record SignOffBankReconciliationDto(string? Note);
+public sealed record OverrideFinanceDataReadinessDto(
+    Guid AssessmentId,
+    string ActionType,
+    string SourceDocumentType,
+    Guid SourceDocumentId,
+    string Reason);
 public sealed record CreateControlReconciliationDto(
     string ReconciliationType,
     DateOnly AsOfDate,
@@ -166,6 +175,13 @@ public sealed record SaveAccountingPostingRuleDto(
     string? TaxCode,
     IReadOnlyList<AccountingPostingRuleLineRequest> Lines);
 public sealed record SetAccountingPostingRuleActiveDto(bool IsActive);
+public sealed record CreateFinancialAuditPlanDto(
+    string Title, string Scope, DateOnly PeriodStart, DateOnly PeriodEnd, DateOnly? DueDate, string Status);
+public sealed record CreateFinancialAuditFindingDto(
+    Guid? PlanId, string Title, string Description, string Severity, string Status,
+    Guid? ManagementOwnerUserId, DateOnly? DueDate, string? ManagementResponse);
+public sealed record CreateFinancialAuditEvidenceDto(
+    Guid? PlanId, Guid? FindingId, string Title, string? Description, string Reference);
 
 [ApiController]
 [Route("api/v1/finance")]
@@ -182,6 +198,9 @@ public sealed class FinanceController : ControllerBase
     private readonly LedgerHealthService _ledgerHealth;
     private readonly FinanceStatementService _statements;
     private readonly AccountingBackfillService _backfill;
+    private readonly FinancialAuditService _audit;
+    private readonly FinanceDataReadinessService _dataReadiness;
+    private readonly AutomationService _automations;
 
     public FinanceController(
         AppDbContext db,
@@ -192,7 +211,10 @@ public sealed class FinanceController : ControllerBase
         ControlAccountReconciliationService controlReconciliations,
         LedgerHealthService ledgerHealth,
         FinanceStatementService statements,
-        AccountingBackfillService backfill)
+        AccountingBackfillService backfill,
+        FinancialAuditService audit,
+        FinanceDataReadinessService dataReadiness,
+        AutomationService automations)
     {
         _db = db;
         _service = service;
@@ -203,6 +225,9 @@ public sealed class FinanceController : ControllerBase
         _ledgerHealth = ledgerHealth;
         _statements = statements;
         _backfill = backfill;
+        _audit = audit;
+        _dataReadiness = dataReadiness;
+        _automations = automations;
     }
 
     [HttpGet("posting-rules")]
@@ -506,9 +531,30 @@ public sealed class FinanceController : ControllerBase
     }
 
     [HttpPost("periods/{id:guid}/close")]
-    public async Task<IActionResult> ClosePeriod(Guid id, CancellationToken ct)
+    public async Task<IActionResult> ClosePeriod(
+        Guid id, [FromQuery] Guid? proposalId, CancellationToken ct)
     {
-        var result = await _service.ClosePeriodAsync(id, CurrentActorId(), ct);
+        var actorId = CurrentActorId();
+        if (proposalId is not Guid validProposalId)
+            return Conflict(new { error = "A proposal ID is required to close an accounting period." });
+        var period = await _db.AccountingPeriods.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
+        if (period is null)
+            return NotFound();
+        var gate = await _automations.ValidateHumanApprovalGateAsync(
+            validProposalId, actorId, "PeriodClose", period.VenueId, null, null, ct);
+        if (!gate.Success)
+            return Conflict(new { error = gate.Error });
+        var result = await _service.ClosePeriodAsync(id, actorId, ct);
+        if (result.Success)
+        {
+            await _automations.ExecuteApprovedProposalAsync(
+                validProposalId,
+                actorId,
+                new ExecuteErpProposalRequest(
+                    "AccountingPeriod", id, null, null,
+                    JsonSerializer.Serialize(new { status = "Closed" })),
+                ct);
+        }
         return OperationResult(result);
     }
 
@@ -541,7 +587,27 @@ public sealed class FinanceController : ControllerBase
         [FromBody] ReopenAccountingPeriodDto dto,
         CancellationToken ct)
     {
-        var result = await _service.ReopenPeriodAsync(id, CurrentActorId(), dto.Reason, ct);
+        var actorId = CurrentActorId();
+        if (dto.ProposalId is not Guid proposalId)
+            return Conflict(new { error = "A proposal ID is required to reopen an accounting period." });
+        var period = await _db.AccountingPeriods.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
+        if (period is null)
+            return NotFound();
+        var gate = await _automations.ValidateHumanApprovalGateAsync(
+            proposalId, actorId, "PeriodReopen", period.VenueId, null, null, ct);
+        if (!gate.Success)
+            return Conflict(new { error = gate.Error });
+        var result = await _service.ReopenPeriodAsync(id, actorId, dto.Reason, ct);
+        if (result.Success)
+        {
+            await _automations.ExecuteApprovedProposalAsync(
+                proposalId,
+                actorId,
+                new ExecuteErpProposalRequest(
+                    "AccountingPeriod", id, null, null,
+                    JsonSerializer.Serialize(new { status = "Open", reason = dto.Reason })),
+                ct);
+        }
         return OperationResult(result);
     }
 
@@ -646,9 +712,35 @@ public sealed class FinanceController : ControllerBase
     }
 
     [HttpPost("journals/{id:guid}/post")]
-    public async Task<IActionResult> PostJournal(Guid id, CancellationToken ct)
+    public async Task<IActionResult> PostJournal(
+        Guid id, [FromQuery] Guid? proposalId, CancellationToken ct)
     {
+        var actorId = CurrentActorId();
+        if (proposalId is not Guid validProposalId)
+            return Conflict(new { error = "A proposal ID is required to post a manual journal." });
+        var journal = await _db.JournalEntries.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
+        if (journal is null)
+            return NotFound();
+        var journalAmount = await _db.JournalLines.AsNoTracking()
+            .Where(line => line.JournalEntryId == id)
+            .SumAsync(line => line.Debit, ct);
+        var gate = await _automations.ValidateHumanApprovalGateAsync(
+            validProposalId, actorId, "ManualJournal", journal.VenueId,
+            journalAmount, journal.CurrencyCode, ct);
+        if (!gate.Success)
+            return Conflict(new { error = gate.Error });
         var result = await _service.PostJournalAsync(id, ct);
+        if (result.Success)
+        {
+            await _automations.ExecuteApprovedProposalAsync(
+                validProposalId,
+                actorId,
+                new ExecuteErpProposalRequest(
+                    "JournalEntry", id,
+                    result.Id, null,
+                    JsonSerializer.Serialize(new { status = "Posted", journalId = id })),
+                ct);
+        }
         return OperationResult(result);
     }
 
@@ -809,19 +901,153 @@ public sealed class FinanceController : ControllerBase
     }
 
     [HttpPost("ledger-health/run")]
-    [Authorize(Roles = "Owner")]
+    [Authorize(Roles = "Owner,Manager")]
     public async Task<IActionResult> RunLedgerHealth(CancellationToken ct)
     {
         var report = await _ledgerHealth.RunAsync(CurrentActorId(), ct);
-        return Ok(report);
+        return report.Status == "Failed" ? StatusCode(500, report) : Ok(report);
     }
 
     [HttpGet("ledger-health/latest")]
-    [Authorize(Roles = "Owner")]
+    [Authorize(Roles = "Owner,Manager")]
     public async Task<IActionResult> GetLatestLedgerHealth(CancellationToken ct)
     {
         var report = await _ledgerHealth.GetLatestAsync(ct);
         return report is null ? NotFound() : Ok(report);
+    }
+
+    [HttpPost("periods/{periodId:guid}/readiness/evaluate")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> EvaluateDataReadiness(
+        Guid periodId,
+        [FromQuery] Guid? venueId,
+        CancellationToken ct)
+    {
+        var result = await _dataReadiness.EvaluateAsync(periodId, venueId, CurrentActorId(), ct);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpGet("periods/{periodId:guid}/readiness")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> GetLatestDataReadiness(
+        Guid periodId,
+        [FromQuery] Guid? venueId,
+        CancellationToken ct)
+    {
+        var result = await _dataReadiness.GetLatestAsync(periodId, venueId, ct);
+        return result is null ? NotFound() : Ok(result);
+    }
+
+    [HttpGet("periods/{periodId:guid}/readiness/history")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> GetDataReadinessHistory(
+        Guid periodId,
+        [FromQuery] Guid? venueId,
+        CancellationToken ct)
+    {
+        if (!await _db.AccountingPeriods.AnyAsync(item => item.Id == periodId, ct))
+            return NotFound();
+        return Ok(await _dataReadiness.GetHistoryAsync(periodId, venueId, ct));
+    }
+
+    [HttpPost("readiness/overrides")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> OverrideDataReadiness(
+        [FromBody] OverrideFinanceDataReadinessDto dto,
+        CancellationToken ct)
+    {
+        var result = await _dataReadiness.RecordOverrideAsync(
+            new FinanceReadinessOverrideRequest(
+                dto.AssessmentId,
+                dto.ActionType,
+                dto.SourceDocumentType,
+                dto.SourceDocumentId,
+                dto.Reason),
+            CurrentActorId(),
+            ct);
+        if (result.Success)
+            return Ok(new { id = result.Id });
+        return result.NotFound
+            ? NotFound(new { error = result.Error })
+            : Conflict(new { error = result.Error });
+    }
+
+    [HttpGet("audit-plans")]
+    public async Task<IActionResult> ListAuditPlans(CancellationToken ct) =>
+        Ok(await _audit.PlansAsync(ct));
+
+    [HttpGet("audit-users")]
+    public async Task<IActionResult> ListAuditUsers(CancellationToken ct) =>
+        Ok(await _db.UserAccounts.AsNoTracking()
+            .Where(user => user.IsActive)
+            .OrderBy(user => user.Email)
+            .Select(user => new { user.Id, user.Email })
+            .ToListAsync(ct));
+
+    [HttpPost("audit-plans")]
+    public async Task<IActionResult> CreateAuditPlan([FromBody] CreateFinancialAuditPlanDto dto, CancellationToken ct)
+    {
+        var result = await _audit.CreatePlanAsync(
+            new FinancialAuditPlanRequest(dto.Title, dto.Scope, dto.PeriodStart, dto.PeriodEnd, dto.DueDate, dto.Status),
+            CurrentActorId(), ct);
+        return OperationResult(result);
+    }
+
+    [HttpPut("audit-plans/{id:guid}")]
+    public async Task<IActionResult> UpdateAuditPlan(Guid id, [FromBody] CreateFinancialAuditPlanDto dto, CancellationToken ct)
+    {
+        var result = await _audit.UpdatePlanAsync(id,
+            new FinancialAuditPlanRequest(dto.Title, dto.Scope, dto.PeriodStart, dto.PeriodEnd, dto.DueDate, dto.Status), ct);
+        return OperationResult(result);
+    }
+
+    [HttpPost("audit-plans/{id:guid}/sign-off")]
+    public async Task<IActionResult> SignOffAuditPlan(Guid id, CancellationToken ct)
+    {
+        var result = await _audit.SignOffPlanAsync(id, CurrentActorId(), ct);
+        return OperationResult(result);
+    }
+
+    [HttpGet("audit-findings")]
+    public async Task<IActionResult> ListAuditFindings(CancellationToken ct) =>
+        Ok(await _audit.FindingsAsync(ct));
+
+    [HttpPost("audit-findings")]
+    public async Task<IActionResult> CreateAuditFinding([FromBody] CreateFinancialAuditFindingDto dto, CancellationToken ct)
+    {
+        var result = await _audit.CreateFindingAsync(
+            new FinancialAuditFindingRequest(dto.PlanId, dto.Title, dto.Description, dto.Severity, dto.Status,
+                dto.ManagementOwnerUserId, dto.DueDate, dto.ManagementResponse), CurrentActorId(), ct);
+        return OperationResult(result);
+    }
+
+    [HttpPut("audit-findings/{id:guid}")]
+    public async Task<IActionResult> UpdateAuditFinding(Guid id, [FromBody] CreateFinancialAuditFindingDto dto, CancellationToken ct)
+    {
+        var result = await _audit.UpdateFindingAsync(id,
+            new FinancialAuditFindingRequest(dto.PlanId, dto.Title, dto.Description, dto.Severity, dto.Status,
+                dto.ManagementOwnerUserId, dto.DueDate, dto.ManagementResponse), ct);
+        return OperationResult(result);
+    }
+
+    [HttpPost("audit-findings/{id:guid}/sign-off")]
+    public async Task<IActionResult> SignOffAuditFinding(Guid id, CancellationToken ct)
+    {
+        var result = await _audit.SignOffFindingAsync(id, CurrentActorId(), ct);
+        return OperationResult(result);
+    }
+
+    [HttpGet("audit-evidence")]
+    public async Task<IActionResult> ListAuditEvidence(CancellationToken ct) =>
+        Ok(await _audit.EvidenceAsync(ct));
+
+    [HttpPost("audit-evidence")]
+    public async Task<IActionResult> CreateAuditEvidence([FromBody] CreateFinancialAuditEvidenceDto dto, CancellationToken ct)
+    {
+        var result = await _audit.CreateEvidenceAsync(
+            new FinancialAuditEvidenceRequest(dto.PlanId, dto.FindingId, dto.Title, dto.Description, dto.Reference),
+            CurrentActorId(), ct);
+        return OperationResult(result);
     }
 
     [HttpGet("ar/invoices")]
@@ -1282,6 +1508,17 @@ public sealed class FinanceController : ControllerBase
         return OperationResult(result);
     }
 
+    [HttpPost("bank-reconciliations/{id:guid}/sign-off")]
+    [Authorize(Roles = "Owner")]
+    public async Task<IActionResult> SignOffBankReconciliation(
+        Guid id,
+        [FromBody] SignOffBankReconciliationDto dto,
+        CancellationToken ct)
+    {
+        var result = await _service.SignOffBankReconciliationAsync(id, CurrentActorId(), dto.Note, ct);
+        return OperationResult(result);
+    }
+
     [HttpGet("ap/ageing")]
     public async Task<IActionResult> GetApAgeing([FromQuery] DateOnly? asOf, CancellationToken ct)
     {
@@ -1662,12 +1899,60 @@ public sealed class FinanceController : ControllerBase
     }
 
     [HttpPost("ap/payment-runs/{id:guid}/approve")]
-    public async Task<IActionResult> ApproveSupplierPaymentRun(Guid id, CancellationToken ct) =>
-        OperationResult(await _paymentRuns.ApproveAsync(id, CurrentActorId(), ct));
+    public async Task<IActionResult> ApproveSupplierPaymentRun(
+        Guid id, [FromQuery] Guid? proposalId, CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (proposalId is not Guid validProposalId)
+            return Conflict(new { error = "A proposal ID is required to approve a supplier payment run." });
+        var run = await _db.SupplierPaymentRuns.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
+        if (run is null)
+            return NotFound();
+        var amount = await _db.SupplierPaymentRunItems.AsNoTracking()
+            .Where(item => item.PaymentRunId == id)
+            .SumAsync(item => item.NetAmount, ct);
+        var gate = await _automations.ValidateHumanApprovalGateAsync(
+            validProposalId, actorId, "SupplierPaymentRun", run.VenueId, amount, run.CurrencyCode, ct);
+        if (!gate.Success)
+            return Conflict(new { error = gate.Error });
+        var result = await _paymentRuns.ApproveAsync(id, actorId, ct);
+        if (result.Success)
+            await _automations.ExecuteApprovedProposalAsync(
+                validProposalId, actorId,
+                new ExecuteErpProposalRequest(
+                    "SupplierPaymentRun", id, null, null,
+                    JsonSerializer.Serialize(new { status = "Approved", amount })),
+                ct);
+        return OperationResult(result);
+    }
 
     [HttpPost("ap/payment-runs/{id:guid}/release")]
-    public async Task<IActionResult> ReleaseSupplierPaymentRun(Guid id, CancellationToken ct) =>
-        OperationResult(await _paymentRuns.ReleaseAsync(id, CurrentActorId(), ct));
+    public async Task<IActionResult> ReleaseSupplierPaymentRun(
+        Guid id, [FromQuery] Guid? proposalId, CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (proposalId is not Guid validProposalId)
+            return Conflict(new { error = "A proposal ID is required to release a supplier payment run." });
+        var run = await _db.SupplierPaymentRuns.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
+        if (run is null)
+            return NotFound();
+        var amount = await _db.SupplierPaymentRunItems.AsNoTracking()
+            .Where(item => item.PaymentRunId == id)
+            .SumAsync(item => item.NetAmount, ct);
+        var gate = await _automations.ValidateHumanApprovalGateAsync(
+            validProposalId, actorId, "SupplierPaymentRun", run.VenueId, amount, run.CurrencyCode, ct);
+        if (!gate.Success)
+            return Conflict(new { error = gate.Error });
+        var result = await _paymentRuns.ReleaseAsync(id, actorId, ct);
+        if (result.Success)
+            await _automations.ExecuteApprovedProposalAsync(
+                validProposalId, actorId,
+                new ExecuteErpProposalRequest(
+                    "SupplierPaymentRun", id, null, null,
+                    JsonSerializer.Serialize(new { status = "Released", amount })),
+                ct);
+        return OperationResult(result);
+    }
 
     [HttpPost("ap/payment-runs/{runId:guid}/items/{itemId:guid}/refresh")]
     public async Task<IActionResult> RefreshSupplierPayment(

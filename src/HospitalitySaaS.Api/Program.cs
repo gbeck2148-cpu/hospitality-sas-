@@ -24,6 +24,7 @@ using HospitalitySaaS.Application.Shifts;
 using HospitalitySaaS.Application.Staff;
 using HospitalitySaaS.Application.Suppliers;
 using HospitalitySaaS.Application.Finance;
+using HospitalitySaaS.Application.Fleet;
 using HospitalitySaaS.Application.Hotel;
 using HospitalitySaaS.Infrastructure.Notifications;
 using HospitalitySaaS.Infrastructure.Observability;
@@ -354,6 +355,8 @@ try
     // identity unless explicitly marked [AllowAnonymous]. Platform-admin
     // endpoints use their separate session scheme and named policies.
     builder.Services.AddScoped<IAuthorizationHandler, TenantJobRoleAuthorizationHandler>();
+    builder.Services.AddScoped<VenueScopeAccessService>();
+    builder.Services.AddScoped<VenueScopeAuthorizationFilter>();
     builder.Services.AddSingleton<IAuthorizationHandler, HospitalitySaaS.Api.Security.PlatformAdminRoleAuthorizationHandler>();
     builder.Services.AddAuthorization(options =>
     {
@@ -433,6 +436,14 @@ try
     builder.Services.AddScoped<HospitalitySaaS.Application.Storefront.RegistrationFileService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Storefront.StorefrontSettingsService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Storefront.TeamOrderService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismAccessService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismFinanceService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismBookingLifecycleService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismOperationsService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismPartnerService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismFinanceOperationsService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismHrService>();
     builder.Services.AddScoped<StorefrontChannelSyncService>();
     builder.Services.AddScoped<StorefrontChannelWebhookService>();
     builder.Services.AddScoped<ShiftSchedulingRules>();
@@ -446,6 +457,7 @@ try
     builder.Services.AddScoped<PayrollSalaryPaymentService>();
     builder.Services.AddScoped<InventoryService>();
     builder.Services.AddScoped<RecipeCostingService>();
+    builder.Services.AddScoped<InventoryActionIdempotencyService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Automations.AutomationService>();
     builder.Services.AddScoped<OrderService>();
     builder.Services.AddScoped<TaxService>();
@@ -453,6 +465,7 @@ try
     builder.Services.AddScoped<ReservationService>();
     builder.Services.AddScoped<WaitlistService>();
     builder.Services.AddScoped<ReportingService>();
+     builder.Services.AddScoped<HospitalitySaaS.Application.Reporting.MultiVenueCatalogService>();
     builder.Services.AddScoped<OrderSplitService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Marketing.PromotionService>();
     builder.Services.AddScoped<CustomerService>();
@@ -469,6 +482,9 @@ try
     builder.Services.AddScoped<ControlAccountReconciliationService>();
     builder.Services.AddScoped<ControlSubledgerBalanceService>();
     builder.Services.AddScoped<LedgerHealthService>();
+    builder.Services.AddScoped<FinanceDataReadinessService>();
+    builder.Services.AddScoped<FinancePlanningService>();
+    builder.Services.AddScoped<FinancialAuditService>();
     builder.Services.AddScoped<AccountingSourceExistenceService>();
     builder.Services.AddScoped<FinanceStatementService>();
     builder.Services.AddScoped<AccountingBackfillService>();
@@ -487,6 +503,7 @@ try
     builder.Services.AddScoped<HotelReservationGroupService>();
     builder.Services.AddScoped<DeliveryService>();
     builder.Services.AddScoped<DeliveryRiderService>();
+    builder.Services.AddScoped<FleetManagementService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminAuditLogger>();
     builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminAuthService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminTenantService>();
@@ -750,7 +767,8 @@ try
         });
     });
 
-    builder.Services.AddControllers();
+    builder.Services.AddControllers(options =>
+        options.Filters.AddService<VenueScopeAuthorizationFilter>());
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen(options =>
     {

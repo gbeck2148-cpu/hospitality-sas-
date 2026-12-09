@@ -4,7 +4,7 @@ import {
   Clock, CalendarOff, Package, UtensilsCrossed, ChefHat, ShoppingCart,
   CreditCard, Wallet, CalendarCheck, UsersRound, Armchair, BarChart3,
   Settings, ClipboardList, LogOut, ChevronDown, X, Menu, Timer, ShieldCheck,
-  UserCircle, Award, Gift, Truck, Percent, Soup, Bell, BookOpen, UserCheck, Store, BedDouble, Plug, Receipt, Tag, Layers, BadgePercent, ShoppingBag, Upload, Bot
+  UserCircle, Award, Gift, Truck, Percent, Soup, Bell, BookOpen, UserCheck, Store, BedDouble, Plug, Receipt, Tag, Layers, BadgePercent, ShoppingBag, Upload, Bot, Compass
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
@@ -43,6 +43,7 @@ const navItems: NavItem[] = [
   { to: '/time-clock', label: 'Time Clock', icon: <Clock size={20} />, permissionControllers: ['TimeClock'], moduleKey: 'time_scheduling_attendance' },
   { to: '/time-off', label: 'Time Off', icon: <CalendarOff size={20} />, permissionControllers: ['TimeOff'], moduleKey: 'time_scheduling_attendance' },
   { to: '/inventory', label: 'Inventory', icon: <Package size={20} />, permissionControllers: ['Inventory', 'InventoryCounts'], moduleKey: 'inventory_stock' },
+  { to: '/inventory/cost-control', label: 'Cost Control', icon: <Package size={20} />, permissionControllers: ['Inventory'], moduleKey: 'inventory_stock' },
   { to: '/automations', label: 'Automations', icon: <Bot size={20} />, permissionControllers: ['Automations'] },
   { to: '/inventory/categories', label: 'Inventory Categories', icon: <Layers size={20} />, permissionControllers: ['InventoryCategories'], moduleKey: 'inventory_stock' },
   { to: '/catalog/imports', label: 'Catalog Imports', icon: <Upload size={20} />, permissionControllers: ['Inventory', 'InventoryCategories', 'MenuItems', 'MenuCategories', 'ContractMealPlans'] },
@@ -64,6 +65,8 @@ const navItems: NavItem[] = [
   { to: '/deliveries', label: 'Deliveries', icon: <Truck size={20} />, permissionControllers: ['Deliveries'], moduleKey: 'delivery_fulfillment' },
   { to: '/suppliers', label: 'Suppliers', icon: <Package size={20} />, permissionControllers: ['Suppliers'], moduleKey: 'procurement_suppliers' },
   { to: '/hotel', label: 'Hotel PMS', icon: <BedDouble size={20} />, permissionControllers: ['HotelPms'], moduleKey: 'hotel_pms' },
+  { to: '/tourism', label: 'Tourism', icon: <Compass size={20} />, permissionActions: [{ controller: 'Tourism', action: 'Dashboard', httpMethod: 'GET' }], moduleKey: 'tourism_erp' },
+  { to: '/tourism-partner', label: 'Tourism partner', icon: <Compass size={20} />, permissionActions: [{ controller: 'TourismPartner', action: 'ListAvailability', httpMethod: 'GET' }], moduleKey: 'tourism_erp' },
   { to: '/finance', label: 'Finance', icon: <BookOpen size={20} />, permissionControllers: ['Finance'], moduleKey: 'finance_accounting' },
   { to: '/audit-log', label: 'Audit Log', icon: <ClipboardList size={20} />, permissionControllers: ['AuditLogs'], moduleKey: 'audit_compliance_logs' },
   { to: '/tax-rates', label: 'Tax Rates', icon: <Percent size={20} />, permissionControllers: ['TaxRates'], moduleKey: 'finance_accounting' },

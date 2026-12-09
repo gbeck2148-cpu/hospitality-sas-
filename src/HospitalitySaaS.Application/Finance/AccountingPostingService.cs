@@ -129,11 +129,50 @@ public sealed partial class FinanceService
         var postedCount = 0;
         foreach (var request in dueRequests)
         {
-            var result = await ProcessPostingRequestAsync(request, ct);
+            var result = request.RequestKind == "Journal"
+                ? await ProcessJournalPostingRequestAsync(request, ct)
+                : await ProcessPostingRequestAsync(request, ct);
             if (result.Success)
                 postedCount++;
         }
         return postedCount;
+    }
+
+    private async Task<FinanceOperationResult> ProcessJournalPostingRequestAsync(
+        AccountingPostingRequest request,
+        CancellationToken ct)
+    {
+        if (request.Status == "Posted" && request.JournalEntryId is Guid postedId)
+            return Success(postedId, alreadyApplied: true);
+
+        var journal = await _db.JournalEntries
+            .FirstOrDefaultAsync(entry => entry.IdempotencyKey == request.IdempotencyKey, ct);
+        if (journal is null ||
+            journal.SourceType != request.SourceType ||
+            journal.SourceId != request.SourceId)
+            return await RecordJournalPostingFailureAsync(
+                request,
+                "The typed posting request has no matching journal draft.",
+                ct);
+
+        if (journal.Status == "Posted")
+        {
+            request.Status = "Posted";
+            request.JournalEntryId = journal.Id;
+            request.LastError = null;
+            request.CompletedAt = DateTimeOffset.UtcNow;
+            request.UpdatedAt = DateTimeOffset.UtcNow;
+            await _db.SaveChangesAsync(ct);
+            return Success(journal.Id, alreadyApplied: true);
+        }
+
+        if (journal.Status != "Draft")
+            return await RecordJournalPostingFailureAsync(
+                request,
+                "The typed posting request references a journal that cannot be posted.",
+                ct);
+
+        return await PostJournalAsync(journal.Id, ct);
     }
 
     private async Task<FinanceOperationResult> ProcessPostingRequestAsync(
@@ -176,13 +215,26 @@ public sealed partial class FinanceService
         if (journalLines.Error is not null)
             return await RecordPostingFailureAsync(request, journalLines.Error, ct);
 
+        Guid? departmentId = null;
+        if (request.DepartmentCode is not null)
+        {
+            departmentId = await _db.Departments.AsNoTracking()
+                .Where(item => item.Code == request.DepartmentCode &&
+                    (item.VenueId == null || item.VenueId == request.VenueId))
+                .Select(item => (Guid?)item.Id)
+                .FirstOrDefaultAsync(ct);
+            if (departmentId is null)
+                return await RecordPostingFailureAsync(
+                    request, $"Department code '{request.DepartmentCode}' was not found in this venue.", ct);
+        }
+
         var draft = await CreateJournalDraftAsync(
             new CreateJournalDraftRequest(
                 request.IdempotencyKey,
                 request.JournalDate,
                 request.VenueId,
                 request.Description ?? request.EventType,
-                journalLines.Lines,
+                journalLines.Lines.Select(line => line with { DepartmentId = departmentId }).ToArray(),
                 request.SourceId,
                 request.SourceType),
             ct);
@@ -272,6 +324,21 @@ public sealed partial class FinanceService
         request.Status = "Failed";
         request.LastError = error.Length <= 2000 ? error : error[..2000];
         request.NextAttemptAt = DateTimeOffset.UtcNow.AddSeconds(Math.Min(3600, 15 * (1 << Math.Min(request.Attempts, 8))));
+        request.UpdatedAt = DateTimeOffset.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        return Failure(error);
+    }
+
+    private async Task<FinanceOperationResult> RecordJournalPostingFailureAsync(
+        AccountingPostingRequest request,
+        string error,
+        CancellationToken ct)
+    {
+        request.Status = "Failed";
+        request.Attempts++;
+        request.LastError = error.Length <= 2000 ? error : error[..2000];
+        request.NextAttemptAt = DateTimeOffset.UtcNow.AddSeconds(
+            Math.Min(3600, 15 * (1 << Math.Min(request.Attempts, 8))));
         request.UpdatedAt = DateTimeOffset.UtcNow;
         await _db.SaveChangesAsync(ct);
         return Failure(error);

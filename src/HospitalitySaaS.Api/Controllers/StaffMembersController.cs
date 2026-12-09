@@ -1,6 +1,8 @@
+using System.Security.Claims;
 using HospitalitySaaS.Api.Common;
 using HospitalitySaaS.Application.Files;
 using HospitalitySaaS.Application.Staff;
+using HospitalitySaaS.Application.Tourism;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
 using System.Text.Json.Serialization;
@@ -51,17 +53,20 @@ public class StaffMembersController : ControllerBase
     private readonly StaffManagementService _service;
     private readonly FileUploadService _fileUploadService;
     private readonly TenantStorageQuotaService _storageQuota;
+    private readonly TourismHrService _tourismHr;
 
     public StaffMembersController(
         AppDbContext db,
         StaffManagementService service,
         FileUploadService fileUploadService,
-        TenantStorageQuotaService storageQuota)
+        TenantStorageQuotaService storageQuota,
+        TourismHrService tourismHr)
     {
         _db = db;
         _service = service;
         _fileUploadService = fileUploadService;
         _storageQuota = storageQuota;
+        _tourismHr = tourismHr;
     }
 
     [HttpGet]
@@ -296,6 +301,38 @@ public class StaffMembersController : ControllerBase
             new SetCompensationRequest(id, dto.PayType, dto.HourlyRate, dto.AnnualSalary, dto.EffectiveFrom), ct);
 
         return result.Success ? Ok() : Conflict(new { error = result.Error });
+    }
+
+    [HttpGet("tourism-certifications")]
+    [Authorize]
+    [RequireTourismAccess]
+    public async Task<IActionResult> ListTourismCertifications(
+        [FromQuery] int? expiresWithinDays,
+        CancellationToken ct) =>
+        Ok(await _tourismHr.ListCertificationsAsync(expiresWithinDays, ct));
+
+    [HttpPost("tourism-certifications")]
+    [Authorize]
+    [RequireTourismAccess]
+    public async Task<IActionResult> SaveTourismCertification(
+        [FromBody] SaveTourismCertificationRequest request,
+        CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Unauthorized();
+        var id = await _tourismHr.SaveCertificationAsync(request, userId, ct);
+        return StatusCode(StatusCodes.Status201Created, new { id });
+    }
+
+    [HttpDelete("tourism-certifications/{certificationId:guid}")]
+    [Authorize]
+    [RequireTourismAccess]
+    public async Task<IActionResult> RevokeTourismCertification(Guid certificationId, CancellationToken ct)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+            return Unauthorized();
+        await _tourismHr.RevokeCertificationAsync(certificationId, userId, ct);
+        return NoContent();
     }
 
     [HttpPost("{id:guid}/terminate")]

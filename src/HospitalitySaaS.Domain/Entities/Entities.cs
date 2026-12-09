@@ -34,6 +34,7 @@ public class Venue : IMustHaveTenant
 
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
+    public Guid? LegalEntityId { get; set; }
     public string Name { get; set; } = string.Empty;
     public VenueType VenueType { get; set; }
     public decimal? Latitude { get; set; }
@@ -76,6 +77,7 @@ public class StaffMember : IMustHaveTenant
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
     public Guid VenueId { get; set; }
+    public Guid? DepartmentId { get; set; }
     public Guid? StaffRoleId { get; set; }
     public string? PositionTitle { get; set; }
     public string FirstName { get; set; } = string.Empty;

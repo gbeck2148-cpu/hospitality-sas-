@@ -5,6 +5,7 @@ using HospitalitySaaS.Application.Auth;
 using HospitalitySaaS.Api.Authorization;
 using HospitalitySaaS.Api.Security;
 using HospitalitySaaS.Application.Files;
+using HospitalitySaaS.Application.Tourism;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
 using HospitalitySaaS.Infrastructure.Tenancy;
@@ -63,6 +64,7 @@ public class AuthController : ControllerBase
     private readonly ITenantContext _tenantContext;
     private readonly TenantSessionCommandInterceptor _sessionInterceptor;
     private readonly TenantAuthCookieService _tenantAuthCookies;
+    private readonly TourismAccessService _tourismAccess;
 
     public AuthController(
         AuthService authService,
@@ -71,7 +73,8 @@ public class AuthController : ControllerBase
         TenantStorageQuotaService storageQuota,
         ITenantContext tenantContext,
         TenantSessionCommandInterceptor sessionInterceptor,
-        TenantAuthCookieService tenantAuthCookies)
+        TenantAuthCookieService tenantAuthCookies,
+        TourismAccessService tourismAccess)
     {
         _authService = authService;
         _db = db;
@@ -80,6 +83,7 @@ public class AuthController : ControllerBase
         _tenantContext = tenantContext;
         _sessionInterceptor = sessionInterceptor;
         _tenantAuthCookies = tenantAuthCookies;
+        _tourismAccess = tourismAccess;
     }
 
     /// <summary>
@@ -596,6 +600,9 @@ public class AuthController : ControllerBase
         }
 
         var jobRoles = requestedJobRoles;
+        if (TourismWorkflow.ContainsTourismJobRole(jobRoles)
+            && !await _tourismAccess.IsEnabledAsync(user.TenantId, ct))
+            return Conflict(new { error = "Tourism roles require the tourism feature and module entitlement to be enabled." });
         if (user.Role == UserRole.Staff && jobRoles.Length == 0)
             return BadRequest(new { error = "Staff accounts must have at least one assigned job role." });
 

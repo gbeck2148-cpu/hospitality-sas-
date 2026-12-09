@@ -11,8 +11,10 @@ import {
   type AutomationAgentRequest,
   type AutomationTaskFeedbackRequest,
   type AutomationTaskDto,
+  type ErpIssueDto,
 } from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
+import { useAuth } from '../../hooks/useAuth';
 import {
   confirmAction, EmptyState, ErrorBanner, LoadingSpinner, Modal, showError,
 } from '../../components/shared';
@@ -56,6 +58,15 @@ const EMPTY_FORM: AgentFormValues = {
 
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+
+const prettyJson = (value: string | null) => {
+  if (!value) return 'No supporting details recorded.';
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2);
+  } catch {
+    return value;
+  }
+};
 
 const actionLabel = (action: string) =>
   ACTION_OPTIONS.find(option => option.value === action)?.label ?? action;
@@ -157,11 +168,15 @@ function TaskFeedback({
 }
 
 export function AutomationsPage() {
+  const { user } = useAuth();
   const agents = useApi(() => automationsApi.listAgents());
   const tasks = useApi(() => automationsApi.listTasks());
+  const issues = useApi(() => automationsApi.listIssues());
+  const controls = useApi(() => automationsApi.listControls());
   const suggestions = useApi(() => automationsApi.listSuggestions());
   const recipients = useApi(() => automationsApi.listRecipients());
   const venues = useApi(() => venuesApi.list());
+  const approvalPolicies = useApi(() => automationsApi.listApprovalPolicies());
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingAgent, setEditingAgent] = useState<AutomationAgentDto | null>(null);
   const [form, setForm] = useState<AgentFormValues>(EMPTY_FORM);
@@ -169,6 +184,27 @@ export function AutomationsPage() {
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [decisionTask, setDecisionTask] = useState<AutomationTaskDto | null>(null);
+  const [decisionAction, setDecisionAction] = useState<'approve' | 'reject' | null>(null);
+  const [decisionComment, setDecisionComment] = useState('');
+  const [decisionError, setDecisionError] = useState('');
+  const [approvalTypeFilter, setApprovalTypeFilter] = useState('');
+  const [approvalRiskFilter, setApprovalRiskFilter] = useState('');
+  const [selectedApprovalIds, setSelectedApprovalIds] = useState<string[]>([]);
+  const [bulkApprovalComment, setBulkApprovalComment] = useState('');
+  const [bulkApproving, setBulkApproving] = useState(false);
+  const [controlAgentType, setControlAgentType] = useState('MonitorOrders');
+  const [controlVenueId, setControlVenueId] = useState('');
+  const [controlEnabled, setControlEnabled] = useState(true);
+  const [controlDryRun, setControlDryRun] = useState(false);
+  const [controlMaxRunsPerHour, setControlMaxRunsPerHour] = useState(60);
+  const [controlSaving, setControlSaving] = useState(false);
+  const [policyActionType, setPolicyActionType] = useState('SupplierPayment');
+  const [policyVenueId, setPolicyVenueId] = useState('');
+  const [policyCurrency, setPolicyCurrency] = useState('USD');
+  const [policyThreshold, setPolicyThreshold] = useState('0');
+  const [policyRoles, setPolicyRoles] = useState('Owner,Manager');
+  const [policySaving, setPolicySaving] = useState(false);
   const [historyAgentId, setHistoryAgentId] = useState<string | null>(null);
   const runs = useApi(
     () => automationsApi.listRuns(historyAgentId!),
@@ -182,8 +218,17 @@ export function AutomationsPage() {
   );
 
   const agentItems = agents.data ?? [];
+  const controlItems = controls.data ?? [];
   const taskItems = tasks.data ?? [];
   const approvals = taskItems.filter(task => task.status === 'AwaitingApproval');
+  const filteredApprovals = approvals.filter(task =>
+    (!approvalTypeFilter || task.taskType === approvalTypeFilter)
+    && (!approvalRiskFilter || task.riskLevel === approvalRiskFilter));
+  const bulkEligibleApprovals = filteredApprovals.filter(task =>
+    task.proposalId && task.riskLevel === 'Low'
+    && (!task.expiresAt || new Date(task.expiresAt).getTime() > Date.now()));
+  const selectedBulkApprovalIds = selectedApprovalIds.filter(id =>
+    bulkEligibleApprovals.some(task => task.id === id));
   const assignedTasks = taskItems.filter(task => task.status === 'Open' && task.isAssignedToCaller);
   const availableActions = ACTION_OPTIONS.filter(option =>
     form.triggerType === 'Manual' || option.value !== 'AdjustInventory');
@@ -193,6 +238,58 @@ export function AutomationsPage() {
     setForm(EMPTY_FORM);
     setFormError(null);
     setDialogOpen(true);
+  }
+
+  function selectControl(agentType: string, venueId: string) {
+    setControlAgentType(agentType);
+    setControlVenueId(venueId);
+    const control = controlItems.find(item =>
+      item.agentType === agentType && (item.venueId ?? '') === venueId);
+    setControlEnabled(control?.isEnabled ?? true);
+    setControlDryRun(control?.dryRun ?? false);
+    setControlMaxRunsPerHour(control?.maxRunsPerHour ?? 60);
+  }
+
+  async function saveControl(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setControlSaving(true);
+    try {
+      await automationsApi.setControl({
+        agentType: controlAgentType,
+        venueId: controlVenueId || null,
+        isEnabled: controlEnabled,
+        dryRun: controlDryRun,
+        maxRunsPerHour: controlMaxRunsPerHour,
+      });
+      setNotice('Agent safety controls saved and audited.');
+      await controls.refresh();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : 'Could not save agent safety controls.');
+    } finally {
+      setControlSaving(false);
+    }
+  }
+
+  async function saveApprovalPolicy(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPolicySaving(true);
+    try {
+      await automationsApi.setApprovalPolicy({
+        venueId: policyVenueId || null,
+        actionType: policyActionType,
+        currencyCode: policyCurrency,
+        thresholdAmount: Number(policyThreshold),
+        approverRoles: policyRoles.split(',').map(role => role.trim()).filter(Boolean),
+        requireMakerChecker: true,
+        isActive: true,
+      });
+      setNotice('Approval policy saved and audited.');
+      await approvalPolicies.refresh();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : 'Could not save the approval policy.');
+    } finally {
+      setPolicySaving(false);
+    }
   }
 
   function openEditDialog(agent: AutomationAgentDto) {
@@ -346,19 +443,67 @@ export function AutomationsPage() {
     }
   }
 
-  async function handleTaskAction(task: AutomationTaskDto, action: 'approve' | 'reject' | 'complete') {
+  function openDecision(task: AutomationTaskDto, action: 'approve' | 'reject') {
+    setDecisionTask(task);
+    setDecisionAction(action);
+    setDecisionComment('');
+    setDecisionError('');
+  }
+
+  async function handleTaskAction(
+    task: AutomationTaskDto,
+    action: 'approve' | 'reject' | 'complete',
+    comment = '',
+  ): Promise<boolean> {
     setBusyId(task.id);
     setNotice('');
     try {
-      if (action === 'approve') await automationsApi.approveTask(task.id);
-      else if (action === 'reject') await automationsApi.rejectTask(task.id);
+      if (action === 'approve') await automationsApi.approveTask(task.id, { comment });
+      else if (action === 'reject') await automationsApi.rejectTask(task.id, { comment });
       else await automationsApi.completeTask(task.id);
       setNotice(action === 'approve' ? 'Action approved.' : action === 'reject' ? 'Request rejected.' : 'Task completed.');
       void Promise.all([tasks.refresh(), agents.refresh()]);
+      return true;
     } catch (error) {
       showError(error instanceof Error ? error.message : 'Could not update this task.');
+      return false;
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function submitDecision(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!decisionTask || !decisionAction) return;
+    if (!decisionComment.trim()) {
+      setDecisionError('Enter a comment before submitting this decision.');
+      return;
+    }
+    if (await handleTaskAction(decisionTask, decisionAction, decisionComment.trim())) {
+      setDecisionTask(null);
+      setDecisionAction(null);
+    }
+  }
+
+  async function submitBulkApproval(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (selectedBulkApprovalIds.length === 0 || !bulkApprovalComment.trim()) return;
+    setBulkApproving(true);
+    setNotice('');
+    try {
+      const result = await automationsApi.bulkApproveTasks({
+        taskIds: selectedBulkApprovalIds,
+        comment: bulkApprovalComment.trim(),
+      });
+      setSelectedApprovalIds([]);
+      setBulkApprovalComment('');
+      setNotice(`${result.approvedCount} low-risk request${result.approvedCount === 1 ? '' : 's'} approved.`);
+      await Promise.all([tasks.refresh(), agents.refresh()]);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : 'Could not approve the selected requests.');
+      void tasks.refresh();
+    } finally {
+      setBulkApproving(false);
     }
   }
 
@@ -392,7 +537,7 @@ export function AutomationsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => { void Promise.all([agents.refresh(), tasks.refresh()]); }}
+            onClick={() => { void Promise.all([agents.refresh(), tasks.refresh(), issues.refresh()]); }}
             className="inline-flex min-h-[var(--control-min-size)] items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
           >
             <RefreshCw size={16} aria-hidden="true" />
@@ -575,13 +720,79 @@ export function AutomationsPage() {
                     <ShieldAlert size={17} className="text-amber-700" aria-hidden="true" />
                     Needs your approval
                   </h3>
-                  <span className="text-sm tabular-nums text-gray-600">{approvals.length}</span>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <label className="sr-only" htmlFor="approval-type-filter">Filter approvals by type</label>
+                    <select
+                      id="approval-type-filter"
+                      value={approvalTypeFilter}
+                      onChange={event => {
+                        setApprovalTypeFilter(event.target.value);
+                        setSelectedApprovalIds([]);
+                      }}
+                      className="input-field min-h-9 text-sm"
+                    >
+                      <option value="">All types</option>
+                      <option value="SupplierOrderDraft">Supplier orders</option>
+                      <option value="InventoryAdjustment">Inventory adjustments</option>
+                    </select>
+                    <label className="sr-only" htmlFor="approval-risk-filter">Filter approvals by risk</label>
+                    <select
+                      id="approval-risk-filter"
+                      value={approvalRiskFilter}
+                      onChange={event => {
+                        setApprovalRiskFilter(event.target.value);
+                        setSelectedApprovalIds([]);
+                      }}
+                      className="input-field min-h-9 text-sm"
+                    >
+                      <option value="">All risks</option>
+                      <option value="Low">Low</option>
+                      <option value="Medium">Medium</option>
+                      <option value="High">High</option>
+                      <option value="Critical">Critical</option>
+                    </select>
+                    <span className="text-sm tabular-nums text-gray-600">{filteredApprovals.length} / {approvals.length}</span>
+                  </div>
                 </div>
-                {approvals.length === 0 ? (
+                {bulkEligibleApprovals.length > 0 && (
+                  <form onSubmit={event => void submitBulkApproval(event)} className="grid gap-3 border-b border-gray-200 bg-gray-50 px-5 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-end">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedApprovalIds(
+                        bulkEligibleApprovals.slice(0, 20).map(task => task.id))}
+                      className="min-h-[var(--control-min-size)] rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                    >
+                      Select low-risk (up to 20)
+                    </button>
+                    <label className="block text-sm font-medium text-gray-800">
+                      Shared approval comment
+                      <input
+                        required
+                        maxLength={500}
+                        value={bulkApprovalComment}
+                        onChange={event => setBulkApprovalComment(event.target.value)}
+                        className="input-field mt-1.5 w-full"
+                        placeholder="Explain why these requests are approved"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={bulkApproving || selectedBulkApprovalIds.length === 0 || !bulkApprovalComment.trim()}
+                      className="min-h-[var(--control-min-size)] rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+                    >
+                      {bulkApproving ? 'Approving...' : `Approve selected (${selectedBulkApprovalIds.length})`}
+                    </button>
+                    <p className="text-xs text-gray-600 sm:col-span-3">
+                      Bulk approval is limited to unexpired low-risk proposals and is all-or-nothing. Each approval records this comment.
+                      {bulkEligibleApprovals.length > 20 ? ' Select a batch of up to 20 requests at a time.' : ''}
+                    </p>
+                  </form>
+                )}
+                {filteredApprovals.length === 0 ? (
                   <p className="px-5 pb-4 text-sm text-gray-600">No approval requests are waiting.</p>
                 ) : (
                   <ul className="divide-y divide-gray-100">
-                    {approvals.map(task => (
+                    {filteredApprovals.map(task => (
                       <li key={task.id} className="bg-amber-50/45 px-5 py-4">
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div className="min-w-0">
@@ -589,13 +800,52 @@ export function AutomationsPage() {
                             <h4 className="mt-1 font-semibold text-gray-950">{task.title}</h4>
                             <p className="mt-1 whitespace-pre-line text-sm text-gray-700">{task.description}</p>
                             <p className="mt-2 text-sm text-gray-700"><span className="font-medium">Why this was created:</span> {task.decisionReason}</p>
+                            {task.proposalId && (
+                              <div className="mt-3 rounded-lg border border-amber-200 bg-white p-3 text-sm">
+                                <p className="font-semibold text-gray-900">
+                                  Risk: <span className="font-medium">{task.riskLevel ?? 'Unclassified'}</span>
+                                </p>
+                                <details className="mt-2">
+                                  <summary className="cursor-pointer font-medium text-brand-700">Evidence, explanation, and expected impact</summary>
+                                  <div className="mt-2 grid gap-3 lg:grid-cols-3">
+                                    <div>
+                                      <h5 className="text-xs font-semibold uppercase tracking-wide text-gray-600">Evidence</h5>
+                                      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-2 text-xs">{prettyJson(task.evidenceJson)}</pre>
+                                    </div>
+                                    <div>
+                                      <h5 className="text-xs font-semibold uppercase tracking-wide text-gray-600">Explanation</h5>
+                                      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-2 text-xs">{prettyJson(task.explanationJson)}</pre>
+                                    </div>
+                                    <div>
+                                      <h5 className="text-xs font-semibold uppercase tracking-wide text-gray-600">Expected impact</h5>
+                                      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-2 text-xs">{prettyJson(task.expectedImpactJson)}</pre>
+                                    </div>
+                                  </div>
+                                  {task.expiresAt && <p className="mt-2 text-xs text-gray-600">Expires {formatDate(task.expiresAt)}</p>}
+                                </details>
+                              </div>
+                            )}
                             <p className="mt-2 text-xs text-gray-600">{task.agentName} · {formatDate(task.createdAt)}</p>
                             <TaskFeedback task={task} onSubmit={submitTaskFeedback} />
                           </div>
                           <div className="flex shrink-0 gap-2">
+                            {bulkEligibleApprovals.some(item => item.id === task.id) && (
+                              <label className="inline-flex min-h-[var(--control-min-size)] items-center gap-2 px-1 text-sm text-gray-700">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedBulkApprovalIds.includes(task.id)}
+                                  disabled={!selectedBulkApprovalIds.includes(task.id) && selectedBulkApprovalIds.length >= 20}
+                                  onChange={event => setSelectedApprovalIds(current => event.target.checked
+                                    ? current.length < 20 ? [...current, task.id] : current
+                                    : current.filter(id => id !== task.id))}
+                                  aria-label={`Select ${task.title} for bulk approval`}
+                                />
+                                Select
+                              </label>
+                            )}
                             <button
                               type="button"
-                              onClick={() => void handleTaskAction(task, 'approve')}
+                              onClick={() => openDecision(task, 'approve')}
                               disabled={busyId === task.id}
                               className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
                             >
@@ -603,7 +853,7 @@ export function AutomationsPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleTaskAction(task, 'reject')}
+                              onClick={() => openDecision(task, 'reject')}
                               disabled={busyId === task.id}
                               className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
                             >
@@ -683,6 +933,213 @@ export function AutomationsPage() {
           )}
         </section>
       </div>
+
+      {user?.role === 'Owner' && (
+        <section className="overflow-hidden rounded-xl border border-gray-200 bg-white" aria-labelledby="agent-controls-heading">
+          <div className="border-b border-gray-200 px-5 py-4">
+            <h2 id="agent-controls-heading" className="font-semibold text-gray-900">Agent safety controls</h2>
+            <p className="mt-1 text-sm text-gray-600">
+              Disable a tenant or venue agent type immediately, run it in dry-run mode, or set its hourly limit.
+            </p>
+          </div>
+          {controls.error ? (
+            <div className="p-5"><ErrorBanner error={controls.error} onRetry={() => void controls.refresh()} /></div>
+          ) : controls.loading && !controls.data ? (
+            <LoadingSpinner message="Loading agent controls..." />
+          ) : (
+            <>
+              {controlItems.length > 0 && (
+                <div className="overflow-x-auto border-b border-gray-200">
+                  <table className="min-w-full text-left text-sm">
+                    <thead className="bg-gray-50 text-xs uppercase tracking-wide text-gray-600">
+                      <tr>
+                        <th scope="col" className="px-5 py-3">Agent type</th>
+                        <th scope="col" className="px-5 py-3">Scope</th>
+                        <th scope="col" className="px-5 py-3">State</th>
+                        <th scope="col" className="px-5 py-3">Runs/hour</th>
+                        <th scope="col" className="px-5 py-3">Updated</th>
+                        <th scope="col" className="px-5 py-3"><span className="sr-only">Actions</span></th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {controlItems.map(control => (
+                        <tr key={control.id}>
+                          <td className="px-5 py-3 font-medium text-gray-900">{actionLabel(control.agentType)}</td>
+                          <td className="px-5 py-3 text-gray-700">
+                            {control.venueId
+                              ? venues.data?.find(venue => venue.id === control.venueId)?.name ?? 'Venue'
+                              : 'All venues'}
+                          </td>
+                          <td className="px-5 py-3 text-gray-700">
+                            {!control.isEnabled ? 'Disabled' : control.dryRun ? 'Dry run' : 'Active'}
+                          </td>
+                          <td className="px-5 py-3 tabular-nums text-gray-700">{control.maxRunsPerHour}</td>
+                          <td className="px-5 py-3 text-gray-700">{formatDate(control.updatedAt)}</td>
+                          <td className="px-5 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => selectControl(control.agentType, control.venueId ?? '')}
+                              className="font-medium text-brand-700 underline decoration-transparent underline-offset-2 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                            >
+                              Edit
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <form onSubmit={event => void saveControl(event)} className="grid gap-4 px-5 py-4 sm:grid-cols-2 xl:grid-cols-5">
+                <label className="block text-sm font-medium text-gray-800">
+                  Agent type
+                  <select
+                    value={controlAgentType}
+                    onChange={event => selectControl(event.target.value, controlVenueId)}
+                    className="input-field mt-1.5 w-full"
+                  >
+                    {ACTION_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                </label>
+                <label className="block text-sm font-medium text-gray-800">
+                  Venue scope
+                  <select
+                    value={controlVenueId}
+                    onChange={event => selectControl(controlAgentType, event.target.value)}
+                    className="input-field mt-1.5 w-full"
+                  >
+                    <option value="">All venues</option>
+                    {(venues.data ?? []).map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 self-end pb-2 text-sm text-gray-800">
+                  <input type="checkbox" checked={controlEnabled} onChange={event => setControlEnabled(event.target.checked)} />
+                  Allow agent runs
+                </label>
+                <label className="flex items-center gap-2 self-end pb-2 text-sm text-gray-800">
+                  <input type="checkbox" checked={controlDryRun} onChange={event => setControlDryRun(event.target.checked)} />
+                  Dry run only
+                </label>
+                <div className="flex items-end gap-3">
+                  <label className="block min-w-0 flex-1 text-sm font-medium text-gray-800">
+                    Maximum runs per hour
+                    <input
+                      type="number"
+                      min={1}
+                      max={10000}
+                      required
+                      value={controlMaxRunsPerHour}
+                      onChange={event => setControlMaxRunsPerHour(Number(event.target.value))}
+                      className="input-field mt-1.5 w-full"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={controlSaving}
+                    className="min-h-[var(--control-min-size)] shrink-0 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                  >
+                    {controlSaving ? 'Saving...' : 'Save control'}
+                  </button>
+                </div>
+              </form>
+              <form onSubmit={event => void saveApprovalPolicy(event)} className="grid gap-4 border-t border-gray-200 px-5 py-4 sm:grid-cols-2 xl:grid-cols-6">
+                <label className="block text-sm font-medium text-gray-800">
+                  Protected action
+                  <select value={policyActionType} onChange={event => setPolicyActionType(event.target.value)} className="input-field mt-1.5 w-full">
+                    <option value="SupplierPayment">Supplier payment</option>
+                    <option value="SupplierPaymentRun">Supplier payment run</option>
+                    <option value="PayrollApproval">Payroll approval</option>
+                    <option value="PayrollPayout">Payroll payout</option>
+                    <option value="StockWriteOff">Stock write-off</option>
+                    <option value="PeriodClose">Period close</option>
+                    <option value="PeriodReopen">Period reopen</option>
+                    <option value="SupplierBankChange">Supplier bank change</option>
+                    <option value="ManualJournal">Manual journal</option>
+                    <option value="BudgetApproval">Budget approval</option>
+                  </select>
+                </label>
+                <label className="block text-sm font-medium text-gray-800">
+                  Venue
+                  <select value={policyVenueId} onChange={event => setPolicyVenueId(event.target.value)} className="input-field mt-1.5 w-full">
+                    <option value="">All venues</option>
+                    {(venues.data ?? []).map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
+                  </select>
+                </label>
+                <label className="block text-sm font-medium text-gray-800">
+                  Currency
+                  <input value={policyCurrency} maxLength={12} onChange={event => setPolicyCurrency(event.target.value.toUpperCase())} className="input-field mt-1.5 w-full" />
+                </label>
+                <label className="block text-sm font-medium text-gray-800">
+                  Threshold
+                  <input type="number" min={0} step="0.01" value={policyThreshold} onChange={event => setPolicyThreshold(event.target.value)} className="input-field mt-1.5 w-full" />
+                </label>
+                <label className="block text-sm font-medium text-gray-800">
+                  Approver roles
+                  <input value={policyRoles} maxLength={300} onChange={event => setPolicyRoles(event.target.value)} className="input-field mt-1.5 w-full" placeholder="Owner,Manager" />
+                </label>
+                <div className="flex items-end">
+                  <button type="submit" disabled={policySaving} className="min-h-[var(--control-min-size)] w-full rounded-lg bg-gray-900 px-4 text-sm font-semibold text-white hover:bg-gray-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2">
+                    {policySaving ? 'Saving...' : 'Save policy'}
+                  </button>
+                </div>
+              </form>
+              {approvalPolicies.data?.length ? (
+                <div className="border-t border-gray-200 px-5 py-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">Configured approval policies</p>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {approvalPolicies.data.map(policy => (
+                      <li key={policy.id} className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700">
+                        <span className="font-semibold text-gray-900">{policy.actionType}</span>
+                        {' · '}
+                        {policy.currencyCode} {policy.thresholdAmount.toLocaleString()}
+                        {' · '}
+                        {policy.approverRoles.join(', ')}
+                        {' · '}
+                        {policy.venueId ? 'Venue scope' : 'All venues'}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </>
+          )}
+        </section>
+      )}
+
+      <section className="rounded-xl border border-gray-200 bg-white" aria-labelledby="issues-heading">
+        <div className="flex items-center justify-between gap-3 border-b border-gray-200 px-5 py-4">
+          <div>
+            <h2 id="issues-heading" className="font-semibold text-gray-900">Detected issues</h2>
+            <p className="mt-1 text-sm text-gray-600">Open findings are evidence-backed and do not change business records.</p>
+          </div>
+          <span className="text-sm tabular-nums text-gray-600">{issues.data?.length ?? 0}</span>
+        </div>
+        {issues.error ? (
+          <div className="p-5"><ErrorBanner error={issues.error} onRetry={() => void issues.refresh()} /></div>
+        ) : issues.loading && !issues.data ? (
+          <LoadingSpinner message="Loading detected issues..." />
+        ) : !issues.data?.length ? (
+          <p className="px-5 py-4 text-sm text-gray-600">No open issues were found.</p>
+        ) : (
+          <ul className="divide-y divide-gray-100">
+            {issues.data.map((issue: ErpIssueDto) => (
+              <li key={issue.id} className="px-5 py-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-gray-900">{issue.issueType}</span>
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{issue.riskLevel}</span>
+                  <span className="text-xs text-gray-600">{formatDate(issue.detectedAt)}</span>
+                </div>
+                <p className="mt-2 text-sm text-gray-700">{issue.explanation}</p>
+                <p className="mt-1 text-sm text-gray-700"><span className="font-medium">Suggested next step:</span> {issue.suggestedNextStep}</p>
+                <details className="mt-2 text-sm">
+                  <summary className="cursor-pointer font-medium text-brand-700">View evidence</summary>
+                  <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-gray-50 p-3 text-xs">{prettyJson(issue.evidenceJson)}</pre>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       {dialogOpen && (
         <Modal
@@ -891,6 +1348,56 @@ export function AutomationsPage() {
                 className="inline-flex min-h-[var(--control-min-size)] items-center justify-center rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
               >
                 {saving ? 'Saving...' : editingAgent ? 'Save changes' : 'Create agent'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {decisionTask && decisionAction && (
+        <Modal
+          title={decisionAction === 'approve' ? 'Approve proposal' : 'Reject proposal'}
+          onClose={() => {
+            if (busyId !== decisionTask.id) {
+              setDecisionTask(null);
+              setDecisionAction(null);
+            }
+          }}
+        >
+          <form onSubmit={event => void submitDecision(event)} className="space-y-4">
+            <p className="text-sm text-gray-700">
+              {decisionAction === 'approve'
+                ? `Your approval will execute "${decisionTask.title}".`
+                : `Your rejection of "${decisionTask.title}" will be recorded.`}
+            </p>
+            <label className="block text-sm font-medium text-gray-800">
+              {decisionAction === 'approve' ? 'Approval comment' : 'Reason for rejection'}
+              <textarea
+                autoFocus
+                required
+                maxLength={1000}
+                rows={4}
+                value={decisionComment}
+                onChange={event => setDecisionComment(event.target.value)}
+                className="input-field mt-1.5 w-full"
+              />
+            </label>
+            {decisionError && <p role="alert" className="text-sm text-red-700">{decisionError}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setDecisionTask(null); setDecisionAction(null); }}
+                disabled={busyId === decisionTask.id}
+                className="min-h-[var(--control-min-size)] rounded-lg border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === decisionTask.id}
+                className={`min-h-[var(--control-min-size)] rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50 ${decisionAction === 'approve' ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-red-700 hover:bg-red-800'}`}
+              >
+                {busyId === decisionTask.id ? 'Submitting...' : decisionAction === 'approve' ? 'Confirm approval' : 'Confirm rejection'}
               </button>
             </div>
           </form>

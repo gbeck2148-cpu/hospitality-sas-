@@ -151,63 +151,31 @@ public sealed class ControlSubledgerBalanceService
         List<string> issues,
         CancellationToken ct)
     {
-        var items = await _db.InventoryItems.AsNoTracking()
-            .Where(item => item.CreatedAt < EndExclusive(asOfDate) &&
-                (venueId == null || item.VenueId == venueId))
-            .Select(item => new
-            {
-                item.Id,
-                item.VenueId,
-                item.CreatedAt,
-                item.CurrentQuantity,
-                item.UnitCost
-            })
-            .ToListAsync(ct);
-        var itemIds = items.Select(item => item.Id).ToArray();
-        if (itemIds.Length == 0)
-            return [];
-
-        var openingBalances = await _db.InventoryValuationOpeningBalances.AsNoTracking()
-            .Where(balance => itemIds.Contains(balance.InventoryItemId))
-            .ToDictionaryAsync(balance => balance.InventoryItemId, ct);
-        var histories = await _db.InventoryStandardCostHistories.AsNoTracking()
-            .Where(history => itemIds.Contains(history.InventoryItemId) &&
-                history.EffectiveFrom <= asOfDate)
-            .OrderBy(history => history.EffectiveFrom)
-            .ThenBy(history => history.CreatedAt)
-            .ToListAsync(ct);
-        var costByItem = histories
-            .GroupBy(history => history.InventoryItemId)
-            .ToDictionary(group => group.Key, group => group.Last().StandardCost);
-        var movements = await _db.StockMovements.AsNoTracking()
-            .Where(movement => itemIds.Contains(movement.InventoryItemId) &&
-                movement.CreatedAt < EndExclusive(asOfDate))
-            .GroupBy(movement => movement.InventoryItemId)
-            .Select(group => new
-            {
-                InventoryItemId = group.Key,
-                Quantity = group.Sum(movement => movement.QuantityDelta)
-            })
-            .ToDictionaryAsync(item => item.InventoryItemId, item => item.Quantity, ct);
-        var movementAfterOpenings = await (
-                from movement in _db.StockMovements.AsNoTracking()
-                join opening in _db.InventoryValuationOpeningBalances.AsNoTracking()
-                    on movement.InventoryItemId equals opening.InventoryItemId
-                where itemIds.Contains(movement.InventoryItemId) &&
-                    movement.CreatedAt > opening.EffectiveAt &&
-                    movement.CreatedAt < EndExclusive(asOfDate)
+        var endExclusive = EndExclusive(asOfDate);
+        var layers = await (
+                from layer in _db.InventoryCostLayers.AsNoTracking()
+                join item in _db.InventoryItems.AsNoTracking()
+                    on layer.InventoryItemId equals item.Id
+                join location in _db.InventoryLocations.AsNoTracking()
+                    on layer.LocationId equals location.Id
+                where layer.ReceivedAt < endExclusive &&
+                    layer.RemainingQuantity > 0 &&
+                    (venueId == null || location.VenueId == venueId)
                 select new
                 {
-                    movement.InventoryItemId,
-                    movement.QuantityDelta
+                    layer.InventoryItemId,
+                    item.VenueId,
+                    layer.RemainingQuantity,
+                    layer.OriginalQuantity,
+                    layer.UnitCost,
+                    layer.LandedCost
                 })
-                .GroupBy(item => item.InventoryItemId)
-                .Select(grouping => new
-                {
-                    InventoryItemId = grouping.Key,
-                    Quantity = grouping.Sum(item => item.QuantityDelta)
-                })
-            .ToDictionaryAsync(item => item.InventoryItemId, item => item.Quantity, ct);
+            .ToListAsync(ct);
+        var items = await _db.InventoryItems.AsNoTracking()
+            .Where(item => item.CreatedAt < endExclusive &&
+                (venueId == null || item.VenueId == venueId))
+            .Select(item => new { item.Id, item.VenueId })
+            .ToListAsync(ct);
         var mappings = await _db.ProcurementAccountMappings.AsNoTracking().ToListAsync(ct);
         var mappingByVenue = new Dictionary<Guid, Guid>();
         foreach (var itemVenueId in items.Select(item => item.VenueId).Distinct())
@@ -227,37 +195,43 @@ public sealed class ControlSubledgerBalanceService
         {
             if (!mappingByVenue.TryGetValue(item.VenueId, out var accountId))
                 continue;
-            if (!costByItem.TryGetValue(item.Id, out var standardCost))
-            {
-                issues.Add($"Inventory item {item.Id} has no standard cost effective on {asOfDate:yyyy-MM-dd}.");
-                continue;
-            }
+            var itemLayers = layers.Where(layer => layer.InventoryItemId == item.Id).ToArray();
+            var costLayerValue = itemLayers.Sum(layer =>
+                layer.RemainingQuantity *
+                (layer.UnitCost + (layer.OriginalQuantity == 0m
+                    ? 0m
+                    : layer.LandedCost / layer.OriginalQuantity)));
+            Add(result, accountId, decimal.Round(costLayerValue, 4, MidpointRounding.AwayFromZero));
+        }
 
-            decimal quantity;
-            if (openingBalances.TryGetValue(item.Id, out var opening))
+        var standardHistories = await _db.InventoryStandardCostHistories.AsNoTracking()
+            .Where(history => history.EffectiveFrom <= asOfDate)
+            .OrderBy(history => history.EffectiveFrom)
+            .ThenBy(history => history.CreatedAt)
+            .ToListAsync(ct);
+        var standardByItem = standardHistories
+            .GroupBy(history => history.InventoryItemId)
+            .ToDictionary(group => group.Key, group => group.Last().StandardCost);
+        foreach (var item in items)
+        {
+            var itemLayers = layers.Where(layer => layer.InventoryItemId == item.Id).ToArray();
+            var costLayerQuantity = itemLayers.Sum(layer => layer.RemainingQuantity);
+            if (!standardByItem.TryGetValue(item.Id, out var standardCost))
             {
-                if (opening.EffectiveAt >= EndExclusive(asOfDate))
-                {
-                    issues.Add($"Inventory item {item.Id} has no opening quantity balance as of {asOfDate:yyyy-MM-dd}.");
-                    continue;
-                }
-                quantity = opening.Quantity + movementAfterOpenings.GetValueOrDefault(item.Id);
-            }
-            else if (item.CreatedAt >= EndExclusive(asOfDate))
-            {
+                issues.Add($"Inventory item {item.Id} has no standard cost effective on {asOfDate:yyyy-MM-dd}; cost-layer valuation cannot be reconciled.");
                 continue;
             }
-            else
+            var standardValue = costLayerQuantity * standardCost;
+            var costLayerValue = itemLayers.Sum(layer =>
+                layer.RemainingQuantity *
+                (layer.UnitCost + (layer.OriginalQuantity == 0m
+                    ? 0m
+                    : layer.LandedCost / layer.OriginalQuantity)));
+            if (decimal.Round(costLayerValue - standardValue, 4, MidpointRounding.AwayFromZero) != 0m)
             {
-                quantity = movements.GetValueOrDefault(item.Id);
+                var accountId = mappingByVenue.GetValueOrDefault(item.VenueId);
+                issues.Add($"Inventory item {item.Id} differs between cost-layer valuation {costLayerValue} and standard-cost valuation {standardValue}; account {accountId} requires approved exception.");
             }
-
-            if (quantity < 0)
-            {
-                issues.Add($"Inventory item {item.Id} has a negative derived quantity {quantity}.");
-                continue;
-            }
-            Add(result, accountId, decimal.Round(quantity * standardCost, 4, MidpointRounding.AwayFromZero));
         }
 
         return result;

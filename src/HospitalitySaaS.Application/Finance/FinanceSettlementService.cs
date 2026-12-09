@@ -1140,6 +1140,54 @@ public sealed partial class FinanceService
         return Success(reconciliation.Id);
     }
 
+    public async Task<FinanceOperationResult> SignOffBankReconciliationAsync(
+        Guid reconciliationId,
+        Guid actorId,
+        string? note,
+        CancellationToken ct)
+    {
+        if (_tenantContext.TenantId is null)
+            return Failure("No tenant resolved for this request.");
+        if (actorId == Guid.Empty || note?.Length > 500)
+            return Failure("An authenticated independent signer and a note of at most 500 characters are required.");
+
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        var reconciliation = await _db.BankReconciliations
+            .FromSqlInterpolated($"SELECT * FROM bank_reconciliations WHERE id = {reconciliationId} FOR UPDATE")
+            .FirstOrDefaultAsync(ct);
+        if (reconciliation is null)
+            return Failure("Bank reconciliation not found.", notFound: true);
+        if (reconciliation.Status != "Completed" || reconciliation.CompletedByUserId is not Guid completedBy)
+            return Failure("Only a completed bank reconciliation can be signed off.");
+        if (completedBy == actorId)
+            return Failure("The reconciliation completer cannot sign off the same reconciliation.");
+        if (reconciliation.SignedOffAt is not null)
+            return reconciliation.SignedOffByUserId == actorId &&
+                   string.Equals(reconciliation.SignoffNote, NormalizeBankSignoff(note), StringComparison.Ordinal)
+                ? Success(reconciliation.Id, alreadyApplied: true)
+                : Failure("This bank reconciliation has already been signed off.");
+
+        var signoff = new BankReconciliationSignoff
+        {
+            Id = Guid.NewGuid(),
+            TenantId = _tenantContext.TenantId.Value,
+            BankReconciliationId = reconciliation.Id,
+            SignedOffByUserId = actorId,
+            Note = NormalizeBankSignoff(note),
+            SignedOffAt = DateTimeOffset.UtcNow
+        };
+        reconciliation.SignedOffByUserId = actorId;
+        reconciliation.SignedOffAt = signoff.SignedOffAt;
+        reconciliation.SignoffNote = signoff.Note;
+        _db.BankReconciliationSignoffs.Add(signoff);
+        await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Success(reconciliation.Id);
+    }
+
+    private static string? NormalizeBankSignoff(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private async Task<FinanceOperationResult> SettleInvoiceAsync(
         Guid invoiceId,
         SettleInvoiceRequest request,

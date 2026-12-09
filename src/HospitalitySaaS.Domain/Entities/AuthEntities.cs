@@ -8,6 +8,7 @@ public enum TenantJobRole
     FrontDesk,
     Housekeeping,
     Finance,
+    Auditor,
     PayrollHr,
     RestaurantOperations,
     KitchenManager,
@@ -16,7 +17,19 @@ public enum TenantJobRole
     Server,
     Host,
     Bartender,
-    Cashier
+    Cashier,
+    TourismReservationsAgent,
+    TourismSalesManager,
+    TourismProductDesigner,
+    TourismProcurementOfficer,
+    TourismOperationsCoordinator,
+    TourismGuideDriver,
+    TourismCustomerService,
+    TourismFleetManager,
+    TourismExternalPartner,
+    FleetManager,
+    VenueTransportCoordinator,
+    FleetDriver
 }
 
 /// <summary>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, LockKeyhole, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Activity, BookOpen, Check, LockKeyhole, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   financeApi,
   venuesApi,
@@ -7,15 +7,22 @@ import {
   type FinanceExchangeRateDto,
   type FinanceJournalDto,
   type FinancePeriodDto,
+  type FinanceDataReadinessAssessmentDto,
   type FinanceSettingsDto,
   type TrialBalanceDto,
+  type LedgerHealthReportDto,
+  type FinancialAuditPlanDto,
+  type FinancialAuditFindingDto,
+  type FinancialAuditEvidenceDto,
+  type FinancialAuditUserDto,
   type VenueDto,
 } from '../../lib/services';
 import { useAuth } from '../../hooks/useAuth';
 import { EmptyState, LoadingSpinner } from '../../components/shared';
 import { FinanceWorkflows } from './FinanceWorkflows';
+import { FinancePlanningPanel } from './FinancePlanningPanel';
 
-type FinanceTab = 'ledger' | 'accounts' | 'periods' | 'fx' | 'trial-balance' | 'workflows';
+type FinanceTab = 'ledger' | 'accounts' | 'periods' | 'fx' | 'trial-balance' | 'workflows' | 'readiness' | 'planning' | 'audit';
 type JournalLineForm = { accountId: string; debit: string; credit: string; memo: string };
 
 function localDate(value = new Date()) {
@@ -27,11 +34,16 @@ function localDate(value = new Date()) {
 
 export function FinancePage() {
   const { user } = useAuth();
-  const [tab, setTab] = useState<FinanceTab>('ledger');
+  const isAuditorOnly = user?.jobRoles.includes('Auditor') && !user.jobRoles.includes('Finance');
+  const [tab, setTab] = useState<FinanceTab>(isAuditorOnly ? 'audit' : 'ledger');
   const [selectedVenueId, setSelectedVenueId] = useState('');
   const [venues, setVenues] = useState<VenueDto[]>([]);
   const [accounts, setAccounts] = useState<FinanceAccountDto[]>([]);
   const [periods, setPeriods] = useState<FinancePeriodDto[]>([]);
+  const [readinessPeriodId, setReadinessPeriodId] = useState('');
+  const [readinessAssessment, setReadinessAssessment] = useState<FinanceDataReadinessAssessmentDto | null>(null);
+  const [readinessLoading, setReadinessLoading] = useState(false);
+  const [readinessError, setReadinessError] = useState<string | null>(null);
   const [journals, setJournals] = useState<FinanceJournalDto[]>([]);
   const [journalPage, setJournalPage] = useState(1);
   const [journalTotalPages, setJournalTotalPages] = useState(0);
@@ -39,9 +51,20 @@ export function FinancePage() {
   const [rates, setRates] = useState<FinanceExchangeRateDto[]>([]);
   const [currencies, setCurrencies] = useState<{ code: string; name: string; minorUnits: string }[]>([]);
   const [trialBalance, setTrialBalance] = useState<TrialBalanceDto | null>(null);
+  const [ledgerHealth, setLedgerHealth] = useState<LedgerHealthReportDto | null>(null);
+  const [ledgerHealthLoading, setLedgerHealthLoading] = useState(false);
+  const [ledgerHealthError, setLedgerHealthError] = useState<string | null>(null);
+  const [auditPlans, setAuditPlans] = useState<FinancialAuditPlanDto[]>([]);
+  const [auditFindings, setAuditFindings] = useState<FinancialAuditFindingDto[]>([]);
+  const [auditEvidence, setAuditEvidence] = useState<FinancialAuditEvidenceDto[]>([]);
+  const [auditUsers, setAuditUsers] = useState<FinancialAuditUserDto[]>([]);
+  const [auditResponses, setAuditResponses] = useState<Record<string, string>>({});
   const today = localDate();
   const [trialFrom, setTrialFrom] = useState(`${new Date().getFullYear()}-01-01`);
   const [trialTo, setTrialTo] = useState(today);
+  const [newPlan, setNewPlan] = useState({ title: '', scope: '', periodStart: `${new Date().getFullYear()}-01-01`, periodEnd: today, dueDate: '' });
+  const [newFinding, setNewFinding] = useState({ planId: '', title: '', description: '', severity: 'Medium', status: 'Open', managementOwnerUserId: '', dueDate: '', managementResponse: '' });
+  const [newEvidence, setNewEvidence] = useState({ planId: '', findingId: '', title: '', description: '', reference: '' });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +93,12 @@ export function FinancePage() {
   const [reversingJournalId, setReversingJournalId] = useState<string | null>(null);
   const [reversalDate, setReversalDate] = useState(today);
   const [reversalReason, setReversalReason] = useState('');
+  const readinessPeriods = useMemo(
+    () => periods.filter(period => selectedVenueId
+      ? period.venueId === null || period.venueId === selectedVenueId
+      : period.venueId === null),
+    [periods, selectedVenueId],
+  );
 
   const load = useCallback(async (requestedJournalPage = journalPage) => {
     setError(null);
@@ -102,6 +131,73 @@ export function FinancePage() {
   }, [selectedVenueId, journalPage]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (isAuditorOnly) setTab('audit');
+  }, [isAuditorOnly]);
+
+  useEffect(() => {
+    if (!readinessPeriods.some(period => period.id === readinessPeriodId))
+      setReadinessPeriodId(readinessPeriods[0]?.id ?? '');
+  }, [readinessPeriods, readinessPeriodId]);
+
+  useEffect(() => {
+    if (tab !== 'readiness' || !readinessPeriodId) {
+      setReadinessAssessment(null);
+      setReadinessError(null);
+      setReadinessLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setReadinessAssessment(null);
+    setReadinessLoading(true);
+    setReadinessError(null);
+    void financeApi.dataReadiness(readinessPeriodId, selectedVenueId || undefined)
+      .then(result => {
+        if (!cancelled) setReadinessAssessment(result);
+      })
+      .catch(caught => {
+        if (cancelled) return;
+        if (caught instanceof Error && caught.message.includes('HTTP 404')) {
+          setReadinessAssessment(null);
+          return;
+        }
+        setReadinessError(caught instanceof Error
+          ? caught.message
+          : 'Finance data readiness could not be loaded.');
+      })
+      .finally(() => {
+        if (!cancelled) setReadinessLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [tab, readinessPeriodId, selectedVenueId]);
+
+  useEffect(() => {
+    if (tab !== 'audit' || ledgerHealthLoading) return;
+    setLedgerHealthLoading(true);
+    setLedgerHealthError(null);
+    void Promise.all([
+      financeApi.latestLedgerHealth().catch(caught => {
+        if (caught instanceof Error && caught.message.includes('HTTP 404')) return null;
+        throw caught;
+      }),
+      financeApi.auditPlans(),
+      financeApi.auditFindings(),
+      financeApi.auditEvidence(),
+      financeApi.auditUsers(),
+    ])
+      .then(([latest, plans, findings, evidence, users]) => {
+        setLedgerHealth(latest);
+        setAuditPlans(plans);
+        setAuditFindings(findings);
+        setAuditEvidence(evidence);
+        setAuditUsers(users);
+      })
+      .catch(caught => {
+        setLedgerHealthError(caught instanceof Error ? caught.message : 'Financial audit workspace could not be loaded.');
+      })
+      .finally(() => setLedgerHealthLoading(false));
+  }, [tab]);
 
   const accountById = useMemo(() => new Map(accounts.map(account => [account.id, account])), [accounts]);
   const scopedAccounts = useMemo(
@@ -198,6 +294,145 @@ export function FinancePage() {
     setTrialBalance(await financeApi.trialBalance(trialFrom, trialTo, selectedVenueId || undefined));
   }, 'Trial balance refreshed.');
 
+  const runLedgerAudit = () => runAction(async () => {
+    setLedgerHealthLoading(true);
+    setLedgerHealthError(null);
+    try {
+      setLedgerHealth(await financeApi.runLedgerHealth());
+      await refreshAuditWorkspace();
+    } finally {
+      setLedgerHealthLoading(false);
+    }
+  }, 'Financial ledger audit completed.');
+
+  const evaluateDataReadiness = async () => {
+    if (!readinessPeriodId) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    setReadinessError(null);
+    try {
+      const result = await financeApi.evaluateDataReadiness(
+        readinessPeriodId,
+        selectedVenueId || undefined,
+      );
+      setReadinessAssessment(result);
+      setNotice(`Readiness evaluated: ${result.status.toLowerCase()}.`);
+    } catch (caught) {
+      setReadinessError(caught instanceof Error
+        ? caught.message
+        : 'Finance data readiness could not be evaluated.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const refreshAuditWorkspace = async () => {
+    const [plans, findings, evidence, users] = await Promise.all([
+      financeApi.auditPlans(),
+      financeApi.auditFindings(),
+      financeApi.auditEvidence(),
+      financeApi.auditUsers(),
+    ]);
+    setAuditPlans(plans);
+    setAuditFindings(findings);
+    setAuditEvidence(evidence);
+    setAuditUsers(users);
+  };
+
+  const createAuditPlan = () => runAction(async () => {
+    await financeApi.createAuditPlan({
+      title: newPlan.title.trim(),
+      scope: newPlan.scope.trim(),
+      periodStart: newPlan.periodStart,
+      periodEnd: newPlan.periodEnd,
+      dueDate: newPlan.dueDate || null,
+      status: 'InProgress',
+    });
+    setNewPlan({ title: '', scope: '', periodStart: trialFrom, periodEnd: today, dueDate: '' });
+    await refreshAuditWorkspace();
+  }, 'Financial audit plan created.');
+
+  const createAuditFinding = () => runAction(async () => {
+    await financeApi.createAuditFinding({
+      planId: newFinding.planId || null,
+      title: newFinding.title.trim(),
+      description: newFinding.description.trim(),
+      severity: newFinding.severity,
+      status: newFinding.status,
+      managementOwnerUserId: newFinding.managementOwnerUserId || null,
+      dueDate: newFinding.dueDate || null,
+      managementResponse: newFinding.managementResponse.trim() || null,
+    });
+    setNewFinding({ planId: '', title: '', description: '', severity: 'Medium', status: 'Open', managementOwnerUserId: '', dueDate: '', managementResponse: '' });
+    await refreshAuditWorkspace();
+  }, 'Audit finding recorded.');
+
+  const createAuditEvidence = () => runAction(async () => {
+    await financeApi.createAuditEvidence({
+      planId: newEvidence.planId || null,
+      findingId: newEvidence.findingId || null,
+      title: newEvidence.title.trim(),
+      description: newEvidence.description.trim() || null,
+      reference: newEvidence.reference.trim(),
+    });
+    setNewEvidence({ planId: '', findingId: '', title: '', description: '', reference: '' });
+    await refreshAuditWorkspace();
+  }, 'Audit evidence linked.');
+
+  const setAuditPlanStatus = (plan: FinancialAuditPlanDto, status: string) => runAction(async () => {
+    await financeApi.updateAuditPlan(plan.id, {
+      title: plan.title,
+      scope: plan.scope,
+      periodStart: plan.periodStart,
+      periodEnd: plan.periodEnd,
+      dueDate: plan.dueDate,
+      status,
+    });
+    await refreshAuditWorkspace();
+  }, `Audit plan marked ${status.toLowerCase()}.`);
+
+  const recordManagementResponse = (finding: FinancialAuditFindingDto, status: 'ManagementResponse' | 'Resolved') => runAction(async () => {
+    const managementResponse = (auditResponses[finding.id] ?? finding.managementResponse ?? '').trim();
+    if (!managementResponse) throw new Error('Enter a management response before resolving this finding.');
+    await financeApi.updateAuditFinding(finding.id, {
+      planId: finding.planId,
+      title: finding.title,
+      description: finding.description,
+      severity: finding.severity,
+      status,
+      managementOwnerUserId: finding.managementOwnerUserId,
+      dueDate: finding.dueDate,
+      managementResponse,
+    });
+    await refreshAuditWorkspace();
+  }, status === 'Resolved' ? 'Finding marked resolved after review.' : 'Management response recorded.');
+
+  const signOffAuditPlan = (planId: string) => runAction(async () => {
+    await financeApi.signOffAuditPlan(planId);
+    await refreshAuditWorkspace();
+  }, 'Audit plan signed off.');
+
+  const signOffAuditFinding = (findingId: string) => runAction(async () => {
+    await financeApi.signOffAuditFinding(findingId);
+    await refreshAuditWorkspace();
+  }, 'Finding independently signed off.');
+
+  const createFindingFromLedgerException = (category: string, sourceType: string | null, sourceId: string | null, details: string) =>
+    runAction(async () => {
+      await financeApi.createAuditFinding({
+        planId: null,
+        title: `${category}: ${sourceType ?? 'Ledger'}`,
+        description: `${details}${sourceId ? ` Source ID: ${sourceId}` : ''}`,
+        severity: 'High',
+        status: 'Open',
+        managementOwnerUserId: null,
+        dueDate: null,
+        managementResponse: null,
+      });
+      await refreshAuditWorkspace();
+    }, 'Ledger exception added to audit findings.');
+
   const createReversal = (journalId: string) => runAction(async () => {
     await financeApi.reverseJournal(journalId, {
       idempotencyKey: crypto.randomUUID(),
@@ -210,29 +445,35 @@ export function FinancePage() {
 
   if (loading) return <LoadingSpinner message="Loading finance workspace..." />;
 
-  const tabItems: { key: FinanceTab; label: string }[] = [
+  const allTabItems: { key: FinanceTab; label: string }[] = [
     { key: 'ledger', label: 'Journal ledger' },
     { key: 'accounts', label: 'Chart of accounts' },
     { key: 'periods', label: 'Accounting periods' },
     { key: 'fx', label: 'FX & settings' },
     { key: 'trial-balance', label: 'Trial balance' },
     { key: 'workflows', label: 'AR/AP & banking' },
+    { key: 'readiness', label: 'Data readiness' },
+    { key: 'planning', label: 'Planning' },
+    { key: 'audit', label: 'Financial audit' },
   ];
+  const tabItems = isAuditorOnly
+    ? allTabItems.filter(item => item.key === 'audit' || item.key === 'readiness')
+    : allTabItems;
 
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Finance</h1>
+          <h1 className="text-2xl font-bold text-gray-900">{isAuditorOnly ? 'Financial audit' : 'Finance'}</h1>
           <p className="mt-1 text-sm text-gray-500">Tenant ledger currency: {settings?.baseCurrencyCode ?? 'Not configured'}</p>
         </div>
-        <label className="flex items-center gap-2 text-sm text-gray-600">
+        {!isAuditorOnly && <label className="flex items-center gap-2 text-sm text-gray-600">
           Property scope
           <select className="input-field w-auto" value={selectedVenueId} onChange={event => { setSelectedVenueId(event.target.value); setJournalPage(1); }}>
             <option value="">All properties / tenant-wide</option>
             {venues.map(venue => <option key={venue.id} value={venue.id}>{venue.name}</option>)}
           </select>
-        </label>
+        </label>}
       </header>
 
       {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
@@ -490,6 +731,377 @@ export function FinancePage() {
               {Math.abs(trialBalance.totalDebit - trialBalance.totalCredit) > 0.00005 && <p className="p-4 text-sm text-red-700">The posted journal ledger is out of balance for this report range.</p>}
             </div>
           )}
+        </section>
+      )}
+      {tab === 'readiness' && (
+        <section className="space-y-5">
+          <div className="card flex flex-wrap items-end justify-between gap-4 p-5">
+            <div className="max-w-2xl">
+              <h2 className="font-semibold">Period data readiness</h2>
+              <p className="mt-1 text-sm text-gray-600">
+                A trusted baseline requires a closed period, healthy ledger, reconciled subledgers,
+                signed-off bank statements, and approved inventory counts. Unallocated tenant-wide
+                postings are shown as warnings for venue scopes.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="text-sm">Accounting period
+                <select
+                  className="input-field mt-1 min-w-56"
+                  value={readinessPeriodId}
+                  onChange={event => setReadinessPeriodId(event.target.value)}
+                >
+                  <option value="">Select a period</option>
+                  {readinessPeriods.map(period => (
+                    <option key={period.id} value={period.id}>
+                      {period.periodStart} to {period.periodEnd} · {period.status}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!isAuditorOnly && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={saving || readinessLoading || !readinessPeriodId}
+                  onClick={() => void evaluateDataReadiness()}
+                >
+                  <ShieldCheck size={16} className="mr-1 inline" />
+                  Evaluate readiness
+                </button>
+              )}
+            </div>
+          </div>
+
+          {readinessError && (
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {readinessError}
+            </div>
+          )}
+          {readinessLoading && <LoadingSpinner message="Checking period readiness..." />}
+          {!readinessLoading && readinessPeriodId && !readinessAssessment && !readinessError && (
+            <EmptyState
+              title="No readiness assessment"
+              description="Evaluate this period to record a tenant- and venue-scoped readiness snapshot."
+            />
+          )}
+          {!readinessLoading && readinessPeriodId && readinessAssessment && (
+            <div className="card overflow-hidden">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 p-5">
+                <div>
+                  <h3 className="font-semibold">
+                    {readinessAssessment.status === 'Trusted' ? 'Trusted for planning' : 'Provisional data'}
+                  </h3>
+                  <p className="mt-1 text-sm text-gray-600">
+                    Evaluated {new Date(readinessAssessment.evaluatedAt).toLocaleString()}
+                    {readinessAssessment.isStale ? ' · evidence has changed since evaluation' : ''}
+                  </p>
+                  {readinessAssessment.staleReason && (
+                    <p className="mt-1 text-sm text-amber-800">{readinessAssessment.staleReason}</p>
+                  )}
+                </div>
+                <span className={`rounded-full px-3 py-1 text-sm font-medium ${
+                  readinessAssessment.status === 'Trusted' && !readinessAssessment.isStale
+                    ? 'bg-green-50 text-green-800'
+                    : 'bg-amber-50 text-amber-900'
+                }`}>
+                  {readinessAssessment.isStale ? 'Stale · provisional' : readinessAssessment.status}
+                </span>
+              </div>
+              <div className="divide-y divide-gray-100">
+                {readinessAssessment.checks.map(check => (
+                  <details key={check.checkKey} className="group px-5 py-4">
+                    <summary className="flex cursor-pointer list-none flex-wrap items-start justify-between gap-3">
+                      <span>
+                        <span className="block font-medium capitalize text-gray-900">
+                          {check.checkKey.replace(/-/g, ' ')}
+                        </span>
+                        <span className="mt-1 block text-sm text-gray-600">{check.reason}</span>
+                      </span>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        check.result === 'Pass'
+                          ? 'bg-green-50 text-green-800'
+                          : check.result === 'NotApplicable'
+                            ? 'bg-gray-100 text-gray-700'
+                          : check.result === 'Warning'
+                            ? 'bg-amber-50 text-amber-900'
+                            : 'bg-red-50 text-red-800'
+                      }`}>{check.result}</span>
+                    </summary>
+                    <pre className="mt-3 max-h-72 overflow-auto rounded-md bg-gray-50 p-3 text-xs text-gray-700">
+                      {JSON.stringify(check.evidence, null, 2)}
+                    </pre>
+                  </details>
+                ))}
+              </div>
+            </div>
+          )}
+          {!readinessPeriodId && (
+            <EmptyState
+              title="No accounting periods in this scope"
+              description="Create an accounting period before assessing planning readiness."
+            />
+          )}
+        </section>
+      )}
+      {tab === 'planning' && (
+        <FinancePlanningPanel
+          venueId={selectedVenueId || undefined}
+          accounts={accounts}
+          isOwner={user?.role === 'Owner'}
+        />
+      )}
+      {tab === 'audit' && (
+        <section className="space-y-5">
+          <div className="card flex flex-wrap items-center justify-between gap-4 p-5">
+            <div className="flex items-start gap-3">
+              <ShieldCheck className="mt-0.5 text-brand-700" size={22} />
+              <div>
+                <h2 className="font-semibold">Ledger integrity audit</h2>
+                <p className="mt-1 text-sm text-gray-500">
+                  Check balanced journals, source links, posting health, and control-account reconciliations.
+                </p>
+              </div>
+            </div>
+            {(user?.role === 'Owner' || user?.role === 'Manager' || user?.jobRoles.includes('Auditor')) && (
+              <button type="button" className="btn-primary" disabled={saving || ledgerHealthLoading} onClick={runLedgerAudit}>
+                <Activity size={16} className="mr-1" />
+                Run audit
+              </button>
+            )}
+          </div>
+
+          {ledgerHealthError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{ledgerHealthError}</div>}
+          {ledgerHealthLoading && <LoadingSpinner message="Running financial audit checks..." />}
+          {!ledgerHealthLoading && !ledgerHealth && !ledgerHealthError && (
+            <EmptyState
+              icon={<ShieldCheck size={36} />}
+              title="No audit has run"
+              description="Run the ledger integrity audit to identify exceptions in financial records."
+            />
+          )}
+          {!ledgerHealthLoading && ledgerHealth && (
+            <div className="space-y-4">
+              <div className="grid gap-3 md:grid-cols-3">
+                <div className="card p-5">
+                  <p className="text-xs font-semibold uppercase text-gray-500">Status</p>
+                  <p className={`mt-2 text-lg font-semibold ${ledgerHealth.status === 'Healthy' ? 'text-green-700' : 'text-amber-700'}`}>{ledgerHealth.status}</p>
+                </div>
+                <div className="card p-5">
+                  <p className="text-xs font-semibold uppercase text-gray-500">Findings</p>
+                  <p className="mt-2 text-lg font-semibold text-gray-900">{ledgerHealth.findingCount}</p>
+                </div>
+                <div className="card p-5">
+                  <p className="text-xs font-semibold uppercase text-gray-500">Last run</p>
+                  <p className="mt-2 text-sm font-semibold text-gray-900">{new Date(ledgerHealth.runAt).toLocaleString()}</p>
+                </div>
+              </div>
+              <div className="card overflow-hidden">
+                <div className="border-b border-gray-100 p-5">
+                  <h2 className="font-semibold">Audit findings</h2>
+                </div>
+                {ledgerHealth.findings.length === 0 ? (
+                  <EmptyState icon={<Check size={36} />} title="No findings" description="The latest audit found no ledger integrity exceptions." />
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {ledgerHealth.findings.map(finding => (
+                      <article key={finding.id} className="p-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div>
+                            <span className="badge bg-amber-100 text-amber-800">{finding.category}</span>
+                            {finding.sourceType && <p className="mt-2 text-sm font-medium text-gray-900">{finding.sourceType}{finding.sourceId ? ` · ${finding.sourceId}` : ''}</p>}
+                          </div>
+                          <time className="text-xs text-gray-500" dateTime={finding.createdAt}>{new Date(finding.createdAt).toLocaleString()}</time>
+                        </div>
+                        <p className="mt-2 text-sm text-gray-600">{finding.details}</p>
+                        <button
+                          type="button"
+                          className="mt-3 text-xs font-medium text-brand-700 hover:underline"
+                          disabled={saving}
+                          onClick={() => createFindingFromLedgerException(finding.category, finding.sourceType, finding.sourceId, finding.details)}
+                        >
+                          Track as audit finding
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="card space-y-4 p-5">
+            <div>
+              <h2 className="font-semibold">Audit plan</h2>
+              <p className="mt-1 text-sm text-gray-500">Define audit scope, coverage period, and target date for this tenant.</p>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="text-sm">Plan title
+                <input className="input-field mt-1" value={newPlan.title} onChange={event => setNewPlan(form => ({ ...form, title: event.target.value }))} />
+              </label>
+              <label className="text-sm">Due date
+                <input className="input-field mt-1" type="date" value={newPlan.dueDate} onChange={event => setNewPlan(form => ({ ...form, dueDate: event.target.value }))} />
+              </label>
+              <label className="text-sm">Period start
+                <input className="input-field mt-1" type="date" value={newPlan.periodStart} onChange={event => setNewPlan(form => ({ ...form, periodStart: event.target.value }))} />
+              </label>
+              <label className="text-sm">Period end
+                <input className="input-field mt-1" type="date" value={newPlan.periodEnd} onChange={event => setNewPlan(form => ({ ...form, periodEnd: event.target.value }))} />
+              </label>
+              <label className="text-sm md:col-span-2">Scope / planned procedures
+                <textarea className="input-field mt-1 min-h-20" value={newPlan.scope} onChange={event => setNewPlan(form => ({ ...form, scope: event.target.value }))} />
+              </label>
+            </div>
+            <button type="button" className="btn-primary" disabled={saving || !newPlan.title.trim() || !newPlan.periodStart || !newPlan.periodEnd} onClick={createAuditPlan}>
+              <Plus size={16} className="mr-1 inline" />Create audit plan
+            </button>
+            <div className="divide-y divide-gray-100 border-t border-gray-100">
+              {auditPlans.map(plan => (
+                <article key={plan.id} className="flex flex-wrap items-start justify-between gap-3 py-4">
+                  <div>
+                    <h3 className="font-medium">{plan.title}</h3>
+                    <p className="mt-1 text-sm text-gray-600">{plan.periodStart} – {plan.periodEnd} · Due {plan.dueDate ?? 'not set'} · {plan.status}</p>
+                    {plan.scope && <p className="mt-1 whitespace-pre-wrap text-sm text-gray-500">{plan.scope}</p>}
+                    <p className="mt-1 text-xs text-gray-500">Prepared by {auditUsers.find(auditUser => auditUser.id === plan.createdByUserId)?.email ?? plan.createdByUserId}</p>
+                    {plan.signOffByUserId && <p className="mt-1 text-xs text-green-700">Signed off by {auditUsers.find(auditUser => auditUser.id === plan.signOffByUserId)?.email ?? plan.signOffByUserId}</p>}
+                    {plan.signOffAt && <p className="mt-1 text-xs text-green-700">Signed off {new Date(plan.signOffAt).toLocaleString()}</p>}
+                  </div>
+                  <div className="flex gap-2">
+                    {plan.status === 'InProgress' && <button type="button" className="btn-secondary" disabled={saving} onClick={() => setAuditPlanStatus(plan, 'Completed')}>Mark complete</button>}
+                    {plan.status === 'Completed' && <button type="button" className="btn-secondary" disabled={saving} onClick={() => signOffAuditPlan(plan.id)}>Independent sign-off</button>}
+                  </div>
+                </article>
+              ))}
+              {auditPlans.length === 0 && <p className="py-4 text-sm text-gray-500">No audit plans yet.</p>}
+            </div>
+          </div>
+
+          <div className="card space-y-4 p-5">
+            <div>
+              <h2 className="font-semibold">Findings and management actions</h2>
+              <p className="mt-1 text-sm text-gray-500">Record issues, assign an owner, capture management response, and obtain independent sign-off.</p>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="text-sm">Finding title
+                <input className="input-field mt-1" value={newFinding.title} onChange={event => setNewFinding(form => ({ ...form, title: event.target.value }))} />
+              </label>
+              <label className="text-sm">Audit plan
+                <select className="input-field mt-1" value={newFinding.planId} onChange={event => setNewFinding(form => ({ ...form, planId: event.target.value }))}>
+                  <option value="">Unlinked finding</option>
+                  {auditPlans.map(plan => <option key={plan.id} value={plan.id}>{plan.title}</option>)}
+                </select>
+              </label>
+              <label className="text-sm">Severity
+                <select className="input-field mt-1" value={newFinding.severity} onChange={event => setNewFinding(form => ({ ...form, severity: event.target.value }))}>
+                  {['Low', 'Medium', 'High', 'Critical'].map(severity => <option key={severity}>{severity}</option>)}
+                </select>
+              </label>
+              <label className="text-sm">Management owner
+                <select className="input-field mt-1" value={newFinding.managementOwnerUserId} onChange={event => setNewFinding(form => ({ ...form, managementOwnerUserId: event.target.value }))}>
+                  <option value="">Unassigned</option>
+                  {auditUsers.map(auditUser => <option key={auditUser.id} value={auditUser.id}>{auditUser.email}</option>)}
+                </select>
+              </label>
+              <label className="text-sm">Action due date
+                <input className="input-field mt-1" type="date" value={newFinding.dueDate} onChange={event => setNewFinding(form => ({ ...form, dueDate: event.target.value }))} />
+              </label>
+              <label className="text-sm md:col-span-2">Condition / finding detail
+                <textarea className="input-field mt-1 min-h-20" value={newFinding.description} onChange={event => setNewFinding(form => ({ ...form, description: event.target.value }))} />
+              </label>
+            </div>
+            <button type="button" className="btn-primary" disabled={saving || !newFinding.title.trim() || !newFinding.description.trim()} onClick={createAuditFinding}>
+              <Plus size={16} className="mr-1 inline" />Record finding
+            </button>
+            <div className="space-y-3 border-t border-gray-100 pt-4">
+              {auditFindings.map(finding => (
+                <article key={finding.id} className="rounded-lg border border-gray-200 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-medium">{finding.title}</h3>
+                      <p className="mt-1 text-xs text-gray-500">{finding.severity} · {finding.status} · Due {finding.dueDate ?? 'not set'}</p>
+                      <p className="mt-2 whitespace-pre-wrap text-sm text-gray-700">{finding.description}</p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        Owner: {auditUsers.find(auditUser => auditUser.id === finding.managementOwnerUserId)?.email ?? 'Unassigned'}
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">Raised by {auditUsers.find(auditUser => auditUser.id === finding.createdByUserId)?.email ?? finding.createdByUserId}</p>
+                      {finding.signOffByUserId && <p className="mt-1 text-xs text-green-700">Reviewed by {auditUsers.find(auditUser => auditUser.id === finding.signOffByUserId)?.email ?? finding.signOffByUserId}</p>}
+                    </div>
+                    {finding.status === 'Resolved' && !finding.signOffAt && (
+                      <button type="button" className="btn-secondary" disabled={saving} onClick={() => signOffAuditFinding(finding.id)}>Independent sign-off</button>
+                    )}
+                    {finding.signOffAt && <span className="badge bg-green-100 text-green-800">Signed off</span>}
+                  </div>
+                  {finding.status !== 'Closed' && !finding.signOffAt && (
+                    <div className="mt-3 space-y-2 border-t border-gray-100 pt-3">
+                      <label className="block text-sm">Management response / corrective action
+                        <textarea
+                          className="input-field mt-1 min-h-16"
+                          value={auditResponses[finding.id] ?? finding.managementResponse ?? ''}
+                          onChange={event => setAuditResponses(responses => ({ ...responses, [finding.id]: event.target.value }))}
+                        />
+                      </label>
+                      {finding.status === 'Open' && (
+                        <button type="button" className="btn-secondary" disabled={saving || !(auditResponses[finding.id] ?? finding.managementResponse ?? '').trim()} onClick={() => recordManagementResponse(finding, 'ManagementResponse')}>
+                          Record management response
+                        </button>
+                      )}
+                      {finding.status === 'ManagementResponse' && (
+                        <button type="button" className="btn-secondary" disabled={saving || !(auditResponses[finding.id] ?? finding.managementResponse ?? '').trim()} onClick={() => recordManagementResponse(finding, 'Resolved')}>
+                          Verify action and mark resolved
+                        </button>
+                      )}
+                      {finding.managementResponse && <p className="text-sm text-gray-600">Recorded response: {finding.managementResponse}</p>}
+                    </div>
+                  )}
+                </article>
+              ))}
+              {auditFindings.length === 0 && <p className="text-sm text-gray-500">No findings recorded.</p>}
+            </div>
+          </div>
+
+          <div className="card space-y-4 p-5">
+            <div>
+              <h2 className="font-semibold">Evidence register</h2>
+              <p className="mt-1 text-sm text-gray-500">Link supporting documents using an approved file URL or document reference.</p>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="text-sm">Evidence title
+                <input className="input-field mt-1" value={newEvidence.title} onChange={event => setNewEvidence(form => ({ ...form, title: event.target.value }))} />
+              </label>
+              <label className="text-sm">Evidence reference (URL or document ID)
+                <input className="input-field mt-1" value={newEvidence.reference} onChange={event => setNewEvidence(form => ({ ...form, reference: event.target.value }))} />
+              </label>
+              <label className="text-sm">Audit plan
+                <select className="input-field mt-1" value={newEvidence.planId} onChange={event => setNewEvidence(form => ({ ...form, planId: event.target.value }))}>
+                  <option value="">No plan link</option>
+                  {auditPlans.map(plan => <option key={plan.id} value={plan.id}>{plan.title}</option>)}
+                </select>
+              </label>
+              <label className="text-sm">Finding
+                <select className="input-field mt-1" value={newEvidence.findingId} onChange={event => setNewEvidence(form => ({ ...form, findingId: event.target.value }))}>
+                  <option value="">No finding link</option>
+                  {auditFindings.map(finding => <option key={finding.id} value={finding.id}>{finding.title}</option>)}
+                </select>
+              </label>
+              <label className="text-sm md:col-span-2">Description
+                <textarea className="input-field mt-1 min-h-16" value={newEvidence.description} onChange={event => setNewEvidence(form => ({ ...form, description: event.target.value }))} />
+              </label>
+            </div>
+            <button type="button" className="btn-primary" disabled={saving || !newEvidence.title.trim() || !newEvidence.reference.trim()} onClick={createAuditEvidence}>
+              <Plus size={16} className="mr-1 inline" />Link evidence
+            </button>
+            <div className="divide-y divide-gray-100 border-t border-gray-100">
+              {auditEvidence.map(evidence => (
+                <article key={evidence.id} className="py-3">
+                  {/^https?:\/\//i.test(evidence.reference)
+                    ? <a className="font-medium text-brand-700 hover:underline" href={evidence.reference} target="_blank" rel="noreferrer">{evidence.title}</a>
+                    : <p className="font-medium">{evidence.title} <code className="ml-1 text-xs text-gray-500">{evidence.reference}</code></p>}
+                  <p className="mt-1 text-xs text-gray-500">{evidence.description || 'No description'} · Added {new Date(evidence.uploadedAt).toLocaleString()}</p>
+                </article>
+              ))}
+              {auditEvidence.length === 0 && <p className="py-3 text-sm text-gray-500">No evidence linked yet.</p>}
+            </div>
+          </div>
         </section>
       )}
       {tab === 'workflows' && (

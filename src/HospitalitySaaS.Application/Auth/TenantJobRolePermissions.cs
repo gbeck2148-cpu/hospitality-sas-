@@ -9,6 +9,14 @@ public static class TenantJobRolePermissions
         bool hasExplicitDeny = false) =>
         !hasExplicitDeny && allowedRoles.Contains(nameof(UserRole.Manager), StringComparer.Ordinal);
 
+    public static bool CanJobRoleSatisfyRoleRequirement(
+        IReadOnlyCollection<string> allowedRoles,
+        IReadOnlyCollection<string> jobRoles,
+        bool hasExplicitDeny = false) =>
+        !hasExplicitDeny &&
+        allowedRoles.Contains(nameof(UserRole.Manager), StringComparer.Ordinal) &&
+        jobRoles.Count > 0;
+
     public static bool IsManagerAllowed(string controller, string action, string method) =>
         IsController(controller, "GlobalSearch")
             && string.Equals(action, "Search", StringComparison.Ordinal)
@@ -21,7 +29,26 @@ public static class TenantJobRolePermissions
         || IsController(controller, "StorefrontChannels")
             && (string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase)
-                    && IsAnyAction(action, "Approve", "Reject", "Retry"));
+                    && IsAnyAction(action, "Approve", "Reject", "Retry"))
+        || IsController(controller, "Finance")
+            && IsAnyAction(action, "RunLedgerHealth", "GetLatestLedgerHealth")
+            && IsAnyMethod(method, "GET", "POST")
+        || IsController(controller, "Finance")
+            && IsAnyAction(action, "EvaluateDataReadiness", "GetLatestDataReadiness", "GetDataReadinessHistory")
+            && IsAnyMethod(method, "GET", "POST")
+        || IsController(controller, "Tourism")
+            && IsAnyAction(action, "Dashboard", "GetSettings", "SaveSettings",
+                "ListDepartures", "ListDestinations", "ListPackages",
+                "ListLeads", "ListQuotes", "ListBookings", "GetBooking", "GetBookingTravelers",
+                "ListSupplierContracts", "ListAllotments", "ListSupplierLines", "ListResourceAssignments",
+                "ListVehicles")
+        || IsController(controller, "Fleet")
+            && (string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase)
+                    && IsAnyAction(action, "ListVehicles", "ListDrivers")
+                || string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase)
+                    && IsAnyAction(action, "CreateVehicle", "CreateDriver", "CreateDocument",
+                        "CreateReservation", "CancelReservation", "CompleteReservation",
+                        "CreateTrip", "DispatchTrip", "CompleteTrip"));
 
     public static bool IsAllowed(TenantJobRole role, string controller, string action, string method)
     {
@@ -52,10 +79,28 @@ public static class TenantJobRolePermissions
                     "ListHousekeepingTasks", "ChangeHousekeepingStatus", "HousekeepingProductivityReport"),
             TenantJobRole.Finance =>
                 IsController(controller, "Finance")
+                || IsController(controller, "Planning")
+                || IsController(controller, "Tourism")
+                    && IsAnyAction(action, "Dashboard", "GetTourismAccountingSettings",
+                        "SaveTourismAccountingSettings", "RecordSupplierInvoice",
+                        "ApproveOnTripExpense", "RejectOnTripExpense", "GetDeparturePnl", "CloseDeparture",
+                        "ListBookingPayments", "ListPendingPayments",
+                        "ListPendingCancellations", "ListBookings", "GetBooking", "ListCancellations",
+                        "ListAmendments", "RecordPayment", "RecordRefund", "ReconcilePayment",
+                        "RejectCancellation", "SettleBooking")
                 || IsController(controller, "HotelPms") && (isRead || IsAnyAction(action, "ListFolioWindows", "GetFolio",
                     "CollectFolioPayment", "ApplyDeposit", "RefundFolioPayment", "RequestFolioAdjustment",
                     "DecideFolioAdjustment", "SettleFolioToCityLedger", "CloseFolio", "TransferFolioCharge",
                     "RevenueByChargeCodeReport", "ListNightAudits", "CloseNightAudit")),
+            TenantJobRole.Auditor =>
+                IsController(controller, "Planning") && isRead
+                || IsController(controller, "Finance") && (
+                    isRead
+                    || IsAnyAction(action, "RunLedgerHealth", "CreateAuditFinding",
+                        "UpdateAuditFinding", "SignOffAuditFinding", "CreateAuditPlan", "SignOffAuditPlan",
+                        "UpdateAuditPlan", "CreateAuditEvidence", "UpdateAuditEvidence"))
+                || IsController(controller, "AuditLogs") && isRead
+                || IsController(controller, "Fleet") && isRead,
             TenantJobRole.PayrollHr =>
                 IsController(controller, "Payroll") || IsController(controller, "StaffMembers"),
             TenantJobRole.RestaurantOperations =>
@@ -93,6 +138,64 @@ public static class TenantJobRolePermissions
                 || IsController(controller, "Orders")
                     && IsAnyAction(action, "Get", "List", "SetTip", "UpdateStatus")
                 || IsController(controller, "GiftCards"),
+            TenantJobRole.TourismReservationsAgent =>
+                IsController(controller, "Tourism")
+                && IsAnyAction(action, "Dashboard", "ListDepartures", "ListMyLeads", "CreateLead",
+                    "ListMyQuotes", "CreateQuote", "AcceptQuote", "ConvertQuote", "ListMyBookings", "GetBooking",
+                    "GetBookingTravelers", "AddTraveler", "RecordPayment",
+                    "SendConfirmation"),
+            TenantJobRole.TourismSalesManager =>
+                IsController(controller, "Tourism")
+                && IsAnyAction(action, "Dashboard", "ListDepartures", "ListLeads", "ListQuotes", "ApproveDiscount",
+                    "AssignLead", "ListBookings", "GetBooking", "GetBookingTravelers", "ListPartners", "SavePartner"),
+            TenantJobRole.TourismProductDesigner =>
+                IsController(controller, "Tourism")
+                && IsAnyAction(action, "Dashboard", "ListDestinations", "CreateDestination", "ListPackages",
+                    "SavePackage", "PublishPackage", "RetirePackage", "SaveItineraryDay",
+                    "SavePackageRate", "ListDepartures", "CreateDeparture"),
+            TenantJobRole.TourismProcurementOfficer =>
+                IsController(controller, "Tourism")
+                && IsAnyAction(action, "Dashboard", "ListSupplierContracts", "CreateSupplierContract", "ListAllotments",
+                    "SaveAllotment", "ListSupplierLines", "AddSupplierLine", "ConfirmSupplierLine",
+                    "ReleaseSupplierLine"),
+            TenantJobRole.TourismOperationsCoordinator =>
+                IsController(controller, "Tourism")
+                && IsAnyAction(action, "Dashboard", "ListDepartures", "AssignResource", "ConfirmDeparture",
+                    "StartDeparture", "CompleteDeparture", "CreateManifest", "ListVouchers",
+                    "CreateVoucher", "ListIncidents", "ResolveIncident", "ListResourceAssignments",
+                    "ListVehicles", "ListDrivers"),
+            TenantJobRole.TourismGuideDriver =>
+                IsController(controller, "Tourism")
+                && IsAnyAction(action, "ListAssignedDepartures", "GetAssignedDeparture",
+                    "CheckInTraveler", "ReportNoShow", "CreateIncident", "CreateOnTripExpense",
+                    "CompleteStop", "CreateFeedback"),
+            TenantJobRole.TourismCustomerService =>
+                IsController(controller, "Tourism")
+                && IsAnyAction(action, "Dashboard", "ListBookings", "GetBooking", "AmendBooking",
+                    "RequestCancellation", "ListCancellations", "ListAmendments",
+                    "ListIncidents", "ResolveIncident", "SendCommunication", "ListVouchers",
+                    "GetBookingTravelers", "AddTraveler"),
+            TenantJobRole.TourismFleetManager =>
+                IsController(controller, "Tourism")
+                && IsAnyAction(action, "Dashboard", "ListVehicles", "ListDrivers")
+                || IsController(controller, "Fleet")
+                && IsAnyAction(action, "ListVehicles", "ListDrivers", "CreateVehicle", "CreateDriver",
+                    "CreateDocument", "CreateReservation", "CancelReservation", "CompleteReservation"),
+            TenantJobRole.TourismExternalPartner =>
+                IsController(controller, "TourismPartner")
+                && IsAnyAction(action, "ListAvailability", "ListMyBookings", "CreateBooking",
+                    "UploadTravelers", "ListVouchers", "ListInvoices", "ListCommissionStatements"),
+            TenantJobRole.FleetManager =>
+                IsController(controller, "Fleet"),
+            TenantJobRole.VenueTransportCoordinator =>
+                IsController(controller, "Fleet")
+                && IsAnyAction(action, "ListVehicles", "ListDrivers", "CreateReservation", "CancelReservation",
+                    "CompleteReservation",
+                    "CreateTrip", "DispatchTrip", "CompleteTrip"),
+            TenantJobRole.FleetDriver =>
+                IsController(controller, "Fleet")
+                && IsAnyAction(action, "ListOwnTrips", "GetOwnTrip", "CompleteOwnTrip",
+                    "CreateDefectReport", "RecordFuel"),
             _ => false
         };
     }
@@ -123,4 +226,7 @@ public static class TenantJobRolePermissions
 
     private static bool IsAnyAction(string actual, params string[] expected) =>
         expected.Contains(actual, StringComparer.Ordinal);
+
+    private static bool IsAnyMethod(string actual, params string[] expected) =>
+        expected.Contains(actual, StringComparer.OrdinalIgnoreCase);
 }

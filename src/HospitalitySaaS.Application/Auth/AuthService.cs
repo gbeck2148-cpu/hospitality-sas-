@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using HospitalitySaaS.Domain.Entities;
+using HospitalitySaaS.Application.Tourism;
 using HospitalitySaaS.Infrastructure.Notifications;
 using HospitalitySaaS.Infrastructure.Persistence;
 using HospitalitySaaS.Infrastructure.Tenancy;
@@ -67,6 +68,7 @@ public class AuthService
     // VerifyMfaChallengeAsync below. MfaService has no dependency back
     // on AuthService, so this is a safe one-directional DI edge.
     private readonly MfaService _mfaService;
+    private readonly TourismAccessService _tourismAccess;
     // BCrypt password hashing — see class doc comment for why bcrypt
     // over ASP.NET Identity's PasswordHasher (user-requested switch).
 
@@ -76,7 +78,8 @@ public class AuthService
         IConfiguration config,
         IEmailSenderFactory emailSenderFactory,
         TenantSessionCommandInterceptor interceptor,
-        MfaService mfaService)
+        MfaService mfaService,
+        TourismAccessService tourismAccess)
     {
         _db = db;
         _tenantContext = tenantContext;
@@ -84,6 +87,7 @@ public class AuthService
         _emailSenderFactory = emailSenderFactory;
         _interceptor = interceptor;
         _mfaService = mfaService;
+        _tourismAccess = tourismAccess;
     }
 
     public async Task<InviteUserResult> InviteUserAsync(InviteUserRequest request, CancellationToken ct)
@@ -179,6 +183,10 @@ public class AuthService
             jobRoles = [TenantJobRole.GeneralStaff.ToString()];
         if (jobRoles.Contains("Manager", StringComparer.Ordinal))
             return new CreateManualUserResult(false, "Manager is assigned through the account role, not a job role.", null);
+        if (TourismWorkflow.ContainsTourismJobRole(jobRoles)
+            && !await _tourismAccess.IsEnabledAsync(tenantId, ct))
+            return new CreateManualUserResult(false,
+                "Tourism roles require the tourism feature and module entitlement to be enabled.", null);
 
         var email = request.Email.Trim();
         if (await _db.PlatformAdmins.AsNoTracking()

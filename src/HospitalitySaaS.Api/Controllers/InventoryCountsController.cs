@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Security.Claims;
 using HospitalitySaaS.Application.Finance;
 using HospitalitySaaS.Application.Inventory;
@@ -142,11 +144,17 @@ public class InventoryCountsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/approve")]
-    public async Task<IActionResult> Approve(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Approve(
+        Guid id,
+        [FromHeader(Name = "Idempotency-Key")] Guid? idempotencyKey,
+        CancellationToken ct)
     {
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var approverId))
             return Unauthorized();
-        var result = await _service.ApproveCountAsync(id, approverId, _postingService, ct);
+        var key = idempotencyKey is Guid supplied && supplied != Guid.Empty
+            ? supplied
+            : new Guid(SHA256.HashData(Encoding.UTF8.GetBytes($"count.approve:{id:N}"))[..16]);
+        var result = await _service.ApproveCountAsync(id, approverId, _postingService, ct, key);
         return result.Success
             ? Ok(new { adjustedLineCount = result.AdjustedLineCount, status = "Completed" })
             : Conflict(new { error = result.Error });

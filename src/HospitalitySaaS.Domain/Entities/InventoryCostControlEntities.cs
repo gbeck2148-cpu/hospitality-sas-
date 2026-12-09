@@ -7,11 +7,24 @@ public class InventoryCostSetting : IMustHaveTenant
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+public class InventoryActionIdempotencyRequest : IMustHaveTenant
+{
+    public Guid TenantId { get; set; }
+    public Guid IdempotencyKey { get; set; }
+    public string ActionType { get; set; } = string.Empty;
+    public string RequestHash { get; set; } = string.Empty;
+    public int ResponseStatusCode { get; set; }
+    public string ResponseJson { get; set; } = string.Empty;
+    public Guid? ActorUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
 public class InventoryLocation : IMustHaveTenant
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
     public Guid VenueId { get; set; }
+    public Guid? DepartmentId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string Code { get; set; } = string.Empty;
     public bool IsDefault { get; set; }

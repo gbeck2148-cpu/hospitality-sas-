@@ -599,6 +599,63 @@ public sealed class PaymentAccountingService
         return journal;
     }
 
+    public async Task<FinanceOperationResult> CreateTourismBookingPaymentJournalAsync(
+        Guid paymentId,
+        CancellationToken ct)
+    {
+        var payment = await _db.TourismPayments
+            .FirstOrDefaultAsync(item => item.Id == paymentId, ct);
+        if (payment is null)
+            return new FinanceOperationResult(false, "Tourism payment record was not found.");
+        if (payment.JournalEntryId is Guid existingJournalId)
+            return new FinanceOperationResult(true, null, existingJournalId, AlreadyApplied: true);
+
+        var mapping = await GetRequiredMappingAsync(ct);
+        if (mapping.Error is not null)
+            return new FinanceOperationResult(false, mapping.Error);
+        var accounts = mapping.Mapping!;
+        if (accounts.ReservationDepositLiabilityAccountId is not Guid liabilityAccountId)
+            return new FinanceOperationResult(false, "Configure the reservation deposit liability account before recording tourism payments.");
+        var tenderAccountId = payment.PaymentMethod switch
+        {
+            "cash" => accounts.CashTenderAccountId,
+            "bank_transfer" => accounts.BankTenderAccountId,
+            _ => null
+        };
+        if (tenderAccountId is not Guid accountId)
+            return new FinanceOperationResult(false, $"Configure the tender account for tourism payment method '{payment.PaymentMethod}'.");
+        var currencyError = await ValidateBaseCurrencyAsync(payment.CurrencyCode, ct);
+        if (currencyError is not null)
+            return new FinanceOperationResult(false, currencyError);
+
+        var isRefund = payment.PaymentType == "Refund";
+        var lines = isRefund
+            ? new[]
+            {
+                new JournalLineRequest(liabilityAccountId, payment.Amount, 0m, "Release tourism deposit liability"),
+                new JournalLineRequest(accountId, 0m, payment.Amount, "Refund tourism booking deposit")
+            }
+            : new[]
+            {
+                new JournalLineRequest(accountId, payment.Amount, 0m, "Tourism booking payment received"),
+                new JournalLineRequest(liabilityAccountId, 0m, payment.Amount, "Tourism booking deposit liability")
+            };
+        var journal = await CreateOperationalJournalAsync(
+            payment.Id,
+            isRefund ? "tourism_booking_refund" : "tourism_booking_payment",
+            DateOnly.FromDateTime(payment.CreatedAt.UtcDateTime),
+            null,
+            $"Tourism booking {payment.PaymentType.ToLowerInvariant()} {payment.BookingId}",
+            lines,
+            ct);
+        if (journal.Success && journal.Id is Guid journalId)
+        {
+            payment.JournalEntryId = journalId;
+            await _db.SaveChangesAsync(ct);
+        }
+        return journal;
+    }
+
     public async Task<string?> ValidateTableReservationDepositSetupAsync(string currency, CancellationToken ct)
     {
         var mapping = await GetRequiredMappingAsync(ct);

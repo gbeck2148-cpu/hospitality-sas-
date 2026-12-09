@@ -35,6 +35,8 @@ public class PayrollService
         decimal EmployeeDeductions,
         decimal NetPayable);
 
+    private readonly record struct PayrollAllocationKey(Guid? VenueId, Guid? DepartmentId);
+
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
     private readonly FinanceService _financeService;
@@ -277,6 +279,12 @@ public class PayrollService
             return new PayrollOperationResult(false, $"{currencyCode} is not a supported ISO 4217 currency.");
         var profileByStaff = selectedProfiles.ToDictionary(profile => profile.StaffMemberId);
         staffMemberIds = selectedProfiles.Select(profile => profile.StaffMemberId).ToList();
+        var staffAttribution = await _db.StaffMembers.AsNoTracking()
+            .Where(staff => staffMemberIds.Contains(staff.Id))
+            .Select(staff => new { staff.Id, staff.VenueId, staff.DepartmentId })
+            .ToDictionaryAsync(staff => staff.Id, ct);
+        if (staffAttribution.Count != staffMemberIds.Count)
+            return new PayrollOperationResult(false, "Staff venue and department attribution could not be snapshotted.");
 
         var existing = await _db.Set<PayrollRun>().AsNoTracking()
             .AnyAsync(run => run.PeriodStart == request.PeriodStart &&
@@ -362,6 +370,8 @@ public class PayrollService
                 TenantId = tenantId,
                 PayrollRunId = runId,
                 StaffMemberId = staffMemberId,
+                VenueIdSnapshot = staffAttribution[staffMemberId].VenueId,
+                DepartmentIdSnapshot = staffAttribution[staffMemberId].DepartmentId,
                 PayTypeSnapshot = snapshotCompensation.PayType,
                 HourlyRateSnapshot = snapshotCompensation.HourlyRate,
                 SalarySnapshot = snapshotCompensation.AnnualSalary,
@@ -916,10 +926,30 @@ public class PayrollService
                               (line.NetPay ?? 0m) == 0m))
             return new FinanceOperationResult(true, null);
 
+        var allocationWeights = lines
+            .GroupBy(line => new PayrollAllocationKey(line.VenueIdSnapshot, line.DepartmentIdSnapshot))
+            .ToDictionary(group => group.Key, group => new
+            {
+                Gross = group.Sum(line => line.GrossPay),
+                EmployerContributions = group.Sum(line => line.EmployerContributions),
+            });
+        var baseScale = await GetCurrencyScaleAsync(run.BaseCurrencyCode, ct);
+        if (baseScale is null)
+            return new FinanceOperationResult(false, "Payroll base currency precision is not configured.");
+        var grossAllocation = AllocatePayrollAmount(amounts.Gross,
+            allocationWeights.ToDictionary(group => group.Key, group => group.Value.Gross), baseScale.Value);
+        var contributionAllocation = AllocatePayrollAmount(amounts.EmployerContributions,
+            allocationWeights.ToDictionary(group => group.Key, group => group.Value.EmployerContributions), baseScale.Value);
+        if (grossAllocation is null || contributionAllocation is null)
+            return new FinanceOperationResult(false, "Payroll expense amounts could not be allocated to staff venues.");
+
         var journalLines = new List<JournalLineRequest>();
-        AddJournalLine(journalLines, mapping.WageExpenseAccountId, amounts.Gross, debit: true, "Gross payroll expense");
-        AddJournalLine(journalLines, mapping.EmployerContributionExpenseAccountId,
-            amounts.EmployerContributions, debit: true, "Employer payroll contributions");
+        foreach (var (allocation, amount) in grossAllocation)
+            AddJournalLine(journalLines, mapping.WageExpenseAccountId, amount, debit: true,
+                "Gross payroll expense", allocation.DepartmentId, allocation.VenueId);
+        foreach (var (allocation, amount) in contributionAllocation)
+            AddJournalLine(journalLines, mapping.EmployerContributionExpenseAccountId, amount, debit: true,
+                "Employer payroll contributions", allocation.DepartmentId, allocation.VenueId);
         AddJournalLine(journalLines, mapping.EmployeeTaxPayableAccountId,
             amounts.EmployeeTaxes, debit: false, "Employee tax withholding payable");
         AddJournalLine(journalLines, mapping.EmployeeDeductionPayableAccountId,
@@ -984,7 +1014,9 @@ public class PayrollService
         Guid accountId,
         decimal amount,
         bool debit,
-        string memo)
+        string memo,
+        Guid? departmentId = null,
+        Guid? venueId = null)
     {
         if (amount <= 0m)
             return;
@@ -992,7 +1024,38 @@ public class PayrollService
             accountId,
             debit ? amount : 0m,
             debit ? 0m : amount,
-            memo));
+            memo,
+            DepartmentId: departmentId,
+            VenueId: venueId));
+    }
+
+    private static Dictionary<PayrollAllocationKey, decimal>? AllocatePayrollAmount(
+        decimal amount,
+        IReadOnlyDictionary<PayrollAllocationKey, decimal> weights,
+        int scale)
+    {
+        if (amount <= 0m)
+            return new Dictionary<PayrollAllocationKey, decimal>();
+        var positiveWeights = weights.Where(item => item.Value > 0m)
+            .OrderBy(item => item.Key.VenueId)
+            .ThenBy(item => item.Key.DepartmentId)
+            .ToList();
+        var totalWeight = positiveWeights.Sum(item => item.Value);
+        if (totalWeight <= 0m)
+            return null;
+
+        var allocations = new Dictionary<PayrollAllocationKey, decimal>();
+        var remaining = amount;
+        for (var index = 0; index < positiveWeights.Count; index++)
+        {
+            var item = positiveWeights[index];
+            var allocated = index == positiveWeights.Count - 1
+                ? remaining
+                : decimal.Round(amount * item.Value / totalWeight, scale, MidpointRounding.AwayFromZero);
+            allocations[item.Key] = allocated;
+            remaining -= allocated;
+        }
+        return allocations;
     }
 
     private static decimal ConvertPayrollToBase(decimal amount, decimal rate, int baseScale) =>

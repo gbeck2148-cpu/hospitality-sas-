@@ -57,13 +57,33 @@ public sealed class LedgerHealthBackgroundService : BackgroundService
                         .Set(tenantId, "ledger-health");
                     try
                     {
-                        await tenantScope.ServiceProvider
-                            .GetRequiredService<LedgerHealthService>()
-                            .RunAsync(null, ct);
+                        var health = tenantScope.ServiceProvider.GetRequiredService<LedgerHealthService>();
+                        var report = await health.RunAsync(null, ct);
+                        if (report.Status == "Failed")
+                            _logger.LogError(
+                                "Ledger health run {RunId} failed for tenant {TenantId}: {FailureReason}",
+                                report.Id, tenantId, report.FailureReason);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        throw;
                     }
                     catch (Exception exception)
                     {
                         _logger.LogError(exception, "Ledger health failed for tenant {TenantId}.", tenantId);
+                        try
+                        {
+                            await tenantScope.ServiceProvider
+                                .GetRequiredService<LedgerHealthService>()
+                                .RecordFailedRunAsync(exception.Message, ct);
+                        }
+                        catch (Exception persistenceException)
+                        {
+                            _logger.LogError(
+                                persistenceException,
+                                "Could not persist the failed ledger-health run for tenant {TenantId}.",
+                                tenantId);
+                        }
                     }
                 }
 

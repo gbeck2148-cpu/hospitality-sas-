@@ -124,7 +124,7 @@ export function StorefrontSettingsPage() {
   const storefrontUrl = `${window.location.protocol}//${storefrontHostname}${window.location.port ? `:${window.location.port}` : ''}${storefrontPath}${tenantQuery}`;
 
   return (
-    <form onSubmit={save} className="max-w-2xl space-y-6">
+    <form onSubmit={save} className="max-w-6xl space-y-6 pb-24">
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Storefront setup</h1>
         <p className="text-sm text-gray-500 mt-1">How your customer storefront looks and whether it accepts orders.</p>
@@ -139,6 +139,11 @@ export function StorefrontSettingsPage() {
         <StorefrontPageBuilderEditor
           value={form.pageBuilder}
           onChange={(pageBuilder: StorefrontPageBuilder) => setForm(current => current ? { ...current, pageBuilder } : current)}
+          shopName={form.shopName}
+          tagline={form.tagline}
+          logoUrl={form.logoUrl}
+          bannerImageUrl={form.bannerImageUrl}
+          primaryColor={form.primaryColor}
         />
       )}
 
@@ -244,10 +249,14 @@ export function StorefrontSettingsPage() {
         )}
       </section>
 
-      {msg && <p role={msg.ok ? 'status' : 'alert'} className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-600'}`}>{msg.text}</p>}
-      <button disabled={saving} className="px-5 py-2 rounded-lg bg-brand-600 text-white text-sm font-medium disabled:opacity-50">
-        {saving ? 'Saving…' : 'Save settings'}
-      </button>
+      <div className="sticky bottom-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div aria-live="polite" className="min-w-0 flex-1">
+          {msg ? <p role={msg.ok ? 'status' : 'alert'} className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-600'}`}>{msg.text}</p> : <p className="text-xs text-gray-500">Your storefront updates when you save.</p>}
+        </div>
+        <button disabled={saving} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50">
+          {saving ? 'Saving…' : 'Save and publish'}
+        </button>
+      </div>
     </form>
   );
 }

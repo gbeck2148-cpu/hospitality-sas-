@@ -417,12 +417,13 @@ public sealed partial class HotelFolioService
         var (businessDate, dateError) = await VenueLocalDateAsync(reservation.VenueId, ct);
         if (dateError is not null || businessDate is null)
             return Conflict(dateError ?? "Venue-local date could not be determined.");
+        var paymentId = Guid.NewGuid();
         var journal = await _ledger.PostJournalAsync(
             reservation.VenueId,
             businessDate.Value,
             request.IdempotencyKey,
             "hotel_folio_payment",
-            folio.Id,
+            paymentId,
             "Hotel folio payment",
             [
                 new JournalLineRequest(asset.Id, request.Amount, 0m, "Guest payment received"),
@@ -434,7 +435,7 @@ public sealed partial class HotelFolioService
 
         var payment = new FolioPayment
         {
-            Id = Guid.NewGuid(),
+            Id = paymentId,
             TenantId = folio.TenantId,
             FolioId = folio.Id,
             FolioWindowId = window.Id,

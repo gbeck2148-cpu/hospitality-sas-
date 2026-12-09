@@ -98,6 +98,121 @@ export const auditLogsApi = {
     api.getPaged<PagedResponse<AuditLogEntryDto>>('/audit-logs', stripUndefined(params)),
 };
 
+export interface TourismDashboardDto {
+  openLeads: number;
+  pendingQuotes: number;
+  expiringQuotes: number;
+  upcomingDepartures: number;
+  lowFillDepartures: number;
+}
+
+export const tourismApi = {
+  dashboard: () => api.get<TourismDashboardDto>('/tourism/dashboard'),
+};
+
+export interface TourismPartnerAvailabilityDto {
+  departureId: string;
+  packageCode: string;
+  packageName: string;
+  destinationName: string;
+  startsOn: string;
+  endsOn: string;
+  remainingCapacity: number;
+  currencyCode: string;
+  netRatePerTraveler: number | null;
+}
+
+export interface TourismPartnerBookingDto {
+  id: string;
+  departureId: string;
+  bookingReference: string;
+  status: string;
+  travelerCount: number;
+  currencyCode: string;
+  totalAmount: number;
+  amountPaid: number;
+  balance: number;
+  departureStartsOn: string;
+  departureEndsOn: string;
+  packageName: string;
+}
+
+export interface TourismPartnerVoucherDto {
+  id: string;
+  bookingId: string;
+  voucherNumber: string;
+  status: string;
+  issuedAt: string;
+}
+
+export interface TourismPartnerInvoiceDto {
+  documentType: string;
+  bookingId: string;
+  invoiceNumber: string;
+  bookingReference: string;
+  packageName: string;
+  invoiceDate: string;
+  departureDate: string;
+  travelerCount: number;
+  currencyCode: string;
+  subtotal: number;
+  amountPaid: number;
+  balance: number;
+  status: string;
+}
+
+export interface TourismPartnerStatementDto {
+  id: string;
+  departureId: string;
+  apInvoiceId: string;
+  currencyCode: string;
+  commissionableAmount: number;
+  commissionAmount: number;
+  invoiceBalance: number;
+  invoiceStatus: string;
+  createdAt: string;
+}
+
+export interface TourismCertificationDto {
+  id: string;
+  staffMemberId: string;
+  staffName: string;
+  positionTitle: string | null;
+  certificationType: string;
+  reference: string | null;
+  expiresOn: string | null;
+  isExpired: boolean;
+}
+
+export const tourismPartnerApi = {
+  availability: () => api.get<TourismPartnerAvailabilityDto[]>('/tourism-partner/availability'),
+  bookings: () => api.get<TourismPartnerBookingDto[]>('/tourism-partner/bookings'),
+  createBooking: (departureId: string, travelerCount: number) =>
+    api.post<{ id: string }>('/tourism-partner/bookings', {
+      idempotencyKey: crypto.randomUUID(),
+      departureId,
+      travelerCount,
+    }),
+  vouchers: () => api.get<TourismPartnerVoucherDto[]>('/tourism-partner/vouchers'),
+  invoices: () => api.get<TourismPartnerInvoiceDto[]>('/tourism-partner/invoices'),
+  statements: () => api.get<TourismPartnerStatementDto[]>('/tourism-partner/commission-statements'),
+};
+
+export const tourismHrApi = {
+  certifications: (expiresWithinDays?: number) =>
+    api.get<TourismCertificationDto[]>('/staff-members/tourism-certifications', stripUndefined({
+      expiresWithinDays,
+    })),
+  saveCertification: (data: {
+    staffMemberId: string;
+    certificationType: string;
+    reference?: string | null;
+    expiresOn?: string | null;
+  }) => api.post<{ id: string }>('/staff-members/tourism-certifications', data),
+  revokeCertification: (id: string) =>
+    api.delete<void>(`/staff-members/tourism-certifications/${id}`),
+};
+
 // ─── Venues ────────────────────────────────────────────────────────
 export interface VenueDto {
   id: string;
@@ -421,6 +536,54 @@ export interface InventoryCountDetailDto extends InventoryCountDto {
   blindCount: boolean;
 }
 
+export interface InventoryCogsReportDto {
+  from: string;
+  to: string;
+  venueId: string | null;
+  valuationMethod: string;
+  categories: {
+    category: string;
+    openingStock: number;
+    purchases: number;
+    closingStock: number;
+    formulaCogs: number;
+    theoreticalPosCogs: number;
+    wasteWriteOffs: number;
+    stocktakeAdjustments: number;
+    unrecordedUsageVariance: number;
+    purchasePriceVariance: number | null;
+    priceVarianceUnpricedReceipts: number;
+  }[];
+  totals: {
+    openingStock: number;
+    purchases: number;
+    closingStock: number;
+    formulaCogs: number;
+    theoreticalPosCogs: number;
+    wasteWriteOffs: number;
+    stocktakeAdjustments: number;
+    unrecordedUsageVariance: number;
+    purchasePriceVariance: number | null;
+    priceVarianceUnpricedReceipts: number;
+    ledgerCogs: number | null;
+    varianceToLedger: number | null;
+  };
+}
+
+export interface InventoryPriceMovementReportDto {
+  thresholdPercent: number;
+  alerts: {
+    id: string;
+    name: string;
+    venueId: string;
+    preferredSupplierId: string | null;
+    previousUnitCost: number;
+    latestUnitCost: number;
+    changePercent: number;
+    createdAt: string;
+  }[];
+}
+
 export const inventoryApi = {
   list: (params?: { venueId?: string; lowStockOnly?: boolean; search?: string; page?: number; pageSize?: number }) =>
     api.getPaged<PagedResponse<InventoryItemDto>>('/inventory-items', stripUndefined(params)),
@@ -467,28 +630,84 @@ export const inventoryApi = {
 
   getValuation: (venueId?: string) =>
     api.get<any>('/inventory-cost-control/reports/valuation', stripUndefined({ venueId })),
-  getCogs: (from: string, to: string, venueId?: string) =>
-    api.get<any>('/inventory-cost-control/reports/cogs', stripUndefined({ from, to, venueId })),
+  getCogs: (fromDate: string, to: string, venueId?: string) =>
+    api.get<InventoryCogsReportDto>(
+      '/inventory-cost-control/reports/cogs',
+      stripUndefined({ fromDate, to, venueId }),
+    ),
   getMenuMargins: (venueId: string) =>
     api.get<any>('/inventory-cost-control/reports/menu-margins', { venueId }),
   getExpiryLots: (venueId?: string, days = 14) =>
     api.get<any>('/inventory-cost-control/lots/expiry', stripUndefined({ venueId, days })),
   getPriceMovement: (venueId?: string, thresholdPercent = 10) =>
-    api.get<any>('/inventory-cost-control/reports/price-movement', stripUndefined({ venueId, thresholdPercent })),
-  createWaste: (data: { locationId: string; reasonCode: string; notes?: string; photoUrl?: string; lines: { inventoryItemId: string; lotId?: string; quantity: number }[] }) =>
-    api.post<any>('/inventory-cost-control/waste', data),
+    api.get<InventoryPriceMovementReportDto>(
+      '/inventory-cost-control/reports/price-movement',
+      stripUndefined({ venueId, thresholdPercent }),
+    ),
+  getTransferReport: (from: string, to: string, venueId?: string) =>
+    api.get<any>('/inventory-cost-control/reports/transfers', stripUndefined({ from, to, venueId })),
+  getPurchasingReport: (from: string, to: string, venueId?: string, status?: string) =>
+    api.get<any>('/inventory-cost-control/reports/purchasing', stripUndefined({ from, to, venueId, status })),
+  listLocations: (venueId?: string) =>
+    api.get<{ id: string; venueId: string; name: string; code: string }[]>('/inventory-cost-control/locations', stripUndefined({ venueId })),
+  listPrepItems: (venueId: string) =>
+    api.get<{ id: string; venueId: string; name: string; outputUnitCode: string }[]>('/inventory-cost-control/prep-items', { venueId }),
+  listRecipes: (menuItemId?: string, prepItemId?: string) =>
+    api.get<any[]>('/inventory-cost-control/recipes', stripUndefined({ menuItemId, prepItemId })),
+  createPrepItem: (data: { venueId: string; name: string; outputUnitCode: string }) =>
+    api.post<{ id: string }>('/inventory-cost-control/prep-items', data),
+  createRecipe: (data: {
+    menuItemId?: string; prepItemId?: string; effectiveFrom: string; yieldQuantity: number;
+    portionQuantity: number; allergens: string[];
+    ingredients: { inventoryItemId?: string; prepItemId?: string; quantity: number; unitCode: string; yieldFactor: number; trimFactor: number }[];
+  }) => api.post<{ id: string; version: number }>('/inventory-cost-control/recipes', data),
+  recalculateRecipeCost: (menuItemId: string) =>
+    api.post<any>(`/inventory-cost-control/menu-items/${menuItemId}/recalculate-cost`, {}),
+  getMenuPriceImpact: (venueId: string, menuItemId: string, proposedPrice: number) =>
+    api.post<any>(
+      `/inventory-cost-control/reports/menu-price-impact?venueId=${encodeURIComponent(venueId)}&menuItemId=${encodeURIComponent(menuItemId)}&proposedPrice=${encodeURIComponent(String(proposedPrice))}`,
+      {},
+    ),
+  applyMenuPrice: (menuItemId: string, proposedPrice: number, idempotencyKey: string) =>
+    api.postWithHeaders<any>(
+      `/inventory-cost-control/menu-items/${menuItemId}/price-impact/apply`,
+      { proposedPrice },
+      { 'Idempotency-Key': idempotencyKey },
+    ),
+  createWaste: (data: { locationId: string; reasonCode: string; notes?: string; photoUrl?: string; lines: { inventoryItemId: string; lotId?: string; quantity: number }[] }, idempotencyKey?: string) =>
+    idempotencyKey
+      ? api.postWithHeaders<any>('/inventory-cost-control/waste', data, { 'Idempotency-Key': idempotencyKey })
+      : api.post<any>('/inventory-cost-control/waste', data),
+  listWaste: (venueId: string) =>
+    api.get<any[]>('/inventory-cost-control/waste', { venueId }),
   submitWaste: (id: string) =>
     api.post<any>(`/inventory-cost-control/waste/${id}/submit`, {}),
   approveWaste: (id: string) =>
     api.post<any>(`/inventory-cost-control/waste/${id}/approve`, {}),
+  rejectWaste: (id: string) =>
+    api.post<any>(`/inventory-cost-control/waste/${id}/reject`, {}),
+  reverseWaste: (id: string, reason: string, idempotencyKey: string) =>
+    api.postWithHeaders<any>(
+      `/inventory-cost-control/waste/${id}/reverse`,
+      { reason },
+      { 'Idempotency-Key': idempotencyKey },
+    ),
   listTransfers: (venueId?: string) =>
     api.get<any[]>('/inventory-cost-control/transfers', stripUndefined({ venueId })),
-  createTransfer: (data: { sourceLocationId: string; destinationLocationId: string; notes?: string; lines: { inventoryItemId: string; quantity: number; lotId?: string }[] }) =>
-    api.post<any>('/inventory-cost-control/transfers', data),
+  createTransfer: (data: { sourceLocationId: string; destinationLocationId: string; notes?: string; lines: { inventoryItemId: string; quantity: number; lotId?: string }[] }, idempotencyKey?: string) =>
+    idempotencyKey
+      ? api.postWithHeaders<any>('/inventory-cost-control/transfers', data, { 'Idempotency-Key': idempotencyKey })
+      : api.post<any>('/inventory-cost-control/transfers', data),
   dispatchTransfer: (id: string) =>
     api.post<any>(`/inventory-cost-control/transfers/${id}/dispatch`, {}),
   receiveTransfer: (id: string, lines: { inventoryTransferLineId: string; receivedQuantity: number; varianceReason?: string }[]) =>
     api.post<any>(`/inventory-cost-control/transfers/${id}/receive`, { lines }),
+  reverseTransfer: (id: string, reason: string, idempotencyKey: string) =>
+    api.postWithHeaders<any>(
+      `/inventory-cost-control/transfers/${id}/reverse`,
+      { reason },
+      { 'Idempotency-Key': idempotencyKey },
+    ),
 };
 
 // ─── Automations ───────────────────────────────────────────────────
@@ -537,6 +756,12 @@ export interface AutomationTaskDto {
   createdAt: string;
   feedbackCategory: string | null;
   feedbackNotes: string | null;
+  proposalId: string | null;
+  riskLevel: string | null;
+  evidenceJson: string | null;
+  explanationJson: string | null;
+  expectedImpactJson: string | null;
+  expiresAt: string | null;
 }
 export interface AutomationImprovementSuggestionDto {
   automationAgentId: string;
@@ -548,6 +773,87 @@ export interface AutomationImprovementSuggestionDto {
 export interface AutomationTaskFeedbackRequest {
   category: 'Helpful' | 'IncorrectTrigger' | 'Duplicate' | 'MissingContext' | 'NotUseful' | 'Other';
   notes: string;
+}
+export interface AutomationTaskDecisionRequest {
+  comment: string;
+}
+export interface BulkAutomationTaskDecisionRequest {
+  taskIds: string[];
+  comment: string;
+}
+export interface BulkAutomationApprovalResponse {
+  approvedCount: number;
+}
+export interface ErpProposalDto {
+  id: string;
+  venueId: string | null;
+  proposalType: string;
+  targetType: string;
+  targetId: string | null;
+  proposedChangeJson: string;
+  evidenceJson: string;
+  explanationJson: string;
+  confidence: number | null;
+  expectedImpactJson: string;
+  riskLevel: string;
+  status: 'Draft' | 'PendingApproval' | 'Approved' | 'Rejected' | 'Expired' | 'Executed' | 'Failed';
+  expiresAt: string | null;
+  idempotencyKey: string;
+  executionResultJson: string | null;
+  createdAt: string;
+  executedAt: string | null;
+}
+export interface AutomationAgentControlDto {
+  id: string;
+  venueId: string | null;
+  agentType: string;
+  isEnabled: boolean;
+  dryRun: boolean;
+  maxRunsPerHour: number;
+  updatedByUserId: string;
+  updatedAt: string;
+}
+export interface SetAutomationAgentControlRequest {
+  venueId: string | null;
+  agentType: string;
+  isEnabled: boolean;
+  dryRun: boolean;
+  maxRunsPerHour: number;
+}
+export interface AutomationApprovalPolicyDto {
+  id: string;
+  venueId: string | null;
+  actionType: string;
+  currencyCode: string;
+  thresholdAmount: number;
+  approverRoles: string[];
+  requireMakerChecker: boolean;
+  isActive: boolean;
+  updatedByUserId: string;
+  updatedAt: string;
+}
+export interface SetAutomationApprovalPolicyRequest {
+  venueId: string | null;
+  actionType: string;
+  currencyCode: string;
+  thresholdAmount: number;
+  approverRoles: string[];
+  requireMakerChecker: boolean;
+  isActive: boolean;
+}
+export interface ErpIssueDto {
+  id: string;
+  venueId: string | null;
+  issueType: string;
+  targetType: string;
+  targetId: string | null;
+  riskLevel: string;
+  evidenceJson: string;
+  explanation: string;
+  suggestedNextStep: string;
+  status: string;
+  proposalId: string | null;
+  detectedAt: string;
 }
 export interface AutomationAgentRequest {
   name: string;
@@ -568,6 +874,15 @@ export const automationsApi = {
   listRecipients: () => api.get<AutomationRecipientDto[]>('/automations/recipients'),
   listTasks: () => api.get<AutomationTaskDto[]>('/automations/tasks'),
   listSuggestions: () => api.get<AutomationImprovementSuggestionDto[]>('/automations/suggestions'),
+  listControls: () => api.get<AutomationAgentControlDto[]>('/automations/controls'),
+  setControl: (data: SetAutomationAgentControlRequest) => api.put<void>('/automations/controls', data),
+  listApprovalPolicies: () => api.get<AutomationApprovalPolicyDto[]>('/automations/approval-policies'),
+  setApprovalPolicy: (data: SetAutomationApprovalPolicyRequest) =>
+    api.put<void>('/automations/approval-policies', data),
+  listIssues: (params?: { riskLevel?: string; venueId?: string }) =>
+    api.get<ErpIssueDto[]>('/automations/issues', params),
+  listProposals: (status?: string) =>
+    api.get<ErpProposalDto[]>('/automations/proposals', status ? { status } : undefined),
   listRuns: (id: string) => api.get<AutomationRunDto[]>(`/automations/${id}/runs`),
   create: (data: AutomationAgentRequest) => api.post<{ id: string }>('/automations', data),
   update: (id: string, data: AutomationAgentRequest) => api.put<void>(`/automations/${id}`, data),
@@ -578,8 +893,12 @@ export const automationsApi = {
   completeTask: (id: string) => api.post<void>(`/automations/tasks/${id}/complete`),
   submitFeedback: (id: string, data: AutomationTaskFeedbackRequest) =>
     api.post<void>(`/automations/tasks/${id}/feedback`, { ...data, notes: data.notes.trim() || null }),
-  approveTask: (id: string) => api.post<void>(`/automations/tasks/${id}/approve`),
-  rejectTask: (id: string) => api.post<void>(`/automations/tasks/${id}/reject`),
+  approveTask: (id: string, data: AutomationTaskDecisionRequest) =>
+    api.post<void>(`/automations/tasks/${id}/approve`, data),
+  bulkApproveTasks: (data: BulkAutomationTaskDecisionRequest) =>
+    api.post<BulkAutomationApprovalResponse>('/automations/tasks/bulk-approve', data),
+  rejectTask: (id: string, data: AutomationTaskDecisionRequest) =>
+    api.post<void>(`/automations/tasks/${id}/reject`, data),
 };
 
 // ─── Menu Items ────────────────────────────────────────────────────
@@ -2462,6 +2781,174 @@ export interface FinancePeriodDto {
   lastReopenReason: string | null;
 }
 
+export interface FinanceReadinessEvidenceDto {
+  id: string | null;
+  checkKey: string;
+  result: 'Pass' | 'Fail' | 'Warning' | 'NotApplicable';
+  reason: string;
+  evidence: unknown;
+  createdAt: string;
+}
+
+export interface FinanceDataReadinessAssessmentDto {
+  id: string;
+  periodId: string;
+  venueId: string | null;
+  status: 'Trusted' | 'Provisional';
+  evaluatedAt: string;
+  evaluatedByUserId: string;
+  isStale: boolean;
+  staleReason: string | null;
+  checks: FinanceReadinessEvidenceDto[];
+}
+
+export interface FinanceBudgetSummaryDto {
+  id: string;
+  venueId: string | null;
+  fiscalYear: number;
+  versionNumber: number;
+  name: string;
+  status: 'Draft' | 'PendingApproval' | 'Approved' | 'Locked';
+  createdByUserId: string;
+  approvedByUserId: string | null;
+  createdAt: string;
+  lineCount: number;
+  trustStatus: 'Trusted' | 'Provisional' | 'Stale' | 'Unassessed';
+  isStale: boolean;
+  staleReason: string | null;
+}
+
+export interface FinanceBudgetVarianceDto {
+  budgetVersionId: string;
+  venueId: string | null;
+  lines: {
+    periodStart: string;
+    accountId: string;
+    accountCode: string;
+    accountName: string;
+    accountType: string;
+    departmentId: string | null;
+    budget: number;
+    actual: number | null;
+    variance: { amount: number; percent: number | null; assessment: string } | null;
+    actualAttribution: string;
+    sources: {
+      journalEntryId: string;
+      journalDate: string;
+      sourceType: string;
+      sourceId: string | null;
+      amount: number;
+    }[];
+  }[];
+  budgetRevenue: number;
+  actualRevenue: number;
+  budgetExpenses: number;
+  actualExpenses: number;
+  actualNetIncome: number;
+  incomeStatementReconciles: boolean;
+  periodTrust: {
+    periodStart: string;
+    status: string;
+    isStale: boolean | null;
+    staleReason: string | null;
+    checks: FinanceReadinessEvidenceDto[] | null;
+  }[];
+  baselineIsStale: boolean;
+  baselineStaleReason: string | null;
+  baselineTrust: unknown;
+}
+
+export interface FinanceScenarioDto {
+  id: string;
+  venueId: string | null;
+  baseBudgetVersionId: string;
+  name: string;
+  assumptions: Record<string, unknown>;
+  lines: {
+    periodStart: string;
+    accountId: string;
+    accountCode: string;
+    accountName: string;
+    accountType: string;
+    approvedBudget: number;
+    scenarioBudget: number;
+    change: number;
+  }[];
+  approvedTotal: number;
+  scenarioTotal: number;
+  change: number;
+  createdAt: string;
+}
+
+export interface FinanceLaborAnalysisDto {
+  from: string;
+  to: string;
+  venueId: string | null;
+  postedPayrollExpense: number;
+  revenue: number;
+  laborCostPercentOfRevenue: number | null;
+  payrollHours: number;
+  payrollOvertimeHours: number;
+  scheduledHours: number;
+  hoursVariance: number | null;
+  covers: number;
+  occupiedRoomNights: number;
+  costPerCover: number | null;
+  costPerOccupiedRoomNight: number | null;
+  unallocatedPayrollExpense: number;
+}
+
+export interface FinanceForecastDto {
+  id: string;
+  venueId: string | null;
+  accountId: string | null;
+  name: string;
+  measure: string;
+  method: string;
+  windowSize: number;
+  horizon: number;
+  dataFrom: string;
+  dataTo: string;
+  isStale: boolean;
+  staleReason: string | null;
+  dataTrust: {
+    periodStart: string;
+    status: string;
+    readinessAssessmentId: string | null;
+    isStale: boolean | null;
+    staleReason: string | null;
+    checks: FinanceReadinessEvidenceDto[] | null;
+  }[];
+  methodDetails: {
+    method: string;
+    rangeMethod: string;
+    dataFrom: string;
+    dataTo: string;
+    windowSize: number;
+    dataWindowMonths: number;
+    sourceDefinition: string;
+    accuracyMethod: string;
+  };
+  accuracy: {
+    mapePercent: number | null;
+    scoredPeriods: number;
+    excludedZeroActualPeriods: number;
+  };
+  points: {
+    periodStart: string;
+    estimate: number;
+    lowerBound: number;
+    upperBound: number;
+    backtestActual: number | null;
+    backtestEstimate: number | null;
+  }[];
+}
+
+export interface FinanceReforecastDto {
+  forecast: FinanceForecastDto;
+  actualsToDate: FinanceForecastDto['points'];
+}
+
 export interface FinanceJournalDto {
   id: string;
   journalDate: string;
@@ -2587,6 +3074,69 @@ export interface TrialBalanceDto {
   }[];
   totalDebit: number;
   totalCredit: number;
+}
+
+export interface LedgerHealthFindingDto {
+  id: string;
+  category: string;
+  sourceType: string | null;
+  sourceId: string | null;
+  details: string;
+  createdAt: string;
+}
+
+export interface LedgerHealthReportDto {
+  id: string;
+  runAt: string;
+  status: string;
+  findingCount: number;
+  findings: LedgerHealthFindingDto[];
+}
+
+export interface FinancialAuditPlanDto {
+  id: string;
+  title: string;
+  scope: string;
+  periodStart: string;
+  periodEnd: string;
+  dueDate: string | null;
+  status: string;
+  createdByUserId: string;
+  signOffByUserId: string | null;
+  signOffAt: string | null;
+  createdAt: string;
+}
+
+export interface FinancialAuditFindingDto {
+  id: string;
+  planId: string | null;
+  title: string;
+  description: string;
+  severity: string;
+  status: string;
+  managementOwnerUserId: string | null;
+  dueDate: string | null;
+  managementResponse: string | null;
+  createdByUserId: string;
+  signOffByUserId: string | null;
+  signOffAt: string | null;
+  createdAt: string;
+}
+
+export interface FinancialAuditEvidenceDto {
+  id: string;
+  planId: string | null;
+  findingId: string | null;
+  title: string;
+  description: string | null;
+  reference: string;
+  uploadedByUserId: string;
+  uploadedAt: string;
+}
+
+export interface FinancialAuditUserDto {
+  id: string;
+  email: string;
 }
 
 export interface FinanceSettingsDto {
@@ -2775,6 +3325,62 @@ export const financeApi = {
   lockPeriod: (id: string) => api.post<{ id: string }>('/finance/periods/' + id + '/lock'),
   reopenPeriod: (id: string, reason: string) =>
     api.post<{ id: string }>('/finance/periods/' + id + '/reopen', { reason }),
+  dataReadiness: (periodId: string, venueId?: string) =>
+    api.get<FinanceDataReadinessAssessmentDto>(
+      `/finance/periods/${periodId}/readiness`,
+      stripUndefined({ venueId }),
+    ),
+  evaluateDataReadiness: (periodId: string, venueId?: string) =>
+    api.post<FinanceDataReadinessAssessmentDto>(
+      `/finance/periods/${periodId}/readiness/evaluate${venueId ? `?venueId=${encodeURIComponent(venueId)}` : ''}`,
+      {},
+    ),
+  planningBudgets: (params?: { fiscalYear?: number; venueId?: string }) =>
+    api.get<FinanceBudgetSummaryDto[]>('/finance/planning/budgets', stripUndefined(params)),
+  createPlanningBudget: (data: {
+    venueId: string | null; fiscalYear: number; name: string;
+    basedOnVersionId: string | null; driversJson: string;
+    baselineFrom?: string | null; baselineTo?: string | null;
+    includeProvisional?: boolean; provisionalAcknowledgement?: string | null;
+  }) => api.post<FinanceBudgetSummaryDto>('/finance/planning/budgets', data),
+  savePlanningBudgetLine: (id: string, data: {
+    periodStart: string; accountId: string; departmentId: string | null; amount: number;
+    driverType: string; driverInputs: Record<string, number>; commentary: string | null;
+  }) => api.put('/finance/planning/budgets/' + id + '/lines', data),
+  submitPlanningBudget: (id: string, comment: string | null) =>
+    api.post<FinanceBudgetSummaryDto>(`/finance/planning/budgets/${id}/submit`, { comment }),
+  decidePlanningBudget: (id: string, approve: boolean, comment: string) =>
+    api.post<FinanceBudgetSummaryDto>(`/finance/planning/budgets/${id}/decision`, { approve, comment }),
+  lockPlanningBudget: (id: string) =>
+    api.post<FinanceBudgetSummaryDto>(`/finance/planning/budgets/${id}/lock`, {}),
+  planningBudgetVariance: (id: string) =>
+    api.get<FinanceBudgetVarianceDto>(`/finance/planning/budgets/${id}/variance`),
+  exportPlanningBudget: (id: string) =>
+    api.getBlob(`/finance/planning/budgets/${id}/export`),
+  importPlanningBudget: (id: string, csv: string) =>
+    api.post<number>(`/finance/planning/budgets/${id}/import`, { csv }),
+  planningScenarios: (venueId?: string) =>
+    api.get<FinanceScenarioDto[]>('/finance/planning/scenarios', stripUndefined({ venueId })),
+  createPlanningScenario: (data: {
+    budgetVersionId: string; name: string;
+    revenuePriceChangePercent: number; occupancyChangePercent: number;
+    wageCostChangePercent: number; supplierCostChangePercent: number;
+    wageAccountIds: string[]; supplierAccountIds: string[];
+  }) => api.post<FinanceScenarioDto>('/finance/planning/scenarios', data),
+  planningLabor: (from: string, to: string, venueId?: string) =>
+    api.get<FinanceLaborAnalysisDto>('/finance/planning/labor', stripUndefined({ from, to, venueId })),
+  planningForecasts: (venueId?: string) =>
+    api.get<FinanceForecastDto[]>('/finance/planning/forecasts', stripUndefined({ venueId })),
+  reforecast: (id: string, data: {
+    dataTo: string; horizon: number; includeProvisional: boolean;
+    provisionalAcknowledgement: string | null;
+  }) => api.post<FinanceReforecastDto>(`/finance/planning/forecasts/${id}/reforecast`, data),
+  createPlanningForecast: (data: {
+    venueId: string | null; accountId: string | null; name: string; measure: string;
+    dataFrom: string; dataTo: string; windowSize: number; horizon: number;
+    includeProvisional: boolean; provisionalAcknowledgement: string | null;
+    method: string;
+  }) => api.post<FinanceForecastDto>('/finance/planning/forecasts', data),
   journals: (params?: { from?: string; to?: string; venueId?: string; status?: string; page?: number; pageSize?: number }) =>
     api.getPaged<FinanceJournalPage>('/finance/journals', stripUndefined(params)),
   journal: (id: string) => api.get<FinanceJournalDetail>(`/finance/journals/${id}`),
@@ -2791,6 +3397,35 @@ export const financeApi = {
     api.post<{ id: string; alreadyApplied: boolean }>(`/finance/journals/${id}/reverse`, data),
   trialBalance: (from: string, to: string, venueId?: string) =>
     api.get<TrialBalanceDto>('/finance/reports/trial-balance', stripUndefined({ from, to, venueId })),
+  runLedgerHealth: () =>
+    api.post<LedgerHealthReportDto>('/finance/ledger-health/run', {}),
+  latestLedgerHealth: () =>
+    api.get<LedgerHealthReportDto>('/finance/ledger-health/latest'),
+  auditPlans: () => api.get<FinancialAuditPlanDto[]>('/finance/audit-plans'),
+  auditUsers: () => api.get<FinancialAuditUserDto[]>('/finance/audit-users'),
+  createAuditPlan: (data: {
+    title: string; scope: string; periodStart: string; periodEnd: string; dueDate: string | null; status: string;
+  }) => api.post<{ id: string }>('/finance/audit-plans', data),
+  updateAuditPlan: (id: string, data: {
+    title: string; scope: string; periodStart: string; periodEnd: string; dueDate: string | null; status: string;
+  }) => api.put<{ id: string }>(`/finance/audit-plans/${id}`, data),
+  signOffAuditPlan: (id: string) =>
+    api.post<{ id: string }>(`/finance/audit-plans/${id}/sign-off`, {}),
+  auditFindings: () => api.get<FinancialAuditFindingDto[]>('/finance/audit-findings'),
+  createAuditFinding: (data: {
+    planId: string | null; title: string; description: string; severity: string; status: string;
+    managementOwnerUserId: string | null; dueDate: string | null; managementResponse: string | null;
+  }) => api.post<{ id: string }>('/finance/audit-findings', data),
+  updateAuditFinding: (id: string, data: {
+    planId: string | null; title: string; description: string; severity: string; status: string;
+    managementOwnerUserId: string | null; dueDate: string | null; managementResponse: string | null;
+  }) => api.put<{ id: string }>(`/finance/audit-findings/${id}`, data),
+  signOffAuditFinding: (id: string) =>
+    api.post<{ id: string }>(`/finance/audit-findings/${id}/sign-off`, {}),
+  auditEvidence: () => api.get<FinancialAuditEvidenceDto[]>('/finance/audit-evidence'),
+  createAuditEvidence: (data: {
+    planId: string | null; findingId: string | null; title: string; description: string | null; reference: string;
+  }) => api.post<{ id: string }>('/finance/audit-evidence', data),
   arInvoices: (status?: string) =>
     api.get<FinanceInvoiceDto[]>('/finance/ar/invoices', stripUndefined({ status })),
   arInvoice: (id: string) => api.get<FinanceInvoiceDto>(`/finance/ar/invoices/${id}`),

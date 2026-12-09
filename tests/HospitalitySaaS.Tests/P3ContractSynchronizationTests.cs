@@ -12,7 +12,7 @@ public sealed class P3ContractSynchronizationTests
     public void Built_in_job_roles_match_database_constraint_and_ui_fallback()
     {
         var roles = Enum.GetNames<TenantJobRole>();
-        var migration = ReadMigration("086_tenant_job_roles.sql");
+        var migration = ReadMigration("196_multi_venue_catalog_approvals_reporting.sql");
         var ui = ReadSource("ui/src/pages/settings/UserAccessPage.tsx");
         var api = ReadSource("src/HospitalitySaaS.Api/Controllers/TenantJobRolePermissionsController.cs");
         var fallback = Regex.Match(ui, @"const BUILT_IN_JOB_ROLES:[\s\S]*?\[(?<roles>[\s\S]*?)\];");
@@ -20,14 +20,18 @@ public sealed class P3ContractSynchronizationTests
 
         Assert.True(fallback.Success, "Built-in UI role fallback was not found.");
         Assert.True(displayNames.Success, "API job-role display names were not found.");
-        Assert.Equal(roles, ReadSqlValues(migration, @"job_role\s+TEXT NOT NULL CHECK \(job_role IN \((?<values>[\s\S]*?)\)\)"));
-        Assert.Equal(roles, Regex.Matches(fallback.Groups["roles"].Value, @"roleKey:\s*'([^']+)'")
+        Assert.Equal(roles, ReadSqlValues(migration, @"ADD CONSTRAINT user_account_job_roles_role_key_check\s+CHECK \(job_role IN \((?<values>[\s\S]*?)\)\s+OR"));
+        Assert.Equal(roles.Where(role => !TourismWorkflow.IsTourismJobRole(Enum.Parse<TenantJobRole>(role))),
+            Regex.Matches(fallback.Groups["roles"].Value, @"roleKey:\s*'([^']+)'")
             .Select(match => match.Groups[1].Value));
         var uiLabels = Regex.Matches(fallback.Groups["roles"].Value, @"\{\s*roleKey:\s*'([^']+)'.*?name:\s*'([^']+)'")
             .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
         var apiLabels = Regex.Matches(displayNames.Groups["cases"].Value, @"TenantJobRole\.(\w+)\s*=>\s*""([^""]+)""")
             .ToDictionary(match => match.Groups[1].Value, match => match.Groups[2].Value);
-        Assert.Equal(uiLabels, apiLabels);
+        Assert.Equal(roles.OrderBy(role => role, StringComparer.Ordinal),
+            apiLabels.Keys.OrderBy(role => role, StringComparer.Ordinal));
+        Assert.Equal(uiLabels, apiLabels.Where(pair => uiLabels.ContainsKey(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value));
     }
 
     [Fact]

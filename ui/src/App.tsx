@@ -21,6 +21,7 @@ const OperationalShiftsPage = lazy(() => import('./pages/shifts/OperationalShift
 const TimeClockPage = lazy(() => import('./pages/time-clock/TimeClockPage').then(module => ({ default: module.TimeClockPage })));
 const TimeOffPage = lazy(() => import('./pages/time-off/TimeOffPage').then(module => ({ default: module.TimeOffPage })));
 const InventoryPage = lazy(() => import('./pages/inventory/InventoryPage').then(module => ({ default: module.InventoryPage })));
+const InventoryCostControlPage = lazy(() => import('./pages/inventory/InventoryCostControlPage').then(module => ({ default: module.InventoryCostControlPage })));
 const AutomationsPage = lazy(() => import('./pages/automations/AutomationsPage').then(module => ({ default: module.AutomationsPage })));
 const CatalogImportsPage = lazy(() => import('./pages/catalog/CatalogImportsPage').then(module => ({ default: module.CatalogImportsPage })));
 const InventoryCategoriesPage = lazy(() => import('./pages/catalog/CategoriesPages').then(module => ({ default: module.InventoryCategoriesPage })));
@@ -45,6 +46,8 @@ const DeliveryRiderPortalPage = lazy(() => import('./pages/deliveries/DeliveryRi
 const SuppliersPage = lazy(() => import('./pages/suppliers/SuppliersPage').then(module => ({ default: module.SuppliersPage })));
 const FinancePage = lazy(() => import('./pages/finance/FinancePage').then(module => ({ default: module.FinancePage })));
 const HotelPmsPage = lazy(() => import('./pages/hotel/HotelPmsPage').then(module => ({ default: module.HotelPmsPage })));
+const TourismDashboardPage = lazy(() => import('./pages/tourism/TourismDashboardPage').then(module => ({ default: module.TourismDashboardPage })));
+const TourismPartnerPage = lazy(() => import('./pages/tourism/TourismPartnerPage').then(module => ({ default: module.TourismPartnerPage })));
 const TaxRatesPage = lazy(() => import('./pages/tax-rates/TaxRatesPage').then(module => ({ default: module.TaxRatesPage })));
 const MealBookingPage = lazy(() => import('./pages/meal-booking/MealBookingPage'));
 const MealPortalPage = lazy(() => import('./pages/meal-booking/MealPortalPage'));
@@ -149,6 +152,7 @@ export default function App() {
           <Route path="time-clock" element={<PermissionGate controllers="TimeClock"><ModuleGate moduleKey="time_scheduling_attendance"><TimeClockPage /></ModuleGate></PermissionGate>} />
           <Route path="time-off" element={<PermissionGate controllers="TimeOff"><ModuleGate moduleKey="time_scheduling_attendance"><TimeOffPage /></ModuleGate></PermissionGate>} />
           <Route path="inventory" element={<PermissionGate controllers={['Inventory', 'InventoryCounts']}><ModuleGate moduleKey="inventory_stock"><InventoryPage /></ModuleGate></PermissionGate>} />
+          <Route path="inventory/cost-control" element={<PermissionGate controllers="Inventory"><ModuleGate moduleKey="inventory_stock"><InventoryCostControlPage /></ModuleGate></PermissionGate>} />
           <Route path="automations" element={<PermissionGate controllers="Automations"><AutomationsPage /></PermissionGate>} />
           <Route path="catalog/imports" element={<CatalogImportsPage />} />
           <Route path="inventory/categories" element={<PermissionGate controllers="InventoryCategories"><ModuleGate moduleKey="inventory_stock"><InventoryCategoriesPage /></ModuleGate></PermissionGate>} />
@@ -172,6 +176,8 @@ export default function App() {
           <Route path="finance" element={<PermissionGate controllers="Finance"><ModuleGate moduleKey="finance_accounting"><FinancePage /></ModuleGate></PermissionGate>} />
           <Route path="audit-log" element={<PermissionGate controllers="AuditLogs"><ModuleGate moduleKey="audit_compliance_logs"><AuditLogsPage /></ModuleGate></PermissionGate>} />
           <Route path="hotel" element={<PermissionGate controllers="HotelPms"><ModuleGate moduleKey="hotel_pms"><HotelPmsPage /></ModuleGate></PermissionGate>} />
+          <Route path="tourism" element={<PermissionGate actions={[{ controller: 'Tourism', action: 'Dashboard', httpMethod: 'GET' }]}><ModuleGate moduleKey="tourism_erp"><TourismDashboardPage /></ModuleGate></PermissionGate>} />
+          <Route path="tourism-partner" element={<PermissionGate controllers="TourismPartner"><ModuleGate moduleKey="tourism_erp"><TourismPartnerPage /></ModuleGate></PermissionGate>} />
           <Route path="tax-rates" element={<PermissionGate controllers="TaxRates"><ModuleGate moduleKey="finance_accounting"><TaxRatesPage /></ModuleGate></PermissionGate>} />
           <Route path="meal-booking/*" element={<PermissionGate controllers={['ContractEntities', 'MealPortal', 'ContractMealPlans', 'MealTypeOptions']}><ModuleGate moduleKey="corporate_meal_portal"><MealBookingPage /></ModuleGate></PermissionGate>} />
           <Route path="reports" element={<PermissionGate controllers="Reporting"><ModuleGate moduleKey="reporting_analytics"><ReportsPage /></ModuleGate></PermissionGate>} />

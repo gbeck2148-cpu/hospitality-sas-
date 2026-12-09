@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using HospitalitySaaS.Application.Auth;
+using HospitalitySaaS.Application.Tourism;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -17,13 +18,21 @@ public sealed record TenantControllerActionAuthorizationResource(
     string Action,
     string Method);
 
+public static class ErpAgentAuthorizationPolicy
+{
+    public static bool IsAllowed(string controller, string action, string method) =>
+        string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase);
+}
+
 public sealed class TenantJobRoleAuthorizationHandler : IAuthorizationHandler
 {
     private readonly AppDbContext _db;
+    private readonly TourismAccessService _tourismAccess;
 
-    public TenantJobRoleAuthorizationHandler(AppDbContext db)
+    public TenantJobRoleAuthorizationHandler(AppDbContext db, TourismAccessService tourismAccess)
     {
         _db = db;
+        _tourismAccess = tourismAccess;
     }
 
     public async Task HandleAsync(AuthorizationHandlerContext context)
@@ -37,6 +46,31 @@ public sealed class TenantJobRoleAuthorizationHandler : IAuthorizationHandler
         if (permissionRequirements.Length == 0 && roleRequirements.Length == 0)
             return;
 
+        var httpContext = GetHttpContext(context.Resource);
+        var controllerAction = GetControllerAction(context.Resource, httpContext);
+        if (context.User.HasClaim("principal_kind", "agent"))
+        {
+            var allowed = ErpAgentAuthorizationPolicy.IsAllowed(
+                controllerAction.Controller,
+                controllerAction.Action,
+                controllerAction.Method);
+            foreach (var requirement in permissionRequirements)
+            {
+                if (allowed)
+                    context.Succeed(requirement);
+                else
+                    context.Fail();
+            }
+            foreach (var requirement in roleRequirements)
+            {
+                if (allowed)
+                    context.Succeed(requirement);
+                else
+                    context.Fail();
+            }
+            return;
+        }
+
         var tokenRole = context.User.FindFirstValue(ClaimTypes.Role);
         if (!Enum.TryParse<UserRole>(tokenRole, out var claimedRole) || !Enum.IsDefined(claimedRole))
         {
@@ -44,8 +78,6 @@ public sealed class TenantJobRoleAuthorizationHandler : IAuthorizationHandler
             return;
         }
 
-        var httpContext = GetHttpContext(context.Resource);
-        var controllerAction = GetControllerAction(context.Resource, httpContext);
         if (context.User.HasClaim("auth_method", "api_key"))
         {
             if (claimedRole == UserRole.Owner)
@@ -85,6 +117,13 @@ public sealed class TenantJobRoleAuthorizationHandler : IAuthorizationHandler
         var jobRoles = user.JobRoleAssignments.Select(assignment => assignment.JobRole).ToList();
         if (user.Role == UserRole.Manager)
             jobRoles.Add("Manager");
+        if (jobRoles.Any(roleKey => Enum.TryParse<TenantJobRole>(roleKey, false, out var role)
+                && Enum.IsDefined(role) && TourismWorkflow.IsTourismJobRole(role))
+            && !await _tourismAccess.IsEnabledAsync(user.TenantId, GetCancellationToken(context)))
+        {
+            context.Fail();
+            return;
+        }
         var permissionOverrides = await LoadOverridesAsync(user.TenantId, jobRoles, controllerAction, GetCancellationToken(context));
         CompleteAuthorization(context, permissionRequirements, roleRequirements, user.Role, jobRoles,
             controllerAction, permissionOverrides);
@@ -155,7 +194,7 @@ public sealed class TenantJobRoleAuthorizationHandler : IAuthorizationHandler
                 && ((isOwner && requirement.AllowedRoles.Contains(nameof(UserRole.Owner), StringComparer.Ordinal))
                 || (allowedByManagerRole && requirement.AllowedRoles.Contains(nameof(UserRole.Manager), StringComparer.Ordinal))
                 || (allowedByJobRole && TenantJobRolePermissions.CanJobRoleSatisfyRoleRequirement(
-                    requirement.AllowedRoles.ToArray(), hasExplicitDeny))))
+                    requirement.AllowedRoles.ToArray(), jobRoles, hasExplicitDeny))))
                 context.Succeed(requirement);
             else
                 context.Fail();

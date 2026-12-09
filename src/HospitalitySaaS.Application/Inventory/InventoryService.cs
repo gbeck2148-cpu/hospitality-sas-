@@ -1,3 +1,4 @@
+using System.Text.Json;
 using HospitalitySaaS.Application.Finance;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Observability;
@@ -8,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HospitalitySaaS.Application.Inventory;
 
-public record StockAdjustmentResult(bool Success, string? Error);
+public record StockAdjustmentResult(bool Success, string? Error, Guid? StockMovementId = null);
 
 /// <summary>
 /// The one rule that matters here: CurrentQuantity is NEVER read,
@@ -45,12 +46,18 @@ public class InventoryService
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
     private readonly BusinessMetrics _metrics;
+    private readonly InventoryActionIdempotencyService? _idempotency;
 
-    public InventoryService(AppDbContext db, ITenantContext tenantContext, BusinessMetrics metrics)
+    public InventoryService(
+        AppDbContext db,
+        ITenantContext tenantContext,
+        BusinessMetrics metrics,
+        InventoryActionIdempotencyService? idempotency = null)
     {
         _db = db;
         _tenantContext = tenantContext;
         _metrics = metrics;
+        _idempotency = idempotency;
     }
 
     /// <summary>
@@ -388,6 +395,122 @@ public class InventoryService
         if (transaction is not null)
             await transaction.CommitAsync(ct);
 
+        return new StockAdjustmentResult(true, null, stockMovementId);
+    }
+
+    public async Task<StockAdjustmentResult> RestoreAtCostAsync(
+        Guid inventoryItemId,
+        Guid locationId,
+        decimal quantity,
+        decimal unitCost,
+        string sourceType,
+        Guid sourceId,
+        Guid? journalEntryId,
+        Guid? lotId,
+        string? notes,
+        CancellationToken ct)
+    {
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return new StockAdjustmentResult(false, "No tenant resolved for this request.");
+        if (quantity <= 0m || decimal.Round(quantity, 4) != quantity ||
+            unitCost < 0m || decimal.Round(unitCost, 4) != unitCost ||
+            string.IsNullOrWhiteSpace(sourceType) || sourceId == Guid.Empty)
+            return new StockAdjustmentResult(false, "Reversal quantity, cost, and source are invalid.");
+
+        await using var transaction = _db.Database.CurrentTransaction is null
+            ? await _db.Database.BeginTransactionAsync(ct)
+            : null;
+        var itemLocationExists = await (
+                from item in _db.InventoryItems.AsNoTracking()
+                join location in _db.InventoryLocations.AsNoTracking() on item.VenueId equals location.VenueId
+                where item.Id == inventoryItemId && location.Id == locationId && location.IsActive
+                select item.Id)
+            .AnyAsync(ct);
+        if (!itemLocationExists)
+            return new StockAdjustmentResult(false, "Inventory item and location must belong to the same venue.");
+
+        if (lotId is Guid requestedLotId)
+        {
+            var lotRows = await _db.InventoryLots
+                .Where(lot => lot.Id == requestedLotId &&
+                    lot.InventoryItemId == inventoryItemId &&
+                    lot.LocationId == locationId &&
+                    lot.RemainingQuantity + quantity <= lot.ReceivedQuantity)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(lot => lot.RemainingQuantity, lot => lot.RemainingQuantity + quantity), ct);
+            if (lotRows != 1)
+                return new StockAdjustmentResult(false, "The original lot cannot accept the reversed quantity.");
+        }
+
+        var itemRows = await _db.InventoryItems
+            .Where(item => item.Id == inventoryItemId)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(item => item.CurrentQuantity, item => item.CurrentQuantity + quantity), ct);
+        if (itemRows != 1)
+            return new StockAdjustmentResult(false, "Inventory item not found.");
+
+        var balanceRows = await _db.InventoryBalances
+            .Where(balance => balance.InventoryItemId == inventoryItemId && balance.LocationId == locationId)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(balance => balance.Quantity, balance => balance.Quantity + quantity)
+                .SetProperty(balance => balance.UpdatedAt, DateTimeOffset.UtcNow), ct);
+        if (balanceRows != 1)
+            throw new InvalidOperationException($"Inventory balance for item {inventoryItemId} is missing or inconsistent.");
+
+        var movementId = Guid.NewGuid();
+        var valueDelta = decimal.Round(quantity * unitCost, 4, MidpointRounding.AwayFromZero);
+        _db.InventoryCostLayers.Add(new InventoryCostLayer
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            InventoryItemId = inventoryItemId,
+            LocationId = locationId,
+            LotId = lotId,
+            SourceType = sourceType,
+            SourceId = sourceId,
+            ReceivedAt = DateTimeOffset.UtcNow,
+            OriginalQuantity = quantity,
+            RemainingQuantity = quantity,
+            UnitCost = unitCost
+        });
+        _db.InventoryCostTransactions.Add(new InventoryCostTransaction
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            InventoryItemId = inventoryItemId,
+            LocationId = locationId,
+            StockMovementId = movementId,
+            SourceType = sourceType,
+            SourceId = sourceId,
+            QuantityDelta = quantity,
+            ValueDelta = valueDelta,
+            UnitCost = unitCost,
+            JournalEntryId = journalEntryId,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        _db.StockMovements.Add(new StockMovement
+        {
+            Id = movementId,
+            TenantId = tenantId,
+            InventoryItemId = inventoryItemId,
+            MovementType = StockMovementType.Adjusted,
+            QuantityDelta = quantity,
+            LocationId = locationId,
+            LotId = lotId,
+            UnitCost = unitCost,
+            ValueDelta = valueDelta,
+            SourceType = sourceType,
+            SourceId = sourceId,
+            SourceDocumentType = sourceType,
+            SourceDocumentId = sourceId,
+            Notes = notes,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+
+        await CheckLowStockAsync(inventoryItemId, ct);
+        await _db.SaveChangesAsync(ct);
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
         return new StockAdjustmentResult(true, null);
     }
 
@@ -1019,11 +1142,28 @@ public class InventoryService
         Guid countId,
         Guid approverId,
         IPostingService postingService,
-        CancellationToken ct)
+        CancellationToken ct,
+        Guid? idempotencyKey = null)
     {
         if (approverId == Guid.Empty)
             return new CompleteCountResult(false, "An authenticated approver is required.", 0);
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        InventoryActionStart? action = null;
+        if (idempotencyKey is Guid key)
+        {
+            if (_idempotency is null)
+                throw new InvalidOperationException("Idempotency service is required for stocktake approval.");
+            action = await _idempotency.BeginAsync(key, "count.approve", new { countId, approverId }, ct);
+            if (action.Error is not null)
+                return new CompleteCountResult(false, action.Error, 0);
+            if (action.Replay is InventoryActionReplay replay)
+            {
+                var previousResult = JsonSerializer.Deserialize<CompleteCountResult>(
+                    replay.ResponseJson,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                return previousResult ?? throw new InvalidOperationException("Stored stocktake response is invalid.");
+            }
+        }
         var count = await GetCountForUpdateAsync(countId, ct);
         if (count is null)
             return new CompleteCountResult(false, "Inventory count not found.", 0);
@@ -1107,8 +1247,11 @@ public class InventoryService
         count.ApprovedByUserId = approverId;
         count.ApprovedAt = DateTimeOffset.UtcNow;
         await _db.SaveChangesAsync(ct);
+        var result = new CompleteCountResult(true, null, adjustedCount);
+        if (action is not null)
+            await _idempotency!.CompleteAsync(action, 200, result, ct);
         await transaction.CommitAsync(ct);
-        return new CompleteCountResult(true, null, adjustedCount);
+        return result;
     }
 
     private Task<InventoryCount?> GetCountForUpdateAsync(Guid countId, CancellationToken ct) =>

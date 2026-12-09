@@ -8,7 +8,7 @@ public class PeriodControlMathTests
     [Fact]
     public void CloseChecklistBlocksUntilEveryOutstandingAreaIsClear()
     {
-        var clear = new PeriodCloseChecklist(Guid.NewGuid(), "Open", 0, 0, 0, 0, 0);
+        var clear = new PeriodCloseChecklist(Guid.NewGuid(), "Open", 0, 0, 0, 0, 0, 0, 0);
         var blocked = clear with { PendingPostingCount = 1 };
 
         Assert.True(clear.CanClose);

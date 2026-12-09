@@ -38,6 +38,140 @@ public sealed class AutomationsController : ControllerBase
     public async Task<IActionResult> ListImprovementSuggestions(CancellationToken ct) =>
         Ok(await _automations.ListImprovementSuggestionsAsync(ct));
 
+    [HttpGet("controls")]
+    public async Task<IActionResult> ListAgentControls(CancellationToken ct) =>
+        Ok(await _automations.ListAgentControlsAsync(ct));
+
+    [HttpGet("proposals")]
+    public async Task<IActionResult> ListProposals(
+        [FromQuery] string? status, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return Ok(await _automations.ListProposalsAsync(userId, status, ct));
+    }
+
+    [HttpPost("detection-sweep")]
+    public async Task<IActionResult> RunDetectionSweep(
+        [FromQuery] Guid principalId,
+        [FromQuery] Guid? venueId,
+        CancellationToken ct)
+    {
+        if (principalId == Guid.Empty)
+            return Unauthorized();
+        return OperationResponse(await _automations.RunDetectionSweepAsync(
+            principalId, venueId, ct));
+    }
+
+    [HttpPost("issues")]
+    public async Task<IActionResult> CreateIssue(
+        [FromBody] CreateErpIssueRequest request,
+        [FromQuery] Guid? principalId,
+        CancellationToken ct)
+    {
+        if (principalId is null)
+            return Unauthorized();
+        return OperationResponse(await _automations.CreateIssueAsync(principalId, request, ct));
+    }
+
+    [HttpGet("approval-policies")]
+    public async Task<IActionResult> ListApprovalPolicies(CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return Ok(await _automations.ListApprovalPoliciesAsync(userId, ct));
+    }
+
+    [HttpPut("approval-policies")]
+    public async Task<IActionResult> SetApprovalPolicy(
+        [FromBody] SetTenantActionApprovalPolicyRequest request, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return OperationResponse(await _automations.SetApprovalPolicyAsync(userId, request, ct));
+    }
+
+    [HttpPost("approval-gate/validate")]
+    public async Task<IActionResult> ValidateApprovalGate(
+        [FromBody] ValidateAutomationApprovalGateRequest request, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return OperationResponse(await _automations.ValidateHumanApprovalGateAsync(
+            request.ProposalId,
+            userId,
+            request.ActionType,
+            request.VenueId,
+            request.Amount,
+            request.CurrencyCode,
+            ct));
+    }
+
+    [HttpPost("proposals")]
+    public async Task<IActionResult> CreateProposal(
+        [FromBody] CreateErpProposalRequest request, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return OperationResponse(await _automations.CreateProposalAsync(userId, request, ct));
+    }
+
+    [HttpPost("proposals/{id:guid}/approve")]
+    public async Task<IActionResult> ApproveProposal(
+        Guid id, [FromBody] DecideErpProposalRequest request, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return OperationResponse(await _automations.ApproveProposalAsync(
+            id, userId, request.Comment, ct));
+    }
+
+    [HttpPost("proposals/{id:guid}/reject")]
+    public async Task<IActionResult> RejectProposal(
+        Guid id, [FromBody] DecideErpProposalRequest request, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return OperationResponse(await _automations.RejectProposalAsync(
+            id, userId, request.Comment, ct));
+    }
+
+    [HttpPost("proposals/{id:guid}/execute")]
+    public async Task<IActionResult> ExecuteProposal(
+        Guid id, [FromBody] ExecuteErpProposalRequest request, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return OperationResponse(await _automations.ExecuteApprovedProposalAsync(
+            id, userId, request, ct));
+    }
+
+    [HttpGet("issues")]
+    public async Task<IActionResult> ListOpenIssues(
+        [FromQuery] string? riskLevel, [FromQuery] Guid? venueId, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        string? normalizedRiskLevel = null;
+        if (!string.IsNullOrWhiteSpace(riskLevel))
+        {
+            normalizedRiskLevel = new[] { "Low", "Medium", "High", "Critical" }
+                .FirstOrDefault(value => string.Equals(value, riskLevel, StringComparison.OrdinalIgnoreCase));
+            if (normalizedRiskLevel is null)
+                return BadRequest(new { error = "Choose a supported issue risk level." });
+        }
+        return Ok(await _automations.ListOpenIssuesAsync(userId, normalizedRiskLevel, venueId, ct));
+    }
+
+    [HttpPut("controls")]
+    public async Task<IActionResult> SetAgentControl(
+        [FromBody] SetAutomationAgentControlRequest request, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        return OperationResponse(await _automations.SetAgentControlAsync(userId, request, ct));
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetAgent(Guid id, CancellationToken ct)
     {
@@ -121,19 +255,34 @@ public sealed class AutomationsController : ControllerBase
     }
 
     [HttpPost("tasks/{id:guid}/approve")]
-    public async Task<IActionResult> ApproveTask(Guid id, CancellationToken ct)
+    public async Task<IActionResult> ApproveTask(
+        Guid id, [FromBody] AutomationTaskDecisionRequest request, CancellationToken ct)
     {
         if (!TryGetCaller(out var userId))
             return Unauthorized();
-        return OperationResponse(await _automations.ApproveTaskAsync(id, userId, ct));
+        return OperationResponse(await _automations.ApproveTaskAsync(id, userId, request.Comment, ct));
+    }
+
+    [HttpPost("tasks/bulk-approve")]
+    public async Task<IActionResult> BulkApproveTasks(
+        [FromBody] BulkAutomationTaskDecisionRequest request, CancellationToken ct)
+    {
+        if (!TryGetCaller(out var userId))
+            return Unauthorized();
+        var result = await _automations.BulkApproveLowRiskTasksAsync(
+            request.TaskIds, userId, request.Comment, ct);
+        return result.Success
+            ? Ok(new { approvedCount = result.ApprovedCount })
+            : BadRequest(new { error = result.Error });
     }
 
     [HttpPost("tasks/{id:guid}/reject")]
-    public async Task<IActionResult> RejectTask(Guid id, CancellationToken ct)
+    public async Task<IActionResult> RejectTask(
+        Guid id, [FromBody] AutomationTaskDecisionRequest request, CancellationToken ct)
     {
         if (!TryGetCaller(out var userId))
             return Unauthorized();
-        return OperationResponse(await _automations.RejectTaskAsync(id, userId, ct));
+        return OperationResponse(await _automations.RejectTaskAsync(id, userId, request.Comment, ct));
     }
 
     private bool TryGetCaller(out Guid userId) =>
@@ -149,3 +298,9 @@ public sealed class AutomationsController : ControllerBase
 }
 
 public sealed record SetAutomationEnabledRequest(bool IsEnabled);
+public sealed record ValidateAutomationApprovalGateRequest(
+    Guid ProposalId,
+    string ActionType,
+    Guid? VenueId,
+    decimal? Amount,
+    string? CurrencyCode);

@@ -72,6 +72,8 @@ public class PayrollLineItem : IMustHaveTenant
     public Guid TenantId { get; set; }
     public Guid PayrollRunId { get; set; }
     public Guid StaffMemberId { get; set; }
+    public Guid? VenueIdSnapshot { get; set; }
+    public Guid? DepartmentIdSnapshot { get; set; }
     public decimal RegularHours { get; set; }
     public decimal OvertimeHours { get; set; }
     public int OpenEntryCount { get; set; }

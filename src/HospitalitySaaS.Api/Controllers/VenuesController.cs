@@ -19,7 +19,7 @@ public record VenueDto(
     int? HotelLateCheckOutMinutes,
     string? CurrencyCode = null,
     string? TimeZone = null);
-public record CreateVenueDto(string Name, string VenueType, string? TimeZone = null);
+public record CreateVenueDto(string Name, string VenueType, string? TimeZone = null, Guid? LegalEntityId = null);
 public record UpdateVenueDto(
     string? Name,
     string? VenueType,
@@ -29,7 +29,8 @@ public record UpdateVenueDto(
     TimeOnly? HotelCheckOutTime = null,
     int? HotelEarlyCheckInMinutes = null,
     int? HotelLateCheckOutMinutes = null,
-    string? TimeZone = null);
+    string? TimeZone = null,
+    Guid? LegalEntityId = null);
 public record VenueTimeZoneDto(string Id, string DisplayName);
 public record VenueHoursDto(string? OperatingHours);
 
@@ -130,11 +131,15 @@ public class VenuesController : ControllerBase
             timeZoneId = TimeZoneInfo.Utc.Id;
         if (!IsValidTimeZone(timeZoneId))
             return BadRequest($"Unknown time zone '{timeZoneId}'. Select a supported IANA time zone.");
+        if (dto.LegalEntityId is Guid legalEntityId &&
+            !await _db.LegalEntities.AnyAsync(entity => entity.Id == legalEntityId, ct))
+            return BadRequest("The legal entity is not part of this tenant.");
 
         var venue = new Venue
         {
             Id = Guid.NewGuid(),
             TenantId = _tenantContext.TenantId.Value,
+            LegalEntityId = dto.LegalEntityId,
             Name = dto.Name,
             VenueType = venueType,
             TimeZone = timeZoneId,
@@ -168,6 +173,12 @@ public class VenuesController : ControllerBase
                 return BadRequest($"Unknown time zone '{timeZoneId}'. Select a supported IANA time zone.");
             else
                 venue.TimeZone = timeZoneId;
+        }
+        if (dto.LegalEntityId is Guid legalEntityId)
+        {
+                if (!await _db.LegalEntities.AnyAsync(entity => entity.Id == legalEntityId, ct))
+                    return BadRequest("The legal entity is not part of this tenant.");
+                venue.LegalEntityId = legalEntityId;
         }
 
         if (dto.VenueType is not null)

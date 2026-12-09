@@ -93,6 +93,8 @@ public class JournalLine : IMustHaveTenant
     public Guid TenantId { get; set; }
     public Guid JournalEntryId { get; set; }
     public Guid AccountId { get; set; }
+    public Guid? VenueId { get; set; }
+    public Guid? DepartmentId { get; set; }
     public decimal Debit { get; set; }
     public decimal Credit { get; set; }
     public string? Memo { get; set; }
@@ -326,6 +328,9 @@ public class BankReconciliation : IMustHaveTenant
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public Guid? CompletedByUserId { get; set; }
+    public Guid? SignedOffByUserId { get; set; }
+    public DateTimeOffset? SignedOffAt { get; set; }
+    public string? SignoffNote { get; set; }
 }
 
 public class RoomType : IMustHaveTenant

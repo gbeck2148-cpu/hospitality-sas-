@@ -136,6 +136,17 @@ public class AppDbContext : DbContext
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<Venue> Venues => Set<Venue>();
+    public DbSet<LegalEntity> LegalEntities => Set<LegalEntity>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<CostCentre> CostCentres => Set<CostCentre>();
+    public DbSet<TenantScopedRoleAssignment> TenantScopedRoleAssignments => Set<TenantScopedRoleAssignment>();
+    public DbSet<GroupCatalogItem> GroupCatalogItems => Set<GroupCatalogItem>();
+    public DbSet<VenueCatalogOverride> VenueCatalogOverrides => Set<VenueCatalogOverride>();
+    public DbSet<VenueStockControl> VenueStockControls => Set<VenueStockControl>();
+    public DbSet<InterentityElimination> InterentityEliminations => Set<InterentityElimination>();
+    public DbSet<ReportExportAudit> ReportExportAudits => Set<ReportExportAudit>();
+    public DbSet<KpiDefinition> KpiDefinitions => Set<KpiDefinition>();
+    public DbSet<CatalogPublicationConflict> CatalogPublicationConflicts => Set<CatalogPublicationConflict>();
     public DbSet<StaffRole> StaffRoles => Set<StaffRole>();
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
     public DbSet<TenantOperationalRole> TenantOperationalRoles => Set<TenantOperationalRole>();
@@ -154,6 +165,14 @@ public class AppDbContext : DbContext
     public DbSet<AutomationTask> AutomationTasks => Set<AutomationTask>();
     public DbSet<AutomationTaskFeedback> AutomationTaskFeedback => Set<AutomationTaskFeedback>();
     public DbSet<AutomationTaskAssignee> AutomationTaskAssignees => Set<AutomationTaskAssignee>();
+    public DbSet<AutomationAgentPrincipal> AutomationAgentPrincipals => Set<AutomationAgentPrincipal>();
+    public DbSet<TenantAgentControl> TenantAgentControls => Set<TenantAgentControl>();
+    public DbSet<TenantActionApprovalPolicy> TenantActionApprovalPolicies => Set<TenantActionApprovalPolicy>();
+    public DbSet<AutomationAgentRunLog> AutomationAgentRunLogs => Set<AutomationAgentRunLog>();
+    public DbSet<ErpIssue> ErpIssues => Set<ErpIssue>();
+    public DbSet<ErpProposal> ErpProposals => Set<ErpProposal>();
+    public DbSet<ErpProposalApproval> ErpProposalApprovals => Set<ErpProposalApproval>();
+    public DbSet<ErpProposalExecutionLink> ErpProposalExecutionLinks => Set<ErpProposalExecutionLink>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
@@ -183,6 +202,7 @@ public class AppDbContext : DbContext
     public DbSet<BookingPaymentAttempt> BookingPaymentAttempts => Set<BookingPaymentAttempt>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
     public DbSet<InventoryCostSetting> InventoryCostSettings => Set<InventoryCostSetting>();
+    public DbSet<InventoryActionIdempotencyRequest> InventoryActionIdempotencyRequests => Set<InventoryActionIdempotencyRequest>();
     public DbSet<InventoryLocation> InventoryLocations => Set<InventoryLocation>();
     public DbSet<InventoryItemUnitConversion> InventoryItemUnitConversions => Set<InventoryItemUnitConversion>();
     public DbSet<InventoryItemUnitConversionHistory> InventoryItemUnitConversionHistories => Set<InventoryItemUnitConversionHistory>();
@@ -196,8 +216,10 @@ public class AppDbContext : DbContext
     public DbSet<InventoryCostTransaction> InventoryCostTransactions => Set<InventoryCostTransaction>();
     public DbSet<InventoryTransfer> InventoryTransfers => Set<InventoryTransfer>();
     public DbSet<InventoryTransferLine> InventoryTransferLines => Set<InventoryTransferLine>();
+    public DbSet<InventoryTransferReversal> InventoryTransferReversals => Set<InventoryTransferReversal>();
     public DbSet<InventoryWasteDocument> InventoryWasteDocuments => Set<InventoryWasteDocument>();
     public DbSet<InventoryWasteLine> InventoryWasteLines => Set<InventoryWasteLine>();
+    public DbSet<InventoryWasteReversal> InventoryWasteReversals => Set<InventoryWasteReversal>();
     public DbSet<InventoryInterentityAccountMapping> InventoryInterentityAccountMappings => Set<InventoryInterentityAccountMapping>();
     public DbSet<InventoryEntityMapping> InventoryEntityMappings => Set<InventoryEntityMapping>();
     public DbSet<InventoryValuationOpeningBalance> InventoryValuationOpeningBalances => Set<InventoryValuationOpeningBalance>();
@@ -251,6 +273,19 @@ public class AppDbContext : DbContext
     public DbSet<DeliveryRiderAccount> DeliveryRiderAccounts => Set<DeliveryRiderAccount>();
     public DbSet<DeliveryRiderTenantLink> DeliveryRiderTenantLinks => Set<DeliveryRiderTenantLink>();
     public DbSet<DeliveryRiderNotification> DeliveryRiderNotifications => Set<DeliveryRiderNotification>();
+    public DbSet<FleetVehicle> FleetVehicles => Set<FleetVehicle>();
+    public DbSet<FleetDriver> FleetDrivers => Set<FleetDriver>();
+    public DbSet<FleetComplianceDocument> FleetComplianceDocuments => Set<FleetComplianceDocument>();
+    public DbSet<FleetVehicleReservation> FleetVehicleReservations => Set<FleetVehicleReservation>();
+    public DbSet<FleetTrip> FleetTrips => Set<FleetTrip>();
+    public DbSet<FleetOdometerReading> FleetOdometerReadings => Set<FleetOdometerReading>();
+    public DbSet<FleetFuelTransaction> FleetFuelTransactions => Set<FleetFuelTransaction>();
+    public DbSet<FleetMaintenanceSchedule> FleetMaintenanceSchedules => Set<FleetMaintenanceSchedule>();
+    public DbSet<FleetWorkOrder> FleetWorkOrders => Set<FleetWorkOrder>();
+    public DbSet<FleetWorkOrderLine> FleetWorkOrderLines => Set<FleetWorkOrderLine>();
+    public DbSet<FleetDefectReport> FleetDefectReports => Set<FleetDefectReport>();
+    public DbSet<FleetIncident> FleetIncidents => Set<FleetIncident>();
+    public DbSet<FleetAuditEvent> FleetAuditEvents => Set<FleetAuditEvent>();
     public DbSet<SavedReport> SavedReports => Set<SavedReport>();
     public DbSet<PlatformAdmin> PlatformAdmins => Set<PlatformAdmin>();
     public DbSet<PlatformAdminRefreshToken> PlatformAdminRefreshTokens => Set<PlatformAdminRefreshToken>();
@@ -331,6 +366,20 @@ public class AppDbContext : DbContext
     public DbSet<AccountingPeriodEvent> AccountingPeriodEvents => Set<AccountingPeriodEvent>();
     public DbSet<LedgerHealthRun> LedgerHealthRuns => Set<LedgerHealthRun>();
     public DbSet<LedgerHealthFinding> LedgerHealthFindings => Set<LedgerHealthFinding>();
+    public DbSet<FinanceDataReadinessAssessment> FinanceDataReadinessAssessments => Set<FinanceDataReadinessAssessment>();
+    public DbSet<FinanceDataReadinessEvidence> FinanceDataReadinessEvidence => Set<FinanceDataReadinessEvidence>();
+    public DbSet<FinanceDataReadinessOverride> FinanceDataReadinessOverrides => Set<FinanceDataReadinessOverride>();
+    public DbSet<FinanceBudgetVersion> FinanceBudgetVersions => Set<FinanceBudgetVersion>();
+    public DbSet<FinanceBudgetLine> FinanceBudgetLines => Set<FinanceBudgetLine>();
+    public DbSet<FinanceBudgetEvent> FinanceBudgetEvents => Set<FinanceBudgetEvent>();
+    public DbSet<FinanceBudgetApproval> FinanceBudgetApprovals => Set<FinanceBudgetApproval>();
+    public DbSet<FinanceForecast> FinanceForecasts => Set<FinanceForecast>();
+    public DbSet<FinanceForecastPoint> FinanceForecastPoints => Set<FinanceForecastPoint>();
+    public DbSet<FinancePlanningScenario> FinancePlanningScenarios => Set<FinancePlanningScenario>();
+    public DbSet<BankReconciliationSignoff> BankReconciliationSignoffs => Set<BankReconciliationSignoff>();
+    public DbSet<FinancialAuditPlan> FinancialAuditPlans => Set<FinancialAuditPlan>();
+    public DbSet<FinancialAuditFinding> FinancialAuditFindings => Set<FinancialAuditFinding>();
+    public DbSet<FinancialAuditEvidence> FinancialAuditEvidence => Set<FinancialAuditEvidence>();
     public DbSet<AccountingBackfillBatch> AccountingBackfillBatches => Set<AccountingBackfillBatch>();
     public DbSet<AccountingBackfillItem> AccountingBackfillItems => Set<AccountingBackfillItem>();
     public DbSet<AccountingBackfillEvent> AccountingBackfillEvents => Set<AccountingBackfillEvent>();
@@ -391,6 +440,38 @@ public class AppDbContext : DbContext
     public DbSet<HotelDepositAccountingMapping> HotelDepositAccountingMappings => Set<HotelDepositAccountingMapping>();
     public DbSet<HotelChargeRule> HotelChargeRules => Set<HotelChargeRule>();
     public DbSet<HousekeepingTask> HousekeepingTasks => Set<HousekeepingTask>();
+    public DbSet<TourismTenantSettings> TourismTenantSettings => Set<TourismTenantSettings>();
+    public DbSet<TourismDestination> TourismDestinations => Set<TourismDestination>();
+    public DbSet<TourismPackage> TourismPackages => Set<TourismPackage>();
+    public DbSet<TourismItineraryDay> TourismItineraryDays => Set<TourismItineraryDay>();
+    public DbSet<TourismPackageRate> TourismPackageRates => Set<TourismPackageRate>();
+    public DbSet<TourismDeparture> TourismDepartures => Set<TourismDeparture>();
+    public DbSet<TourismLead> TourismLeads => Set<TourismLead>();
+    public DbSet<TourismQuote> TourismQuotes => Set<TourismQuote>();
+    public DbSet<TourismPartner> TourismPartners => Set<TourismPartner>();
+    public DbSet<TourismPartnerUser> TourismPartnerUsers => Set<TourismPartnerUser>();
+    public DbSet<TourismBooking> TourismBookings => Set<TourismBooking>();
+    public DbSet<TourismTraveler> TourismTravelers => Set<TourismTraveler>();
+    public DbSet<TourismPayment> TourismPayments => Set<TourismPayment>();
+    public DbSet<TourismCancellationRequest> TourismCancellationRequests => Set<TourismCancellationRequest>();
+    public DbSet<TourismBookingAmendment> TourismBookingAmendments => Set<TourismBookingAmendment>();
+    public DbSet<TourismTravelerCheckIn> TourismTravelerCheckIns => Set<TourismTravelerCheckIn>();
+    public DbSet<TourismStopCompletion> TourismStopCompletions => Set<TourismStopCompletion>();
+    public DbSet<TourismSupplierContract> TourismSupplierContracts => Set<TourismSupplierContract>();
+    public DbSet<TourismAllotment> TourismAllotments => Set<TourismAllotment>();
+    public DbSet<TourismDepartureSupplierLine> TourismDepartureSupplierLines => Set<TourismDepartureSupplierLine>();
+    public DbSet<TourismSupplierPayable> TourismSupplierPayables => Set<TourismSupplierPayable>();
+    public DbSet<TourismCommissionStatement> TourismCommissionStatements => Set<TourismCommissionStatement>();
+    public DbSet<TourismCommissionLine> TourismCommissionLines => Set<TourismCommissionLine>();
+    public DbSet<TourismAccountingSettings> TourismAccountingSettings => Set<TourismAccountingSettings>();
+    public DbSet<TourismDepartureClose> TourismDepartureCloses => Set<TourismDepartureClose>();
+    public DbSet<TourismVehicle> TourismVehicles => Set<TourismVehicle>();
+    public DbSet<TourismStaffCertification> TourismStaffCertifications => Set<TourismStaffCertification>();
+    public DbSet<TourismResourceAssignment> TourismResourceAssignments => Set<TourismResourceAssignment>();
+    public DbSet<TourismVoucher> TourismVouchers => Set<TourismVoucher>();
+    public DbSet<TourismIncident> TourismIncidents => Set<TourismIncident>();
+    public DbSet<TourismOnTripExpense> TourismOnTripExpenses => Set<TourismOnTripExpense>();
+    public DbSet<TourismFeedback> TourismFeedback => Set<TourismFeedback>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -399,6 +480,35 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Tenant>().ToTable("tenants");
         modelBuilder.Entity<Tenant>().Property(tenant => tenant.TimeZone).HasColumnName("timezone");
         modelBuilder.Entity<Venue>().ToTable("venues");
+        modelBuilder.Entity<LegalEntity>().ToTable("legal_entities")
+            .HasIndex(entity => new { entity.TenantId, entity.Code }).IsUnique();
+        modelBuilder.Entity<Department>().ToTable("departments");
+        modelBuilder.Entity<Department>().HasIndex(department =>
+            new { department.TenantId, department.VenueId, department.Code }).IsUnique();
+        modelBuilder.Entity<CostCentre>().ToTable("cost_centres");
+        modelBuilder.Entity<TenantScopedRoleAssignment>().ToTable("tenant_scoped_role_assignments");
+        modelBuilder.Entity<GroupCatalogItem>().ToTable("group_catalog_items");
+        modelBuilder.Entity<GroupCatalogItem>().Property(item => item.DefaultPayload).HasColumnType("jsonb");
+        modelBuilder.Entity<VenueCatalogOverride>().ToTable("venue_catalog_overrides");
+        modelBuilder.Entity<VenueCatalogOverride>().Property(item => item.OverridePayload).HasColumnType("jsonb");
+        modelBuilder.Entity<VenueStockControl>().ToTable("venue_stock_controls");
+        modelBuilder.Entity<InterentityElimination>().ToTable("interentity_eliminations");
+        modelBuilder.Entity<ReportExportAudit>().ToTable("report_export_audit");
+        modelBuilder.Entity<ReportExportAudit>().Property(item => item.ScopeJson).HasColumnType("jsonb");
+        modelBuilder.Entity<KpiDefinition>().ToTable("kpi_definitions");
+        modelBuilder.Entity<KpiDefinition>().HasKey(item => item.KpiKey);
+        modelBuilder.Entity<CatalogPublicationConflict>().ToTable("catalog_publication_conflicts");
+        modelBuilder.Entity<TenantScopedRoleAssignment>()
+            .HasIndex(assignment => new
+            {
+                assignment.TenantId,
+                assignment.UserAccountId,
+                assignment.JobRole,
+                assignment.ScopeType,
+                assignment.LegalEntityId,
+                assignment.VenueId,
+                assignment.DepartmentId
+            });
         modelBuilder.Entity<Venue>().Property(v => v.OperatingHours).HasColumnType("jsonb");
         modelBuilder.Entity<Venue>().Property(v => v.TimeZone).HasColumnName("timezone");
         modelBuilder.Entity<Venue>().Property(v => v.HotelCheckInTime).HasColumnName("hotel_check_in_time");
@@ -411,6 +521,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Venue>().Property(v => v.KitchenLateThresholdMinutes).HasColumnName("kitchen_late_threshold_minutes");
         modelBuilder.Entity<StaffRole>().ToTable("staff_roles");
         modelBuilder.Entity<StaffMember>().ToTable("staff_members");
+        modelBuilder.Entity<StaffMember>().Property(staff => staff.DepartmentId).HasColumnName("department_id");
         modelBuilder.Entity<TenantOperationalRole>().ToTable("tenant_operational_roles");
         modelBuilder.Entity<TenantOperationalRole>().HasKey(role => role.Id);
         modelBuilder.Entity<TenantOperationalRole>().Property(role => role.RoleKey).HasColumnName("role_key");
@@ -487,6 +598,27 @@ public class AppDbContext : DbContext
             .HasForeignKey(assignee => assignee.AutomationTaskId)
             .OnDelete(DeleteBehavior.Cascade);
         modelBuilder.Entity<AutomationTaskAssignee>().ToTable("automation_task_assignees");
+        modelBuilder.Entity<AutomationAgentPrincipal>().ToTable("automation_agent_principals");
+        modelBuilder.Entity<TenantAgentControl>().ToTable("tenant_agent_controls");
+        modelBuilder.Entity<TenantActionApprovalPolicy>().ToTable("tenant_action_approval_policies");
+        modelBuilder.Entity<TenantActionApprovalPolicy>().Property(policy => policy.ApproverRolesJson).HasColumnType("jsonb");
+        modelBuilder.Entity<AutomationAgentRunLog>().ToTable("automation_agent_run_logs");
+        modelBuilder.Entity<AutomationAgentRunLog>().Property(run => run.InputsJson).HasColumnType("jsonb");
+        modelBuilder.Entity<AutomationAgentRunLog>().Property(run => run.OutputsJson).HasColumnType("jsonb");
+        modelBuilder.Entity<ErpIssue>().ToTable("erp_issues");
+        modelBuilder.Entity<ErpIssue>().Property(issue => issue.EvidenceJson).HasColumnType("jsonb");
+        modelBuilder.Entity<ErpProposal>().ToTable("erp_proposals");
+        modelBuilder.Entity<ErpProposal>().Property(proposal => proposal.Status).HasConversion(
+            status => ToStoredProposalStatus(status),
+            status => FromStoredProposalStatus(status));
+        modelBuilder.Entity<ErpProposal>().Property(proposal => proposal.ProposedChangeJson).HasColumnType("jsonb");
+        modelBuilder.Entity<ErpProposal>().Property(proposal => proposal.EvidenceJson).HasColumnType("jsonb");
+        modelBuilder.Entity<ErpProposal>().Property(proposal => proposal.ExplanationJson).HasColumnType("jsonb");
+        modelBuilder.Entity<ErpProposal>().Property(proposal => proposal.ExpectedImpactJson).HasColumnType("jsonb");
+        modelBuilder.Entity<ErpProposal>().Property(proposal => proposal.ExecutionResultJson).HasColumnType("jsonb");
+        modelBuilder.Entity<ErpProposal>().Property(proposal => proposal.Confidence).HasPrecision(5, 4);
+        modelBuilder.Entity<ErpProposalApproval>().ToTable("erp_proposal_approvals");
+        modelBuilder.Entity<ErpProposalExecutionLink>().ToTable("erp_proposal_execution_links");
         modelBuilder.Entity<ApiKey>().ToTable("api_keys");
         modelBuilder.Entity<RefreshToken>().ToTable("refresh_tokens");
         modelBuilder.Entity<PasswordResetToken>().ToTable("password_reset_tokens");
@@ -505,6 +637,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<PayrollRun>().HasOne<JournalEntry>().WithMany()
             .HasForeignKey(run => run.PaymentJournalEntryId).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<PayrollLineItem>().ToTable("payroll_line_items");
+        modelBuilder.Entity<PayrollLineItem>().Property(line => line.VenueIdSnapshot).HasColumnName("venue_id_snapshot");
+        modelBuilder.Entity<PayrollLineItem>().Property(line => line.DepartmentIdSnapshot).HasColumnName("department_id_snapshot");
         modelBuilder.Entity<PayrollLineItem>().Property(line => line.TaxRulesSnapshotJson).HasColumnType("jsonb");
         modelBuilder.Entity<PayrollLineItem>().Property(line => line.DeductionsSnapshotJson).HasColumnType("jsonb");
         modelBuilder.Entity<TenantPayrollSettings>().ToTable("tenant_payroll_settings").HasKey(s => s.TenantId);
@@ -568,6 +702,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<InventoryItem>().Property(item => item.YieldFactor).HasPrecision(10, 6);
         modelBuilder.Entity<InventoryItem>().Property(item => item.TrimFactor).HasPrecision(10, 6);
         modelBuilder.Entity<InventoryCostSetting>().ToTable("inventory_cost_settings").HasKey(setting => setting.TenantId);
+        modelBuilder.Entity<InventoryActionIdempotencyRequest>()
+            .ToTable("inventory_action_idempotency")
+            .HasKey(request => new { request.TenantId, request.IdempotencyKey });
+        modelBuilder.Entity<InventoryActionIdempotencyRequest>()
+            .Property(request => request.ResponseJson)
+            .HasColumnType("jsonb");
         modelBuilder.Entity<InventoryLocation>().ToTable("inventory_locations")
             .HasIndex(location => new { location.TenantId, location.VenueId, location.Code }).IsUnique();
         modelBuilder.Entity<InventoryItemUnitConversion>().ToTable("inventory_item_unit_conversions")
@@ -583,7 +723,10 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<InventoryLot>().Property(lot => lot.RemainingQuantity).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryLot>().Property(lot => lot.UnitCost).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryLot>().Property(lot => lot.LandedCost).HasPrecision(18, 4);
-        modelBuilder.Entity<InventoryCostLayer>().ToTable("inventory_cost_layers");
+        modelBuilder.Entity<InventoryCostLayer>().ToTable("inventory_cost_layers")
+            .HasOne<InventoryLot>().WithMany()
+            .HasForeignKey(layer => layer.LotId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<InventoryCostLayer>().Property(layer => layer.OriginalQuantity).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryCostLayer>().Property(layer => layer.RemainingQuantity).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryCostLayer>().Property(layer => layer.UnitCost).HasPrecision(18, 4);
@@ -599,7 +742,10 @@ public class AppDbContext : DbContext
             .Property(ingredient => ingredient.Quantity).HasPrecision(18, 6);
         modelBuilder.Entity<RecipeIngredient>().Property(ingredient => ingredient.YieldFactor).HasPrecision(10, 6);
         modelBuilder.Entity<RecipeIngredient>().Property(ingredient => ingredient.TrimFactor).HasPrecision(10, 6);
-        modelBuilder.Entity<InventoryCostTransaction>().ToTable("inventory_cost_transactions");
+        modelBuilder.Entity<InventoryCostTransaction>().ToTable("inventory_cost_transactions")
+            .HasOne<StockMovement>().WithMany()
+            .HasForeignKey(transaction => transaction.StockMovementId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<InventoryCostTransaction>().Property(transaction => transaction.QuantityDelta).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryCostTransaction>().Property(transaction => transaction.ValueDelta).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryCostTransaction>().Property(transaction => transaction.UnitCost).HasPrecision(18, 4);
@@ -611,6 +757,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<InventoryTransferLine>().Property(line => line.DispatchedQuantity).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryTransferLine>().Property(line => line.ReceivedQuantity).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryTransferLine>().Property(line => line.UnitCost).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryTransferReversal>().ToTable("inventory_transfer_reversals")
+            .Property(reversal => reversal.LinesJson).HasColumnName("lines").HasColumnType("jsonb");
         modelBuilder.Entity<InventoryWasteDocument>().ToTable("inventory_waste_documents")
             .HasOne<JournalEntry>().WithMany().HasForeignKey(document => document.JournalEntryId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -619,6 +767,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<InventoryWasteLine>().ToTable("inventory_waste_lines");
         modelBuilder.Entity<InventoryWasteLine>().Property(line => line.Quantity).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryWasteLine>().Property(line => line.UnitCost).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryWasteReversal>().ToTable("inventory_waste_reversals")
+            .Property(reversal => reversal.LinesJson).HasColumnName("lines").HasColumnType("jsonb");
         modelBuilder.Entity<InventoryInterentityAccountMapping>().ToTable("inventory_interentity_account_mappings")
             .HasOne<ChartOfAccount>().WithMany().HasForeignKey(mapping => mapping.DueFromAccountId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -756,6 +906,24 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<DeliveryRiderTenantLink>().ToTable("delivery_rider_tenant_links");
         modelBuilder.Entity<DeliveryRiderTenantLink>().Property(link => link.Status).HasConversion<string>();
         modelBuilder.Entity<DeliveryRiderNotification>().ToTable("delivery_rider_notifications");
+        modelBuilder.Entity<FleetVehicle>().ToTable("fleet_vehicles");
+        modelBuilder.Entity<FleetDriver>().ToTable("fleet_drivers")
+            .Property(driver => driver.EndorsementsJson).HasColumnType("jsonb");
+        modelBuilder.Entity<FleetDriver>().Property(driver => driver.VehicleQualificationsJson).HasColumnType("jsonb");
+        modelBuilder.Entity<FleetComplianceDocument>().ToTable("fleet_compliance_documents");
+        modelBuilder.Entity<FleetVehicleReservation>().ToTable("fleet_vehicle_reservations");
+        modelBuilder.Entity<FleetTrip>().ToTable("fleet_trips");
+        modelBuilder.Entity<FleetOdometerReading>().ToTable("fleet_odometer_readings");
+        modelBuilder.Entity<FleetFuelTransaction>().ToTable("fleet_fuel_transactions")
+            .Property(transaction => transaction.AnomalyFlagsJson).HasColumnType("jsonb");
+        modelBuilder.Entity<FleetMaintenanceSchedule>().ToTable("fleet_maintenance_schedules");
+        modelBuilder.Entity<FleetWorkOrder>().ToTable("fleet_work_orders");
+        modelBuilder.Entity<FleetWorkOrderLine>().ToTable("fleet_work_order_lines");
+        modelBuilder.Entity<FleetDefectReport>().ToTable("fleet_defect_reports");
+        modelBuilder.Entity<FleetIncident>().ToTable("fleet_incidents");
+        modelBuilder.Entity<FleetAuditEvent>().ToTable("fleet_audit_events")
+            .Property(audit => audit.BeforeValues).HasColumnType("jsonb");
+        modelBuilder.Entity<FleetAuditEvent>().Property(audit => audit.AfterValues).HasColumnType("jsonb");
         modelBuilder.Entity<SavedReport>().ToTable("saved_reports");
         // ─── Notification Entities ───────────────────────────────────────────
         modelBuilder.Entity<PushDeviceToken>().ToTable("push_device_tokens");
@@ -825,6 +993,115 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<AccountingPeriodEvent>().ToTable("accounting_period_events");
         modelBuilder.Entity<LedgerHealthRun>().ToTable("ledger_health_runs");
         modelBuilder.Entity<LedgerHealthFinding>().ToTable("ledger_health_findings");
+        modelBuilder.Entity<FinanceDataReadinessAssessment>().ToTable("finance_data_readiness_assessments");
+        modelBuilder.Entity<FinanceDataReadinessEvidence>().ToTable("finance_data_readiness_evidence")
+            .Property(item => item.EvidenceJson).HasColumnType("jsonb");
+        modelBuilder.Entity<FinanceDataReadinessOverride>().ToTable("finance_data_readiness_overrides");
+        modelBuilder.Entity<FinanceBudgetVersion>(entity =>
+        {
+            entity.ToTable("finance_budget_versions");
+            entity.Property(item => item.TenantId).HasColumnName("tenant_id");
+            entity.Property(item => item.VenueId).HasColumnName("venue_id");
+            entity.Property(item => item.BasedOnVersionId).HasColumnName("based_on_version_id");
+            entity.Property(item => item.FiscalYear).HasColumnName("fiscal_year");
+            entity.Property(item => item.VersionNumber).HasColumnName("version_number");
+            entity.Property(item => item.Name).HasColumnName("name");
+            entity.Property(item => item.Status).HasColumnName("status");
+            entity.Property(item => item.DriversJson).HasColumnName("drivers_json").HasColumnType("jsonb");
+            entity.Property(item => item.BaselineFrom).HasColumnName("baseline_from");
+            entity.Property(item => item.BaselineTo).HasColumnName("baseline_to");
+            entity.Property(item => item.DataTrustJson).HasColumnName("data_trust_json").HasColumnType("jsonb");
+            entity.Property(item => item.ProvisionalAcknowledgement).HasColumnName("provisional_acknowledgement");
+            entity.Property(item => item.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(item => item.ApprovedByUserId).HasColumnName("approved_by_user_id");
+            entity.Property(item => item.LockedByUserId).HasColumnName("locked_by_user_id");
+            entity.Property(item => item.CreatedAt).HasColumnName("created_at");
+            entity.Property(item => item.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(item => item.SubmittedAt).HasColumnName("submitted_at");
+            entity.Property(item => item.ApprovedAt).HasColumnName("approved_at");
+            entity.Property(item => item.LockedAt).HasColumnName("locked_at");
+        });
+        modelBuilder.Entity<FinanceBudgetLine>(entity =>
+        {
+            entity.ToTable("finance_budget_lines");
+            entity.Property(item => item.TenantId).HasColumnName("tenant_id");
+            entity.Property(item => item.BudgetVersionId).HasColumnName("budget_version_id");
+            entity.Property(item => item.PeriodStart).HasColumnName("period_start");
+            entity.Property(item => item.AccountId).HasColumnName("account_id");
+            entity.Property(item => item.DepartmentId).HasColumnName("department_id");
+            entity.Property(item => item.Amount).HasColumnName("amount");
+            entity.Property(item => item.DriverType).HasColumnName("driver_type");
+            entity.Property(item => item.DriverInputsJson).HasColumnName("driver_inputs_json").HasColumnType("jsonb");
+            entity.Property(item => item.Commentary).HasColumnName("commentary");
+        });
+        modelBuilder.Entity<FinanceBudgetEvent>(entity =>
+        {
+            entity.ToTable("finance_budget_events");
+            entity.Property(item => item.TenantId).HasColumnName("tenant_id");
+            entity.Property(item => item.BudgetVersionId).HasColumnName("budget_version_id");
+            entity.Property(item => item.ActorUserId).HasColumnName("actor_user_id");
+            entity.Property(item => item.EventType).HasColumnName("event_type");
+            entity.Property(item => item.Comment).HasColumnName("comment");
+            entity.Property(item => item.CreatedAt).HasColumnName("created_at");
+        });
+        modelBuilder.Entity<FinanceBudgetApproval>(entity =>
+        {
+            entity.ToTable("finance_budget_approvals");
+            entity.Property(item => item.TenantId).HasColumnName("tenant_id");
+            entity.Property(item => item.BudgetVersionId).HasColumnName("budget_version_id");
+            entity.Property(item => item.ApproverUserId).HasColumnName("approver_user_id");
+            entity.Property(item => item.Decision).HasColumnName("decision");
+            entity.Property(item => item.Comment).HasColumnName("comment");
+            entity.Property(item => item.DecidedAt).HasColumnName("decided_at");
+        });
+        modelBuilder.Entity<FinanceForecast>(entity =>
+        {
+            entity.ToTable("finance_forecasts");
+            entity.Property(item => item.TenantId).HasColumnName("tenant_id");
+            entity.Property(item => item.VenueId).HasColumnName("venue_id");
+            entity.Property(item => item.AccountId).HasColumnName("account_id");
+            entity.Property(item => item.Name).HasColumnName("name");
+            entity.Property(item => item.Measure).HasColumnName("measure");
+            entity.Property(item => item.Method).HasColumnName("method");
+            entity.Property(item => item.WindowSize).HasColumnName("window_size");
+            entity.Property(item => item.Horizon).HasColumnName("horizon");
+            entity.Property(item => item.DataFrom).HasColumnName("data_from");
+            entity.Property(item => item.DataTo).HasColumnName("data_to");
+            entity.Property(item => item.DataTrustJson).HasColumnName("data_trust_json").HasColumnType("jsonb");
+            entity.Property(item => item.MethodDetailsJson).HasColumnName("method_details_json").HasColumnType("jsonb");
+            entity.Property(item => item.AccuracyJson).HasColumnName("accuracy_json").HasColumnType("jsonb");
+            entity.Property(item => item.ProvisionalAcknowledgement).HasColumnName("provisional_acknowledgement");
+            entity.Property(item => item.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(item => item.CreatedAt).HasColumnName("created_at");
+        });
+        modelBuilder.Entity<FinanceForecastPoint>(entity =>
+        {
+            entity.ToTable("finance_forecast_points");
+            entity.Property(item => item.TenantId).HasColumnName("tenant_id");
+            entity.Property(item => item.ForecastId).HasColumnName("forecast_id");
+            entity.Property(item => item.PeriodStart).HasColumnName("period_start");
+            entity.Property(item => item.Estimate).HasColumnName("estimate");
+            entity.Property(item => item.LowerBound).HasColumnName("lower_bound");
+            entity.Property(item => item.UpperBound).HasColumnName("upper_bound");
+            entity.Property(item => item.BacktestActual).HasColumnName("backtest_actual");
+            entity.Property(item => item.BacktestEstimate).HasColumnName("backtest_estimate");
+        });
+        modelBuilder.Entity<FinancePlanningScenario>(entity =>
+        {
+            entity.ToTable("finance_planning_scenarios");
+            entity.Property(item => item.TenantId).HasColumnName("tenant_id");
+            entity.Property(item => item.VenueId).HasColumnName("venue_id");
+            entity.Property(item => item.BaseBudgetVersionId).HasColumnName("base_budget_version_id");
+            entity.Property(item => item.Name).HasColumnName("name");
+            entity.Property(item => item.AssumptionsJson).HasColumnName("assumptions_json").HasColumnType("jsonb");
+            entity.Property(item => item.ReportJson).HasColumnName("report_json").HasColumnType("jsonb");
+            entity.Property(item => item.CreatedByUserId).HasColumnName("created_by_user_id");
+            entity.Property(item => item.CreatedAt).HasColumnName("created_at");
+        });
+        modelBuilder.Entity<BankReconciliationSignoff>().ToTable("bank_reconciliation_signoffs");
+        modelBuilder.Entity<FinancialAuditPlan>().ToTable("financial_audit_plans");
+        modelBuilder.Entity<FinancialAuditFinding>().ToTable("financial_audit_findings");
+        modelBuilder.Entity<FinancialAuditEvidence>().ToTable("financial_audit_evidence");
         modelBuilder.Entity<AccountingBackfillBatch>().ToTable("accounting_backfill_batches");
         modelBuilder.Entity<AccountingBackfillItem>().ToTable("accounting_backfill_items")
             .Property(item => item.LinesJson).HasColumnName("lines_json").HasColumnType("jsonb");
@@ -833,7 +1110,10 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<ChartOfAccount>().Property(account => account.CashFlowClassification)
             .HasColumnName("cash_flow_classification");
         modelBuilder.Entity<JournalEntry>().ToTable("journal_entries");
-        modelBuilder.Entity<JournalLine>().ToTable("journal_lines");
+        modelBuilder.Entity<JournalLine>().ToTable("journal_lines")
+            .Property(line => line.VenueId).HasColumnName("venue_id");
+        modelBuilder.Entity<JournalLine>()
+            .Property(line => line.DepartmentId).HasColumnName("department_id");
         modelBuilder.Entity<JournalLine>()
             .HasOne<JournalEntry>()
             .WithMany()
@@ -1100,6 +1380,74 @@ public class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<HotelChargeRule>().ToTable("hotel_charge_rules");
         modelBuilder.Entity<HotelChargeRule>().Property(rule => rule.RuleType).HasConversion<string>();
+        modelBuilder.Entity<TourismTenantSettings>().ToTable("tourism_tenant_settings")
+            .HasKey(settings => settings.TenantId);
+        modelBuilder.Entity<TourismTenantSettings>().Property(settings => settings.SupportedCurrenciesJson).HasColumnType("jsonb");
+        modelBuilder.Entity<TourismTenantSettings>().Property(settings => settings.CancellationTiersJson).HasColumnType("jsonb");
+        modelBuilder.Entity<TourismDestination>().ToTable("tourism_destinations");
+        modelBuilder.Entity<TourismPackage>().ToTable("tourism_packages");
+        modelBuilder.Entity<TourismItineraryDay>().ToTable("tourism_itinerary_days");
+        modelBuilder.Entity<TourismItineraryDay>().Property(day => day.ActivitiesJson).HasColumnType("jsonb");
+        modelBuilder.Entity<TourismPackageRate>().ToTable("tourism_package_rates");
+        modelBuilder.Entity<TourismPackageRate>().Property(rate => rate.PricePerTraveler).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismPackageRate>().Property(rate => rate.CostPerTraveler).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismDeparture>().ToTable("tourism_departures");
+        modelBuilder.Entity<TourismDeparture>().Property(departure => departure.PricePerTraveler).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismDeparture>().Property(departure => departure.CostBudget).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismLead>().ToTable("tourism_leads");
+        modelBuilder.Entity<TourismQuote>().ToTable("tourism_quotes");
+        modelBuilder.Entity<TourismQuote>().Property(quote => quote.GrossAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismQuote>().Property(quote => quote.DiscountAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismPartner>().ToTable("tourism_partners");
+        modelBuilder.Entity<TourismPartner>().Property(partner => partner.CommissionPercentage).HasPrecision(5, 2);
+        modelBuilder.Entity<TourismPartnerUser>().ToTable("tourism_partner_users");
+        modelBuilder.Entity<TourismBooking>().ToTable("tourism_bookings");
+        modelBuilder.Entity<TourismBooking>().Property(booking => booking.TotalAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismBooking>().Property(booking => booking.DepositRequiredAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismBooking>().Property(booking => booking.AmountPaid).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismBooking>().Property(booking => booking.PartnerCommissionPercentageSnapshot).HasPrecision(5, 2);
+        modelBuilder.Entity<TourismBooking>().Property(booking => booking.CancellationPolicySnapshotJson).HasColumnType("jsonb");
+        modelBuilder.Entity<TourismTraveler>().ToTable("tourism_travelers");
+        modelBuilder.Entity<TourismPayment>().ToTable("tourism_payments");
+        modelBuilder.Entity<TourismPayment>().Property(payment => payment.Amount).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismCancellationRequest>().ToTable("tourism_booking_cancellation_requests");
+        modelBuilder.Entity<TourismCancellationRequest>().Property(request => request.RefundAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismCancellationRequest>().Property(request => request.RefundPercentage).HasPrecision(5, 2);
+        modelBuilder.Entity<TourismCancellationRequest>().Property(request => request.PolicySnapshotJson).HasColumnType("jsonb");
+        modelBuilder.Entity<TourismBookingAmendment>().ToTable("tourism_booking_amendments");
+        modelBuilder.Entity<TourismBookingAmendment>().Property(amendment => amendment.PreviousTotalAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismBookingAmendment>().Property(amendment => amendment.NewTotalAmount).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismTravelerCheckIn>().ToTable("tourism_traveler_checkins");
+        modelBuilder.Entity<TourismStopCompletion>().ToTable("tourism_stop_completions");
+        modelBuilder.Entity<TourismSupplierContract>().ToTable("tourism_supplier_contracts");
+        modelBuilder.Entity<TourismAllotment>().ToTable("tourism_allotments");
+        modelBuilder.Entity<TourismDepartureSupplierLine>().ToTable("tourism_departure_supplier_lines");
+        modelBuilder.Entity<TourismSupplierPayable>().ToTable("tourism_supplier_payables");
+        modelBuilder.Entity<TourismCommissionStatement>().ToTable("tourism_commission_statements");
+        modelBuilder.Entity<TourismCommissionStatement>().Property(statement => statement.CommissionableAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismCommissionStatement>().Property(statement => statement.CommissionAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismCommissionLine>().ToTable("tourism_commission_lines");
+        modelBuilder.Entity<TourismCommissionLine>().Property(line => line.CommissionableAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismCommissionLine>().Property(line => line.CommissionPercentage).HasPrecision(5, 2);
+        modelBuilder.Entity<TourismCommissionLine>().Property(line => line.CommissionAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismAccountingSettings>().ToTable("tourism_accounting_settings")
+            .HasKey(settings => settings.TenantId);
+        modelBuilder.Entity<TourismDepartureClose>().ToTable("tourism_departure_closes");
+        modelBuilder.Entity<TourismDepartureClose>().Property(close => close.RevenueRecognized).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismDepartureClose>().Property(close => close.SupplierCosts).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismDepartureClose>().Property(close => close.CommissionCosts).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismDepartureClose>().Property(close => close.OnTripExpenses).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismDepartureClose>().Property(close => close.NetMargin).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismVehicle>().ToTable("tourism_vehicles");
+        modelBuilder.Entity<TourismVehicle>().Property(vehicle => vehicle.DocumentsJson).HasColumnType("jsonb");
+        modelBuilder.Entity<TourismStaffCertification>().ToTable("tourism_staff_certifications");
+        modelBuilder.Entity<TourismResourceAssignment>().ToTable("tourism_resource_assignments");
+        modelBuilder.Entity<TourismVoucher>().ToTable("tourism_vouchers");
+        modelBuilder.Entity<TourismIncident>().ToTable("tourism_incidents");
+        modelBuilder.Entity<TourismOnTripExpense>().ToTable("tourism_on_trip_expenses");
+        modelBuilder.Entity<TourismOnTripExpense>().Property(expense => expense.Amount).HasPrecision(12, 2);
+        modelBuilder.Entity<TourismOnTripExpense>().Property(expense => expense.BaseAmount).HasPrecision(18, 4);
+        modelBuilder.Entity<TourismFeedback>().ToTable("tourism_feedback");
         modelBuilder.Entity<HotelChargeRule>().Property(rule => rule.CalculationType).HasConversion<string>();
         modelBuilder.Entity<HotelChargeRule>().Property(rule => rule.CalculationBasis).HasConversion<string>();
         modelBuilder.Entity<HousekeepingTask>().ToTable("housekeeping_tasks")
@@ -2068,6 +2416,17 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<GiftCardTransaction>().Property(t => t.Type).HasConversion<string>();
         modelBuilder.Entity<PurchaseOrder>().Property(p => p.Status).HasConversion<string>();
         modelBuilder.Entity<Delivery>().Property(d => d.Status).HasConversion<string>();
+        modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.Type).HasConversion<string>();
+        modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.FuelType).HasConversion<string>();
+        modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.Ownership).HasConversion<string>();
+        modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.Status).HasConversion<string>();
+        modelBuilder.Entity<FleetDriver>().Property(driver => driver.Status).HasConversion<string>();
+        modelBuilder.Entity<FleetComplianceDocument>().Property(document => document.Type).HasConversion<string>();
+        modelBuilder.Entity<FleetVehicleReservation>().Property(reservation => reservation.Status).HasConversion<string>();
+        modelBuilder.Entity<FleetTrip>().Property(trip => trip.Purpose).HasConversion<string>();
+        modelBuilder.Entity<FleetTrip>().Property(trip => trip.Status).HasConversion<string>();
+        modelBuilder.Entity<FleetWorkOrder>().Property(order => order.Type).HasConversion<string>();
+        modelBuilder.Entity<FleetWorkOrder>().Property(order => order.Status).HasConversion<string>();
         modelBuilder.Entity<SavedReport>().Property(r => r.ReportType).HasConversion<string>();
 
         // --- Layer 1 of defense-in-depth: EF Core global query filters.
@@ -2103,4 +2462,27 @@ public class AppDbContext : DbContext
     // here. See that class's doc comment for why: it replaces an earlier
     // request-long-transaction approach that was correct but held a
     // transaction open for the whole HTTP request under load.
+    private static string ToStoredProposalStatus(ErpProposalStatus status) => status switch
+    {
+        ErpProposalStatus.Draft => "draft",
+        ErpProposalStatus.PendingApproval => "pending_approval",
+        ErpProposalStatus.Approved => "approved",
+        ErpProposalStatus.Rejected => "rejected",
+        ErpProposalStatus.Expired => "expired",
+        ErpProposalStatus.Executed => "executed",
+        ErpProposalStatus.Failed => "failed",
+        _ => throw new InvalidOperationException($"Unknown ERP proposal status: {status}.")
+    };
+
+    private static ErpProposalStatus FromStoredProposalStatus(string status) => status switch
+    {
+        "draft" => ErpProposalStatus.Draft,
+        "pending_approval" => ErpProposalStatus.PendingApproval,
+        "approved" => ErpProposalStatus.Approved,
+        "rejected" => ErpProposalStatus.Rejected,
+        "expired" => ErpProposalStatus.Expired,
+        "executed" => ErpProposalStatus.Executed,
+        "failed" => ErpProposalStatus.Failed,
+        _ => throw new InvalidOperationException($"Unknown stored ERP proposal status: {status}.")
+    };
 }

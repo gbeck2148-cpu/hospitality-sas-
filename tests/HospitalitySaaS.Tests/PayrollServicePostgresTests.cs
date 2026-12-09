@@ -33,6 +33,7 @@ public sealed class PayrollServicePostgresTests
         var connectionString = Environment.GetEnvironmentVariable("PAYROLL_TEST_CONNECTION_STRING")!;
         var tenantId = Guid.NewGuid();
         var venueId = Guid.NewGuid();
+        var departmentId = Guid.NewGuid();
         var staffRoleId = Guid.NewGuid();
         var staffId = Guid.NewGuid();
         var compensationId = Guid.NewGuid();
@@ -66,17 +67,28 @@ public sealed class PayrollServicePostgresTests
                  VALUES (@venueId, @tenantId, 'Payroll test venue', 'Restaurant')
                  """, new[] { new NpgsqlParameter("venueId", venueId), new NpgsqlParameter("tenantId", tenantId) }),
                 ("""
+                 INSERT INTO departments (id, tenant_id, venue_id, code, name)
+                 VALUES (@departmentId, @tenantId, @venueId, 'PAYROLL', 'Payroll test department')
+                 """, new[]
+                {
+                    new NpgsqlParameter("departmentId", departmentId),
+                    new NpgsqlParameter("tenantId", tenantId),
+                    new NpgsqlParameter("venueId", venueId)
+                }),
+                ("""
                  INSERT INTO staff_roles (id, tenant_id, functional_group, title)
                  VALUES (@staffRoleId, @tenantId, 'Support', 'Payroll test role')
                  """, new[] { new NpgsqlParameter("staffRoleId", staffRoleId), new NpgsqlParameter("tenantId", tenantId) }),
                 ("""
-                 INSERT INTO staff_members (id, tenant_id, venue_id, staff_role_id, first_name, last_name)
-                 VALUES (@staffId, @tenantId, @venueId, @staffRoleId, 'Payroll', 'Test')
+                 INSERT INTO staff_members
+                     (id, tenant_id, venue_id, department_id, staff_role_id, first_name, last_name)
+                 VALUES (@staffId, @tenantId, @venueId, @departmentId, @staffRoleId, 'Payroll', 'Test')
                  """, new[]
                 {
                     new NpgsqlParameter("staffId", staffId),
                     new NpgsqlParameter("tenantId", tenantId),
                     new NpgsqlParameter("venueId", venueId),
+                    new NpgsqlParameter("departmentId", departmentId),
                     new NpgsqlParameter("staffRoleId", staffRoleId)
                 }),
                 ("""
@@ -210,6 +222,8 @@ public sealed class PayrollServicePostgresTests
         Assert.Equal(167.29m, payslip.EmployeeDeductions);
         var lineItem = await db.PayrollLineItems.AsNoTracking()
             .SingleAsync(item => item.PayrollRunId == recalculated.PayrollRunId.Value);
+        Assert.Equal(venueId, lineItem.VenueIdSnapshot);
+        Assert.Equal(departmentId, lineItem.DepartmentIdSnapshot);
         Assert.Equal(2874.38m, lineItem.TaxableGross);
         Assert.Contains("SSNIT_EMPLOYEE", lineItem.DeductionsSnapshotJson);
         Assert.Equal(382.62m, payslip.EmployeeTaxes);
@@ -247,6 +261,11 @@ public sealed class PayrollServicePostgresTests
         Assert.Equal(3041.67m, await db.JournalLines.AsNoTracking()
             .Where(line => line.JournalEntryId == accrualJournal.Id)
             .SumAsync(line => line.Credit));
+        var allocatedWageLine = await db.JournalLines.AsNoTracking()
+            .SingleAsync(line => line.JournalEntryId == accrualJournal.Id &&
+                line.AccountId == wageExpenseAccountId);
+        Assert.Equal(venueId, allocatedWageLine.VenueId);
+        Assert.Equal(departmentId, allocatedWageLine.DepartmentId);
 
         var retryRun = await db.PayrollRuns.SingleAsync(run => run.Id == recalculated.PayrollRunId.Value);
         retryRun.Status = PayrollRunStatus.Draft;
@@ -476,7 +495,9 @@ public sealed class PayrollServicePostgresTests
                     new JournalLineRequest(taxPayableAccountId, 0m, 5739.30m, "Employee tax withholding payable"),
                     new JournalLineRequest(deductionPayableAccountId, 0m, 2509.35m, "Employee deductions payable"),
                     new JournalLineRequest(netPayableAccountId, 0m, 37376.40m, "Net wages payable")
-                ]),
+                ],
+                SourceId: foreignRun.Id,
+                SourceType: "payroll_accrual"),
             CancellationToken.None);
         Assert.True(orphanedAccrual.Success, orphanedAccrual.Error);
         var orphanedAccrualPosted = await financeService.PostJournalAsync(

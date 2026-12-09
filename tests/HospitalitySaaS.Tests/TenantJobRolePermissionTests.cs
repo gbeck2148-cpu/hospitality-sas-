@@ -9,6 +9,15 @@ public sealed class TenantJobRolePermissionTests
     [Theory]
     [InlineData(TenantJobRole.Finance, "Finance", "PostJournalEntry", "POST", true)]
     [InlineData(TenantJobRole.Finance, "Payroll", "FinalizeRun", "POST", false)]
+    [InlineData(TenantJobRole.Auditor, "Finance", "ListJournals", "GET", true)]
+    [InlineData(TenantJobRole.Auditor, "Finance", "RunLedgerHealth", "POST", true)]
+    [InlineData(TenantJobRole.Auditor, "Finance", "SignOffAuditPlan", "POST", true)]
+    [InlineData(TenantJobRole.Auditor, "Finance", "CreateAuditFinding", "POST", true)]
+    [InlineData(TenantJobRole.Auditor, "Finance", "CreateAuditEvidence", "POST", true)]
+    [InlineData(TenantJobRole.Auditor, "Finance", "PostJournalEntry", "POST", false)]
+    [InlineData(TenantJobRole.Auditor, "Finance", "PostJournal", "POST", false)]
+    [InlineData(TenantJobRole.Auditor, "Finance", "ClosePeriod", "POST", false)]
+    [InlineData(TenantJobRole.Auditor, "AuditLogs", "List", "GET", true)]
     [InlineData(TenantJobRole.GeneralStaff, "MenuItems", "List", "GET", true)]
     [InlineData(TenantJobRole.GeneralStaff, "MenuItems", "Create", "POST", false)]
     [InlineData(TenantJobRole.GeneralStaff, "Payroll", "ListRuns", "GET", false)]
@@ -49,6 +58,12 @@ public sealed class TenantJobRolePermissionTests
     [InlineData("StorefrontChannels", "GetChannels", "GET", true)]
     [InlineData("StorefrontChannels", "Approve", "POST", true)]
     [InlineData("StorefrontChannels", "ConfigureConnection", "POST", false)]
+    [InlineData("Finance", "RunLedgerHealth", "POST", true)]
+    [InlineData("Finance", "GetLatestLedgerHealth", "GET", true)]
+    [InlineData("Finance", "PostJournal", "POST", false)]
+    [InlineData("Tourism", "Dashboard", "GET", true)]
+    [InlineData("Tourism", "RecordRefund", "POST", false)]
+    [InlineData("Tourism", "GetSettings", "GET", true)]
     [InlineData("", "Unknown", "GET", false)]
     public void Manager_access_matches_explicitly_allowed_actions(
         string controller, string action, string method, bool expected)
@@ -64,13 +79,25 @@ public sealed class TenantJobRolePermissionTests
     {
         Assert.Equal(
             expected,
-            TenantJobRolePermissions.CanJobRoleSatisfyRoleRequirement(allowedRoles.Split(',')));
+            TenantJobRolePermissions.CanJobRoleSatisfyRoleRequirement(
+                allowedRoles.Split(','),
+                ["Manager"]));
     }
 
     [Fact]
     public void Explicit_deny_vetoes_job_role_grant_for_role_requirements()
     {
-        Assert.False(TenantJobRolePermissions.CanJobRoleSatisfyRoleRequirement(["Owner", "Manager"], hasExplicitDeny: true));
+        Assert.False(TenantJobRolePermissions.CanJobRoleSatisfyRoleRequirement(
+            ["Owner", "Manager"], ["Manager"], hasExplicitDeny: true));
+    }
+
+    [Fact]
+    public void Auditor_job_role_satisfies_manager_gate_without_satisfying_owner_gate()
+    {
+        string[] auditorRole = [nameof(TenantJobRole.Auditor)];
+        Assert.True(TenantJobRolePermissions.CanJobRoleSatisfyRoleRequirement(["Owner", "Manager"], auditorRole));
+        Assert.False(TenantJobRolePermissions.CanJobRoleSatisfyRoleRequirement(["Owner"], auditorRole));
+        Assert.False(TenantJobRolePermissions.CanJobRoleSatisfyRoleRequirement(["Owner", "Manager"], auditorRole, true));
     }
 
     [Fact]

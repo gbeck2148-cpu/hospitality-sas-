@@ -809,7 +809,7 @@ public sealed class HotelPmsService
                 stayTotal,
                 nightlyRates
             }),
-            Balance = 0,
+            Balance = stayTotal,
             IdempotencyKey = request.IdempotencyKey,
             RequestHash = hash,
             CreatedAt = now,
@@ -821,7 +821,7 @@ public sealed class HotelPmsService
             TenantId = tenantId,
             ReservationId = reservation.Id,
             CurrencyCode = reservation.CurrencyCode,
-            Balance = 0,
+            Balance = 0m,
             Status = "Open"
         };
         var primaryWindow = new HotelFolioWindow

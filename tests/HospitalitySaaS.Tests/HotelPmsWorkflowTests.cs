@@ -34,8 +34,8 @@ public sealed class HotelPmsWorkflowTests
             await connection.OpenAsync();
             await using (var tenantCommand = new NpgsqlCommand(
                 """
-                INSERT INTO tenants (id, name, subdomain, currency_code)
-                VALUES (@tenantId, 'Hotel PMS workflow test', @subdomain, 'USD');
+                INSERT INTO tenants (id, name, subdomain, currency_code, timezone)
+                VALUES (@tenantId, 'Hotel PMS workflow test', @subdomain, 'USD', 'UTC');
                 """,
                 connection))
             {
@@ -178,6 +178,10 @@ public sealed class HotelPmsWorkflowTests
             Assert.Equal(220m, reservationSnapshot.RoomRate);
             Assert.Equal(ratePlan.EntityId, reservationSnapshot.RatePlanId);
             Assert.Contains("440", reservationSnapshot.RateSnapshotJson);
+            Assert.Equal(0m, await db.GuestFolios.AsNoTracking()
+                .Where(item => item.ReservationId == reservationId)
+                .Select(item => item.Balance)
+                .SingleAsync());
             var reservationPolicy = await db.HotelReservations.AsNoTracking()
                 .Where(item => item.Id == reservationId)
                 .Select(item => new { item.DepositRequiredAmount, item.DepositDueDate, item.DepositPolicySnapshotJson })

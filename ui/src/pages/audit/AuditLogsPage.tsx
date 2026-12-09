@@ -22,7 +22,7 @@ function localDateTimeToIso(value: string) {
 
 export function AuditLogsPage() {
   const { user } = useAuth();
-  if (user?.role !== 'Owner' && user?.role !== 'Manager') {
+  if (user?.role !== 'Owner' && user?.role !== 'Manager' && !user?.jobRoles.includes('Auditor')) {
     return (
       <div className="card p-6">
         <h2 className="text-lg font-semibold">Access restricted</h2>

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using HospitalitySaaS.Application.Auth;
+using HospitalitySaaS.Application.Tourism;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -38,21 +39,26 @@ public sealed class TenantJobRolePermissionsController : ControllerBase
     private readonly AppDbContext _db;
     private readonly IActionDescriptorCollectionProvider _actionDescriptors;
     private readonly TenantSessionCommandInterceptor _sessionInterceptor;
+    private readonly TourismAccessService _tourismAccess;
 
     public TenantJobRolePermissionsController(
         AppDbContext db,
         IActionDescriptorCollectionProvider actionDescriptors,
-        TenantSessionCommandInterceptor sessionInterceptor)
+        TenantSessionCommandInterceptor sessionInterceptor,
+        TourismAccessService tourismAccess)
     {
         _db = db;
         _actionDescriptors = actionDescriptors;
         _sessionInterceptor = sessionInterceptor;
+        _tourismAccess = tourismAccess;
     }
 
     [HttpGet("roles")]
     public async Task<ActionResult<IReadOnlyList<TenantJobRoleDto>>> ListRoles(CancellationToken ct)
     {
+        var tourismEnabled = await _tourismAccess.IsEnabledAsync(_db.CurrentTenantId, ct);
         var builtIns = Enum.GetValues<TenantJobRole>()
+            .Where(role => tourismEnabled || !TourismWorkflow.IsTourismJobRole(role))
             .Select(role => new TenantJobRoleDto(role.ToString(), RoleDisplayName(role), false, true))
             .Append(new TenantJobRoleDto("Manager", "Manager", false, false));
         var customRoles = await _db.TenantCustomJobRoles.AsNoTracking()
@@ -363,7 +369,9 @@ public sealed class TenantJobRolePermissionsController : ControllerBase
         if (string.Equals(roleKey, "Manager", StringComparison.Ordinal))
             return Task.FromResult(true);
         if (Enum.TryParse<TenantJobRole>(roleKey, ignoreCase: false, out var role) && Enum.IsDefined(role))
-            return Task.FromResult(true);
+            return TourismWorkflow.IsTourismJobRole(role)
+                ? _tourismAccess.IsEnabledAsync(_db.CurrentTenantId, ct)
+                : Task.FromResult(true);
         return _db.TenantCustomJobRoles.AnyAsync(role =>
             role.TenantId == _db.CurrentTenantId && role.RoleKey == roleKey, ct);
     }
@@ -381,6 +389,7 @@ public sealed class TenantJobRolePermissionsController : ControllerBase
         TenantJobRole.FrontDesk => "Front desk",
         TenantJobRole.Housekeeping => "Housekeeping",
         TenantJobRole.Finance => "Finance",
+        TenantJobRole.Auditor => "Auditor",
         TenantJobRole.PayrollHr => "Payroll / HR",
         TenantJobRole.RestaurantOperations => "Restaurant operations",
         TenantJobRole.KitchenManager => "Kitchen manager",
@@ -390,6 +399,18 @@ public sealed class TenantJobRolePermissionsController : ControllerBase
         TenantJobRole.Host => "Host",
         TenantJobRole.Bartender => "Bartender",
         TenantJobRole.Cashier => "Cashier",
+        TenantJobRole.TourismReservationsAgent => "Reservations agent",
+        TenantJobRole.TourismSalesManager => "Tourism sales manager",
+        TenantJobRole.TourismProductDesigner => "Tour product designer",
+        TenantJobRole.TourismProcurementOfficer => "Tour procurement officer",
+        TenantJobRole.TourismOperationsCoordinator => "Tour operations coordinator",
+        TenantJobRole.TourismGuideDriver => "Tour guide / driver",
+        TenantJobRole.TourismCustomerService => "Tour customer service",
+        TenantJobRole.TourismFleetManager => "Tour fleet manager",
+        TenantJobRole.TourismExternalPartner => "External tourism partner",
+        TenantJobRole.FleetManager => "Fleet manager",
+        TenantJobRole.VenueTransportCoordinator => "Venue transport coordinator",
+        TenantJobRole.FleetDriver => "Fleet driver",
         _ => throw new ArgumentOutOfRangeException(nameof(role), role, "Unknown tenant job role.")
     };
 

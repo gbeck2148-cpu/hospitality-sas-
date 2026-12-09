@@ -8,12 +8,14 @@ using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using HospitalitySaaS.Api.Security;
+using System.Text.Json;
+using HospitalitySaaS.Application.Automations;
 
 namespace HospitalitySaaS.Api.Controllers;
 
 public record RunPayrollDto(DateOnly PeriodStart, DateOnly PeriodEnd, string? CurrencyCode = null);
-public record MarkPayrollPaidDto(DateOnly PaymentDate);
-public record PayPayrollSalariesDto(DateOnly PaymentDate, bool RetryFailed = false);
+public record MarkPayrollPaidDto(DateOnly PaymentDate, Guid? ProposalId);
+public record PayPayrollSalariesDto(DateOnly PaymentDate, bool RetryFailed = false, Guid? ProposalId = null);
 public record SetPayrollSalaryBeneficiaryActiveDto(bool IsActive);
 public record UpdatePayrollRunDto(DateOnly? PeriodStart, DateOnly? PeriodEnd);
 public record UpdatePayrollSettingsDto(
@@ -83,17 +85,20 @@ public class PayrollController : ControllerBase
     private readonly PayrollSalaryPaymentService _salaryPaymentService;
     private readonly AppDbContext _db;
     private readonly ITenantContext _tenantContext;
+    private readonly AutomationService _automations;
 
     public PayrollController(
         PayrollService payrollService,
         PayrollSalaryPaymentService salaryPaymentService,
         AppDbContext db,
-        ITenantContext tenantContext)
+        ITenantContext tenantContext,
+        AutomationService automations)
     {
         _payrollService = payrollService;
         _salaryPaymentService = salaryPaymentService;
         _db = db;
         _tenantContext = tenantContext;
+        _automations = automations;
     }
 
     private Guid RequireTenantId() => _tenantContext.TenantId
@@ -153,11 +158,35 @@ public class PayrollController : ControllerBase
         [FromBody] PayPayrollSalariesDto request,
         CancellationToken ct)
     {
+        if (request.ProposalId is not Guid proposalId)
+            return Conflict(new { error = "A proposal ID is required to approve a payroll payout." });
+        var actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
+            ? parsed
+            : Guid.Empty;
+        if (actorId == Guid.Empty)
+            return Unauthorized();
+        var run = await _db.PayrollRuns.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
+        if (run is null)
+            return NotFound();
+        var amount = await _db.PayrollLineItems.AsNoTracking()
+            .Where(item => item.PayrollRunId == id)
+            .SumAsync(item => item.NetPay ?? 0m, ct);
+        var gate = await _automations.ValidateHumanApprovalGateAsync(
+            proposalId, actorId, "PayrollPayout", null, amount, run.CurrencyCode, ct);
+        if (!gate.Success)
+            return Conflict(new { error = gate.Error });
         var initiatedBy = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "tenant";
         var result = await _salaryPaymentService.PayRunAsync(
             RequireTenantId(), id, request.PaymentDate, request.RetryFailed, initiatedBy, ct);
         if (!result.Success)
             return Conflict(new { error = result.Error });
+        if (result.Batch?.Payments.Any(payment => payment.Status == "failed") != true)
+            await _automations.ExecuteApprovedProposalAsync(
+                proposalId, actorId,
+                new ExecuteErpProposalRequest(
+                    "PayrollRun", id, run.PaymentJournalEntryId, null,
+                    JsonSerializer.Serialize(new { status = "PayoutProcessed", amount })),
+                ct);
         return Ok(new { error = result.Error, batch = result.Batch });
     }
 
@@ -950,10 +979,37 @@ public class PayrollController : ControllerBase
     }
 
     [HttpPost("runs/{id:guid}/finalize")]
-    public async Task<IActionResult> Finalize(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Finalize(
+        Guid id, [FromQuery] Guid? proposalId, CancellationToken ct)
     {
+        var actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
+            ? parsed
+            : Guid.Empty;
+        if (actorId == Guid.Empty)
+            return Unauthorized();
+        if (proposalId is not Guid validProposalId)
+            return Conflict(new { error = "A proposal ID is required to finalize payroll." });
+        var run = await _db.PayrollRuns.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
+        if (run is null)
+            return NotFound();
+        var amount = await _db.PayrollLineItems.AsNoTracking()
+            .Where(item => item.PayrollRunId == id)
+            .SumAsync(item => item.GrossPay, ct);
+        var gate = await _automations.ValidateHumanApprovalGateAsync(
+            validProposalId, actorId, "PayrollApproval", null, amount, run.CurrencyCode, ct);
+        if (!gate.Success)
+            return Conflict(new { error = gate.Error });
         var result = await _payrollService.FinalizeAsync(id, ct);
-        return result.Success ? Ok() : Conflict(new { error = result.Error });
+        if (!result.Success)
+            return Conflict(new { error = result.Error });
+        var finalized = await _db.PayrollRuns.AsNoTracking().FirstAsync(item => item.Id == id, ct);
+        await _automations.ExecuteApprovedProposalAsync(
+            validProposalId, actorId,
+            new ExecuteErpProposalRequest(
+                "PayrollRun", id, finalized.JournalEntryId, null,
+                JsonSerializer.Serialize(new { status = "Finalized", grossAmount = amount })),
+            ct);
+        return Ok();
     }
 
     [HttpPost("runs/{id:guid}/mark-paid")]
@@ -961,6 +1017,21 @@ public class PayrollController : ControllerBase
     public async Task<IActionResult> MarkPaid(Guid id, [FromBody] MarkPayrollPaidDto dto, CancellationToken ct)
     {
         var initiatedBy = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "tenant";
+        var actorId = Guid.TryParse(initiatedBy, out var parsed) ? parsed : Guid.Empty;
+        if (actorId == Guid.Empty)
+            return Unauthorized();
+        if (dto.ProposalId is not Guid proposalId)
+            return Conflict(new { error = "A proposal ID is required to mark payroll paid." });
+        var run = await _db.PayrollRuns.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
+        if (run is null)
+            return NotFound();
+        var amount = await _db.PayrollLineItems.AsNoTracking()
+            .Where(item => item.PayrollRunId == id)
+            .SumAsync(item => item.NetPay ?? 0m, ct);
+        var gate = await _automations.ValidateHumanApprovalGateAsync(
+            proposalId, actorId, "PayrollPayout", null, amount, run.CurrencyCode, ct);
+        if (!gate.Success)
+            return Conflict(new { error = gate.Error });
         var result = await _salaryPaymentService.PayRunAsync(
             RequireTenantId(), id, dto.PaymentDate, retryFailed: false, initiatedBy, ct);
         if (!result.Success)
@@ -971,6 +1042,13 @@ public class PayrollController : ControllerBase
                 error = result.Error ?? "The payroll run remains unpaid until all salary payouts are confirmed.",
                 batch = result.Batch
             });
+        await _automations.ExecuteApprovedProposalAsync(
+            proposalId,
+            actorId,
+            new ExecuteErpProposalRequest(
+                "PayrollRun", id, run.PaymentJournalEntryId, null,
+                JsonSerializer.Serialize(new { status = "Paid", amount })),
+            ct);
         return Ok();
     }
 
