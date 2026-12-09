@@ -15,7 +15,8 @@ public sealed record ProcurementRequisitionLineRequest(
     string? Unit,
     decimal EstimatedUnitCost,
     string? BudgetCode,
-    string? CostCenterCode);
+    string? CostCenterCode,
+    Guid? PreferredSupplierId = null);
 
 public sealed record CreateProcurementRequisitionRequest(
     Guid VenueId,
@@ -82,6 +83,7 @@ public sealed class ProcurementWorkflowService
                 decimal.Round(line.Quantity, 4) != line.Quantity ||
                 line.EstimatedUnitCost < 0 ||
                 decimal.Round(line.EstimatedUnitCost, 4) != line.EstimatedUnitCost ||
+                line.PreferredSupplierId == Guid.Empty ||
                 line.BudgetCode?.Length > 80 ||
                 line.CostCenterCode?.Length > 80))
             return Failure("Requisition lines contain invalid quantity, cost, description, or coding.");
@@ -98,6 +100,12 @@ public sealed class ProcurementWorkflowService
             await _db.InventoryItems.CountAsync(
                 item => item.VenueId == request.VenueId && itemIds.Contains(item.Id), ct) != itemIds.Length)
             return Failure("Each requisition inventory item must be unique and belong to the selected venue.");
+        var preferredSupplierIds = request.Lines.Where(line => line.PreferredSupplierId.HasValue)
+            .Select(line => line.PreferredSupplierId!.Value).Distinct().ToArray();
+        if (preferredSupplierIds.Length > 0 &&
+            await _db.Suppliers.CountAsync(supplier => preferredSupplierIds.Contains(supplier.Id), ct)
+                != preferredSupplierIds.Length)
+            return Failure("Each preferred supplier must belong to this tenant.");
 
         var total = decimal.Round(
             request.Lines.Sum(line => decimal.Round(
@@ -126,6 +134,7 @@ public sealed class ProcurementWorkflowService
             TenantId = tenantId,
             RequisitionId = requisition.Id,
             InventoryItemId = line.InventoryItemId,
+            PreferredSupplierId = line.PreferredSupplierId,
             Description = line.Description.Trim(),
             Quantity = line.Quantity,
             Unit = Normalize(line.Unit),

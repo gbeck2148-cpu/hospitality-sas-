@@ -33,19 +33,22 @@ public class MenuItemsController : ControllerBase
     private readonly FileUploadService _fileUploadService;
     private readonly TenantStorageQuotaService _storageQuota;
     private readonly StorefrontChannelSyncService _channelSync;
+    private readonly HospitalitySaaS.Application.Inventory.RecipeCostingService _recipeCostingService;
 
     public MenuItemsController(
         AppDbContext db,
         ITenantContext tenantContext,
         FileUploadService fileUploadService,
         TenantStorageQuotaService storageQuota,
-        StorefrontChannelSyncService channelSync)
+        StorefrontChannelSyncService channelSync,
+        HospitalitySaaS.Application.Inventory.RecipeCostingService recipeCostingService)
     {
         _db = db;
         _tenantContext = tenantContext;
         _fileUploadService = fileUploadService;
         _storageQuota = storageQuota;
         _channelSync = channelSync;
+        _recipeCostingService = recipeCostingService;
     }
 
     [HttpGet]
@@ -328,31 +331,23 @@ public class MenuItemsController : ControllerBase
     [HttpGet("{id:guid}/cost")]
     public async Task<IActionResult> GetCost(Guid id, CancellationToken ct)
     {
-        var exists = await _db.Set<MenuItem>().AsNoTracking().AnyAsync(m => m.Id == id, ct);
-        if (!exists)
+        var quote = await _recipeCostingService.CalculateMenuItemCostAsync(id, DateTimeOffset.UtcNow, ct);
+        if (quote is null)
             return NotFound();
-
-        var ingredients = await _db.Set<MenuItemIngredient>().AsNoTracking()
-            .Where(i => i.MenuItemId == id)
-            .Join(_db.Set<InventoryItem>(), i => i.InventoryItemId, inv => inv.Id, (i, inv) => new
-            {
-                InventoryItemName = inv.Name, i.QuantityRequired, inv.UnitCost
-            })
-            .ToListAsync(ct);
-
-        var missingCostCount = ingredients.Count(i => i.UnitCost is null);
-        decimal? totalCost = missingCostCount == 0
-            ? ingredients.Sum(i => i.QuantityRequired * i.UnitCost!.Value)
-            : null;
 
         return Ok(new
         {
-            TotalCost = totalCost,
-            MissingCostIngredientCount = missingCostCount,
-            Ingredients = ingredients.Select(i => new
+            TotalCost = quote.CostPerPortion,
+            MissingCostIngredientCount = quote.MissingCostIngredientCount,
+            quote.RecipeVersionId,
+            RecipeVersion = quote.VersionNumber,
+            Ingredients = quote.Ingredients.Select(i => new
             {
-                i.InventoryItemName, i.QuantityRequired,
-                LineCost = i.UnitCost is null ? (decimal?)null : i.QuantityRequired * i.UnitCost.Value
+                InventoryItemId = i.InventoryItemId,
+                InventoryItemName = i.Name,
+                QuantityRequired = i.Quantity,
+                i.UnitCode,
+                LineCost = i.LineCost
             })
         });
     }

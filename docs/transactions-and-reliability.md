@@ -43,6 +43,12 @@ The provider operation and local database write are not one distributed ACID tra
 
 On successful order collection, Finance records the payment tender against mapped sales revenue, tax, tips, and discounts, plus inventory cost accounts when the order has recipe-backed inventory costs. Cash and bank tenders are recorded by staff with the corresponding tender mapping; provider-backed tenders use the tenant collection asset. The tenant's Finance setting chooses whether these payment journals are posted immediately or left as drafts for review. If accounting cannot be completed after a provider reports success, the collection remains successful and the accounting error is surfaced for reconciliation.
 
+### Hospitality inventory cost postings
+
+Inventory receipts add append-only cost transactions and cost layers in the receipt transaction; POS issues consume those layers using the tenant's weighted-average or FIFO method. When both inventory-asset and COGS mappings are configured, POS order placement, line additions, voids, and cancellations reconcile the order's signed inventory cost transactions to a posted COGS journal. Missing account mappings leave existing POS stock behavior intact; they are surfaced by the inventory valuation/COGS reconciliation reports.
+
+Waste is recorded as a draft document and does not change stock until a different authorized user approves it. Approval consumes the selected location/lot, writes immutable cost transactions, and posts the write-off journal in the same database transaction. Blind stock counts hide system quantity in the API, submit variances for approval, and apply inventory movements and the corresponding journal only on approval. Recipe costs are rolled up from effective-dated versions and cost history records a new fingerprint when ingredient cost or conversion inputs change.
+
 ### Order placement activity
 
 ```mermaid

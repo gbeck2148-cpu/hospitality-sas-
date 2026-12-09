@@ -41,6 +41,15 @@ export function InventoryPage() {
   );
   const [showStartCount, setShowStartCount] = useState(false);
   const [countNotes, setCountNotes] = useState('');
+  const [blindCount, setBlindCount] = useState(false);
+  const [scheduledFor, setScheduledFor] = useState('');
+  const [costTab, setCostTab] = useState<'valuation' | 'cogs' | 'margins' | 'expiry'>('valuation');
+  const [fromDate, setFromDate] = useState(() => {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() - 30);
+    return date.toISOString().slice(0, 10);
+  });
+  const [toDate, setToDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [countedValues, setCountedValues] = useState<Record<string, string>>({});
   const [savingCountLine, setSavingCountLine] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
@@ -56,6 +65,26 @@ export function InventoryPage() {
   const { data: movements, loading: movLoading } = useApi(
     () => movementsItem ? inventoryApi.listMovements(movementsItem.id) : Promise.resolve([]),
     [movementsItem?.id ?? '']
+  );
+  const valuation = useApi(
+    () => venueId ? inventoryApi.getValuation(venueId) : Promise.resolve(null),
+    [venueId],
+    !!venueId,
+  );
+  const cogs = useApi(
+    () => venueId ? inventoryApi.getCogs(fromDate, toDate, venueId) : Promise.resolve(null),
+    [venueId, fromDate, toDate],
+    !!venueId,
+  );
+  const margins = useApi(
+    () => venueId ? inventoryApi.getMenuMargins(venueId) : Promise.resolve(null),
+    [venueId],
+    !!venueId,
+  );
+  const expiry = useApi(
+    () => venueId ? inventoryApi.getExpiryLots(venueId, 14) : Promise.resolve(null),
+    [venueId],
+    !!venueId,
   );
 
   const inventoryItems = items?.items ?? [];
@@ -94,7 +123,12 @@ export function InventoryPage() {
     setCreating(true);
     setFormError(null);
     try {
-      const { id } = await inventoryApi.startCount({ venueId, notes: countNotes.trim() || undefined });
+      const { id } = await inventoryApi.startCount({
+        venueId,
+        notes: countNotes.trim() || undefined,
+        blindCount,
+        scheduledFor: scheduledFor ? new Date(scheduledFor).toISOString() : undefined,
+      });
       setShowStartCount(false);
       setCountNotes('');
       setSelectedCountId(id);
@@ -145,10 +179,28 @@ export function InventoryPage() {
       await refreshCount();
       refreshCounts();
       refresh();
-      setSuccessMsg(`Inventory count completed (${result.adjustedLineCount} stock adjustments)`);
+      setSuccessMsg(`Inventory count submitted (${result.varianceLineCount} variance lines)`);
       setTimeout(() => setSuccessMsg(null), 4000);
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed to complete inventory count');
+      setFormError(err instanceof Error ? err.message : 'Failed to submit inventory count');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleApproveCount = async () => {
+    if (!selectedCount) return;
+    setCreating(true);
+    setFormError(null);
+    try {
+      const result = await inventoryApi.approveCount(selectedCount.id);
+      await refreshCount();
+      refreshCounts();
+      refresh();
+      setSuccessMsg(`Inventory count approved (${result.adjustedLineCount} stock adjustments)`);
+      setTimeout(() => setSuccessMsg(null), 4000);
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to approve inventory count');
     } finally {
       setCreating(false);
     }
@@ -270,6 +322,98 @@ export function InventoryPage() {
         <div className="stat-card"><p className="text-sm text-gray-500 mb-1">Units on Page</p><p className="text-2xl font-bold">{inventoryItems.reduce((sum, i) => sum + i.currentQuantity, 0).toFixed(0)}</p></div>
       </div>
 
+      {venueId && (
+        <section className="card p-4 sm:p-5" aria-labelledby="cost-control-heading">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="cost-control-heading" className="text-lg font-semibold text-gray-900">Cost control</h2>
+              <p className="text-sm text-gray-500">Valuation, COGS, menu margin, and expiry views for this venue.</p>
+            </div>
+            <div className="flex flex-wrap gap-1 rounded-lg bg-gray-100 p-1" role="tablist" aria-label="Cost control reports">
+              {(['valuation', 'cogs', 'margins', 'expiry'] as const).map(tab => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={costTab === tab}
+                  onClick={() => setCostTab(tab)}
+                  className={`rounded-md px-3 py-1.5 text-sm capitalize ${costTab === tab ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {costTab === 'valuation' && (
+            valuation.loading ? <div className="mt-4"><LoadingSpinner message="Loading valuation..." /></div> :
+            valuation.error ? <div className="mt-4"><ErrorBanner error={valuation.error} onRetry={valuation.refresh} /></div> :
+            valuation.data ? (
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="stat-card"><p className="text-sm text-gray-500">Inventory value</p><p className="mt-1 text-xl font-bold">{valuation.data.inventoryValueTotal?.toLocaleString()}</p></div>
+                <div className="stat-card"><p className="text-sm text-gray-500">GL control balance</p><p className="mt-1 text-xl font-bold">{valuation.data.ledgerInventoryControlBalance?.toLocaleString() ?? 'Not mapped'}</p></div>
+                <div className={`stat-card ${valuation.data.reconcilesToLedger ? '' : 'border border-amber-200'}`}><p className="text-sm text-gray-500">Ledger variance</p><p className="mt-1 text-xl font-bold">{valuation.data.varianceToLedger?.toLocaleString() ?? 'Unavailable'}</p></div>
+              </div>
+            ) : <p className="mt-4 text-sm text-gray-500">No valuation data.</p>
+          )}
+
+          {costTab === 'cogs' && (
+            cogs.loading ? <div className="mt-4"><LoadingSpinner message="Loading COGS..." /></div> :
+            cogs.error ? <div className="mt-4"><ErrorBanner error={cogs.error} onRetry={cogs.refresh} /></div> :
+            cogs.data ? (
+              <div className="mt-4">
+                <div className="mb-3 flex flex-wrap gap-2">
+                  <input type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} className="input-field" aria-label="COGS from date" />
+                  <input type="date" value={toDate} onChange={event => setToDate(event.target.value)} className="input-field" aria-label="COGS to date" />
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  {[
+                    ['Formula COGS', cogs.data.totals?.formulaCogs],
+                    ['Theoretical COGS', cogs.data.totals?.theoreticalPosCogs],
+                    ['Waste', cogs.data.totals?.wasteWriteOffs],
+                    ['Unrecorded usage', cogs.data.totals?.unrecordedUsageVariance],
+                  ].map(([label, value]) => (
+                    <div className="rounded-lg bg-gray-50 p-3" key={String(label)}>
+                      <p className="text-xs text-gray-500">{label}</p><p className="mt-1 font-semibold">{typeof value === 'number' ? value.toLocaleString() : 'Unavailable'}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : <p className="mt-4 text-sm text-gray-500">No COGS data.</p>
+          )}
+
+          {costTab === 'margins' && (
+            margins.loading ? <div className="mt-4"><LoadingSpinner message="Loading menu margins..." /></div> :
+            margins.error ? <div className="mt-4"><ErrorBanner error={margins.error} onRetry={margins.refresh} /></div> :
+            margins.data?.items?.length ? (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className="border-b text-left text-gray-500"><th className="py-2">Menu item</th><th>Price</th><th>Cost</th><th>Margin</th><th>Class</th></tr></thead>
+                  <tbody className="divide-y">{margins.data.items.slice(0, 8).map((item: any) => (
+                    <tr key={item.id}><td className="py-2 pr-3 font-medium">{item.name}</td><td>{item.price?.toLocaleString()}</td><td>{item.cost?.toLocaleString() ?? 'Missing cost'}</td><td>{item.contributionMargin?.toLocaleString() ?? '-'}</td><td><span className="badge bg-gray-100 text-gray-700">{item.menuEngineeringClass}</span></td></tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p className="mt-4 text-sm text-gray-500">No priced menu margins.</p>
+          )}
+
+          {costTab === 'expiry' && (
+            expiry.loading ? <div className="mt-4"><LoadingSpinner message="Loading expiry alerts..." /></div> :
+            expiry.error ? <div className="mt-4"><ErrorBanner error={expiry.error} onRetry={expiry.refresh} /></div> :
+            expiry.data?.alerts?.length ? (
+              <div className="mt-4 space-y-2">
+                {expiry.data.alerts.slice(0, 8).map((lot: any) => (
+                  <div key={lot.id} className="flex items-center justify-between rounded-lg border border-amber-100 bg-amber-50 px-3 py-2">
+                    <div><p className="text-sm font-medium text-gray-900">{lot.itemName} · {lot.lotCode}</p><p className="text-xs text-gray-500">{lot.locationName}</p></div>
+                    <span className="text-sm text-amber-800">{lot.remainingQuantity} · {lot.daysUntilExpiry} days</span>
+                  </div>
+                ))}
+              </div>
+            ) : <p className="mt-4 text-sm text-gray-500">No lots expire within 14 days.</p>
+          )}
+        </section>
+      )}
+
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div className="flex w-full flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:flex-1">
           <div className="relative w-full max-w-sm flex-1">
@@ -381,6 +525,11 @@ export function InventoryPage() {
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             <p className="text-sm text-gray-600">Active inventory items at this venue will be included. Every item must be physically counted before the count can be completed.</p>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Notes<input value={countNotes} onChange={e => setCountNotes(e.target.value)} className="input-field" placeholder="Optional notes for this count" /></label></div>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" checked={blindCount} onChange={e => setBlindCount(e.target.checked)} />
+              Blind count (hide system quantity)
+            </label>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Scheduled for (optional)<input type="datetime-local" value={scheduledFor} onChange={e => setScheduledFor(e.target.value)} className="input-field" /></label></div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setShowStartCount(false)} className="btn-secondary">Cancel</button>
               <button onClick={handleStartCount} disabled={creating} className="btn-primary">{creating ? 'Starting...' : 'Start Count'}</button>
@@ -414,7 +563,7 @@ export function InventoryPage() {
                     {selectedCount.lines.map(line => (
                       <tr key={line.inventoryItemId}>
                         <td className="py-2 pr-2">{line.name}</td>
-                        <td className="py-2 pr-2">{line.systemQuantity}</td>
+                        <td className="py-2 pr-2">{selectedCount.blindCount ? 'Hidden' : line.systemQuantity}</td>
                         <td className="py-2 pr-2">
                           <input
                             aria-label="Line inventory Item ID"
@@ -448,7 +597,12 @@ export function InventoryPage() {
                     disabled={creating || !selectedCount.lines.every(line => line.isCounted)}
                     className="btn-primary"
                   >
-                    {creating ? 'Completing...' : 'Complete Count'}
+                    {creating ? 'Submitting...' : 'Submit for Approval'}
+                  </button>
+                )}
+                {selectedCount.status === 'PendingApproval' && (
+                  <button onClick={handleApproveCount} disabled={creating} className="btn-primary">
+                    {creating ? 'Approving...' : 'Approve & Post Adjustments'}
                   </button>
                 )}
               </div>

@@ -410,14 +410,15 @@ export const inventoryCategoriesApi = {
 };
 export interface InventoryCountDto {
   id: string; venueId: string; status: string; notes: string | null;
-  createdAt: string; completedAt: string | null;
+  createdAt: string; completedAt: string | null; blindCount?: boolean; scheduledFor?: string | null;
 }
 export interface InventoryCountLineDto {
-  inventoryItemId: string; name: string; systemQuantity: number;
-  countedQuantity: number; isCounted: boolean;
+  inventoryItemId: string; name: string; systemQuantity: number | null;
+  countedQuantity: number; isCounted: boolean; varianceQuantity?: number | null; varianceValue?: number | null;
 }
 export interface InventoryCountDetailDto extends InventoryCountDto {
   lines: InventoryCountLineDto[];
+  blindCount: boolean;
 }
 
 export const inventoryApi = {
@@ -451,14 +452,43 @@ export const inventoryApi = {
   getCount: (id: string) =>
     api.get<InventoryCountDetailDto>(`/inventory-counts/${id}`),
 
-  startCount: (data: { venueId: string; notes?: string }) =>
+  startCount: (data: { venueId: string; notes?: string; blindCount?: boolean; scheduledFor?: string }) =>
     api.post<{ id: string }>('/inventory-counts', data),
 
   recordCountLine: (countId: string, inventoryItemId: string, countedQuantity: number) =>
     api.put<void>(`/inventory-counts/${countId}/lines/${inventoryItemId}`, { countedQuantity }),
 
   completeCount: (id: string) =>
-    api.post<{ adjustedLineCount: number }>(`/inventory-counts/${id}/complete`),
+    api.post<{ varianceLineCount: number; status: string }>(`/inventory-counts/${id}/complete`),
+  submitCount: (id: string) =>
+    api.post<{ varianceLineCount: number; status: string }>(`/inventory-counts/${id}/submit`),
+  approveCount: (id: string) =>
+    api.post<{ adjustedLineCount: number; status: string }>(`/inventory-counts/${id}/approve`),
+
+  getValuation: (venueId?: string) =>
+    api.get<any>('/inventory-cost-control/reports/valuation', stripUndefined({ venueId })),
+  getCogs: (from: string, to: string, venueId?: string) =>
+    api.get<any>('/inventory-cost-control/reports/cogs', stripUndefined({ from, to, venueId })),
+  getMenuMargins: (venueId: string) =>
+    api.get<any>('/inventory-cost-control/reports/menu-margins', { venueId }),
+  getExpiryLots: (venueId?: string, days = 14) =>
+    api.get<any>('/inventory-cost-control/lots/expiry', stripUndefined({ venueId, days })),
+  getPriceMovement: (venueId?: string, thresholdPercent = 10) =>
+    api.get<any>('/inventory-cost-control/reports/price-movement', stripUndefined({ venueId, thresholdPercent })),
+  createWaste: (data: { locationId: string; reasonCode: string; notes?: string; photoUrl?: string; lines: { inventoryItemId: string; lotId?: string; quantity: number }[] }) =>
+    api.post<any>('/inventory-cost-control/waste', data),
+  submitWaste: (id: string) =>
+    api.post<any>(`/inventory-cost-control/waste/${id}/submit`, {}),
+  approveWaste: (id: string) =>
+    api.post<any>(`/inventory-cost-control/waste/${id}/approve`, {}),
+  listTransfers: (venueId?: string) =>
+    api.get<any[]>('/inventory-cost-control/transfers', stripUndefined({ venueId })),
+  createTransfer: (data: { sourceLocationId: string; destinationLocationId: string; notes?: string; lines: { inventoryItemId: string; quantity: number; lotId?: string }[] }) =>
+    api.post<any>('/inventory-cost-control/transfers', data),
+  dispatchTransfer: (id: string) =>
+    api.post<any>(`/inventory-cost-control/transfers/${id}/dispatch`, {}),
+  receiveTransfer: (id: string, lines: { inventoryTransferLineId: string; receivedQuantity: number; varianceReason?: string }[]) =>
+    api.post<any>(`/inventory-cost-control/transfers/${id}/receive`, { lines }),
 };
 
 // ─── Automations ───────────────────────────────────────────────────

@@ -182,6 +182,24 @@ public class AppDbContext : DbContext
     public DbSet<ReservationServicePackageItem> ReservationServicePackageItems => Set<ReservationServicePackageItem>();
     public DbSet<BookingPaymentAttempt> BookingPaymentAttempts => Set<BookingPaymentAttempt>();
     public DbSet<InventoryItem> InventoryItems => Set<InventoryItem>();
+    public DbSet<InventoryCostSetting> InventoryCostSettings => Set<InventoryCostSetting>();
+    public DbSet<InventoryLocation> InventoryLocations => Set<InventoryLocation>();
+    public DbSet<InventoryItemUnitConversion> InventoryItemUnitConversions => Set<InventoryItemUnitConversion>();
+    public DbSet<InventoryItemUnitConversionHistory> InventoryItemUnitConversionHistories => Set<InventoryItemUnitConversionHistory>();
+    public DbSet<RecipeCostHistory> RecipeCostHistories => Set<RecipeCostHistory>();
+    public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>();
+    public DbSet<InventoryLot> InventoryLots => Set<InventoryLot>();
+    public DbSet<InventoryCostLayer> InventoryCostLayers => Set<InventoryCostLayer>();
+    public DbSet<PrepItem> PrepItems => Set<PrepItem>();
+    public DbSet<RecipeVersion> RecipeVersions => Set<RecipeVersion>();
+    public DbSet<RecipeIngredient> RecipeIngredients => Set<RecipeIngredient>();
+    public DbSet<InventoryCostTransaction> InventoryCostTransactions => Set<InventoryCostTransaction>();
+    public DbSet<InventoryTransfer> InventoryTransfers => Set<InventoryTransfer>();
+    public DbSet<InventoryTransferLine> InventoryTransferLines => Set<InventoryTransferLine>();
+    public DbSet<InventoryWasteDocument> InventoryWasteDocuments => Set<InventoryWasteDocument>();
+    public DbSet<InventoryWasteLine> InventoryWasteLines => Set<InventoryWasteLine>();
+    public DbSet<InventoryInterentityAccountMapping> InventoryInterentityAccountMappings => Set<InventoryInterentityAccountMapping>();
+    public DbSet<InventoryEntityMapping> InventoryEntityMappings => Set<InventoryEntityMapping>();
     public DbSet<InventoryValuationOpeningBalance> InventoryValuationOpeningBalances => Set<InventoryValuationOpeningBalance>();
     public DbSet<InventoryStandardCostHistory> InventoryStandardCostHistories => Set<InventoryStandardCostHistory>();
     public DbSet<InventoryCategory> InventoryCategories => Set<InventoryCategory>();
@@ -547,6 +565,67 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<InventoryItem>().ToTable("inventory_items")
             .Property(item => item.Sku).HasColumnName("sku");
         modelBuilder.Entity<InventoryItem>().Property(item => item.CurrentQuantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryItem>().Property(item => item.YieldFactor).HasPrecision(10, 6);
+        modelBuilder.Entity<InventoryItem>().Property(item => item.TrimFactor).HasPrecision(10, 6);
+        modelBuilder.Entity<InventoryCostSetting>().ToTable("inventory_cost_settings").HasKey(setting => setting.TenantId);
+        modelBuilder.Entity<InventoryLocation>().ToTable("inventory_locations")
+            .HasIndex(location => new { location.TenantId, location.VenueId, location.Code }).IsUnique();
+        modelBuilder.Entity<InventoryItemUnitConversion>().ToTable("inventory_item_unit_conversions")
+            .Property(conversion => conversion.BaseUnitsPerUnit).HasPrecision(18, 8);
+        modelBuilder.Entity<InventoryItemUnitConversionHistory>().ToTable("inventory_item_unit_conversion_history")
+            .Property(conversion => conversion.BaseUnitsPerUnit).HasPrecision(18, 8);
+        modelBuilder.Entity<RecipeCostHistory>().ToTable("recipe_cost_history")
+            .Property(history => history.CostPerPortion).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryBalance>().ToTable("inventory_balances")
+            .Property(balance => balance.Quantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryLot>().ToTable("inventory_lots");
+        modelBuilder.Entity<InventoryLot>().Property(lot => lot.ReceivedQuantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryLot>().Property(lot => lot.RemainingQuantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryLot>().Property(lot => lot.UnitCost).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryLot>().Property(lot => lot.LandedCost).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryCostLayer>().ToTable("inventory_cost_layers");
+        modelBuilder.Entity<InventoryCostLayer>().Property(layer => layer.OriginalQuantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryCostLayer>().Property(layer => layer.RemainingQuantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryCostLayer>().Property(layer => layer.UnitCost).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryCostLayer>().Property(layer => layer.LandedCost).HasPrecision(18, 4);
+        modelBuilder.Entity<PrepItem>().ToTable("prep_items");
+        modelBuilder.Entity<RecipeVersion>().ToTable("recipe_versions")
+            .Property(version => version.YieldQuantity).HasPrecision(18, 6);
+        modelBuilder.Entity<RecipeVersion>().Property(version => version.PortionQuantity).HasPrecision(18, 6);
+        modelBuilder.Entity<RecipeVersion>().Property(version => version.Allergens).HasColumnType("text[]");
+        modelBuilder.Entity<RecipeVersion>().HasMany(version => version.Ingredients)
+            .WithOne().HasForeignKey(ingredient => ingredient.RecipeVersionId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<RecipeIngredient>().ToTable("recipe_ingredients")
+            .Property(ingredient => ingredient.Quantity).HasPrecision(18, 6);
+        modelBuilder.Entity<RecipeIngredient>().Property(ingredient => ingredient.YieldFactor).HasPrecision(10, 6);
+        modelBuilder.Entity<RecipeIngredient>().Property(ingredient => ingredient.TrimFactor).HasPrecision(10, 6);
+        modelBuilder.Entity<InventoryCostTransaction>().ToTable("inventory_cost_transactions");
+        modelBuilder.Entity<InventoryCostTransaction>().Property(transaction => transaction.QuantityDelta).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryCostTransaction>().Property(transaction => transaction.ValueDelta).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryCostTransaction>().Property(transaction => transaction.UnitCost).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryTransfer>().ToTable("inventory_transfers")
+            .HasMany(transfer => transfer.Lines).WithOne()
+            .HasForeignKey(line => line.TransferId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<InventoryTransferLine>().ToTable("inventory_transfer_lines");
+        modelBuilder.Entity<InventoryTransferLine>().Property(line => line.RequestedQuantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryTransferLine>().Property(line => line.DispatchedQuantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryTransferLine>().Property(line => line.ReceivedQuantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryTransferLine>().Property(line => line.UnitCost).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryWasteDocument>().ToTable("inventory_waste_documents")
+            .HasOne<JournalEntry>().WithMany().HasForeignKey(document => document.JournalEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<InventoryWasteDocument>().HasMany(document => document.Lines).WithOne()
+            .HasForeignKey(line => line.WasteDocumentId).OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<InventoryWasteLine>().ToTable("inventory_waste_lines");
+        modelBuilder.Entity<InventoryWasteLine>().Property(line => line.Quantity).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryWasteLine>().Property(line => line.UnitCost).HasPrecision(18, 4);
+        modelBuilder.Entity<InventoryInterentityAccountMapping>().ToTable("inventory_interentity_account_mappings")
+            .HasOne<ChartOfAccount>().WithMany().HasForeignKey(mapping => mapping.DueFromAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<InventoryInterentityAccountMapping>().HasOne<ChartOfAccount>().WithMany()
+            .HasForeignKey(mapping => mapping.DueToAccountId).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<InventoryEntityMapping>().ToTable("inventory_entity_mappings")
+            .HasKey(mapping => new { mapping.TenantId, mapping.VenueId });
         modelBuilder.Entity<InventoryValuationOpeningBalance>().ToTable("inventory_valuation_opening_balances")
             .Property(balance => balance.Quantity).HasPrecision(18, 4);
         modelBuilder.Entity<InventoryValuationOpeningBalance>()

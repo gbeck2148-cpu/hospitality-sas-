@@ -25,6 +25,7 @@ public class ProcurementRequisitionLine : IMustHaveTenant
     public Guid TenantId { get; set; }
     public Guid RequisitionId { get; set; }
     public Guid? InventoryItemId { get; set; }
+    public Guid? PreferredSupplierId { get; set; }
     public string Description { get; set; } = string.Empty;
     public decimal Quantity { get; set; }
     public string? Unit { get; set; }

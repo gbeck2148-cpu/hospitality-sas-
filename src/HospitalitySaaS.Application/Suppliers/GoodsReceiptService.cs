@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HospitalitySaaS.Application.Finance;
+using HospitalitySaaS.Application.Inventory;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
 using HospitalitySaaS.Infrastructure.Tenancy;
@@ -14,14 +15,18 @@ public sealed record ReceivePurchaseOrderLineRequest(
     Guid PurchaseOrderLineId,
     decimal QuantityReceived,
     decimal QuantityAccepted,
-    string? RejectionNotes = null);
+    string? RejectionNotes = null,
+    string? LotCode = null,
+    DateOnly? ExpiresAt = null);
 
 public sealed record ReceivePurchaseOrderRequest(
     Guid IdempotencyKey,
     DateOnly ReceiptDate,
     IReadOnlyList<ReceivePurchaseOrderLineRequest> Lines,
     bool CloseWithShortage = false,
-    Guid? ReceivedByUserId = null);
+    Guid? ReceivedByUserId = null,
+    decimal FreightCost = 0m,
+    decimal DutyCost = 0m);
 
 public sealed record GoodsReceiptResult(
     bool Success,
@@ -100,6 +105,8 @@ public sealed class GoodsReceiptService
     {
         if (_tenantContext.TenantId is not Guid tenantId)
             return Failure("No tenant resolved for this request.");
+        if (request.FreightCost < 0m || request.DutyCost < 0m)
+            return Failure("Freight and duty costs cannot be negative.");
         if (request.IdempotencyKey == Guid.Empty)
             return Failure("A non-empty receipt idempotency key is required.");
         if (request.ReceiptDate == default)
@@ -113,6 +120,7 @@ public sealed class GoodsReceiptService
                 line.QuantityAccepted > line.QuantityReceived ||
                 DecimalPlaces(line.QuantityReceived) > 4 ||
                 DecimalPlaces(line.QuantityAccepted) > 4 ||
+                line.LotCode?.Trim().Length > 100 ||
                 (line.QuantityAccepted < line.QuantityReceived && string.IsNullOrWhiteSpace(line.RejectionNotes))))
             return Failure("Receipt quantities are invalid; rejected quantities require a quality note.");
         if (request.Lines.Select(line => line.PurchaseOrderLineId).Distinct().Count() != request.Lines.Count)
@@ -216,8 +224,27 @@ public sealed class GoodsReceiptService
         var receiptLines = new List<PurchaseOrderReceiptLine>();
         var stockMovements = new List<StockMovement>();
         var inventoryUpdates = new List<(InventoryItem Item, PurchaseOrderLine OrderLine, decimal Accepted)>();
+        var inventoryLots = new List<InventoryLot>();
+        var costLayers = new List<InventoryCostLayer>();
+        var costTransactions = new List<InventoryCostTransaction>();
+        var acceptedByItem = new Dictionary<Guid, decimal>();
+        var weightedAverageByItem = new Dictionary<Guid, decimal>();
+        var acceptedValueByItem = new Dictionary<Guid, decimal>();
         decimal receiptValue = 0m;
+        decimal landedCostTotal = 0m;
         decimal inventoryStandardValue = 0m;
+        var valuationMethod = await _db.InventoryCostSettings.AsNoTracking()
+            .Select(setting => setting.ValuationMethod)
+            .FirstOrDefaultAsync(ct) ?? "WeightedAverage";
+        var defaultLocationId = await _db.InventoryLocations.AsNoTracking()
+            .Where(location => location.VenueId == order.VenueId && location.IsDefault && location.IsActive)
+            .Select(location => (Guid?)location.Id)
+            .FirstOrDefaultAsync(ct);
+        if (defaultLocationId is null)
+        {
+            await transaction.RollbackAsync(ct);
+            return Failure("The order venue has no active default inventory location.");
+        }
 
         foreach (var input in request.Lines)
         {
@@ -255,23 +282,130 @@ public sealed class GoodsReceiptService
             }
             if (input.QuantityAccepted > 0)
             {
-                if (inventoryItem.UnitCost is null)
-                    inventoryItem.UnitCost = orderLine.UnitCost;
-                var standardCost = inventoryItem.UnitCost.Value;
+                var previousAccepted = acceptedByItem.GetValueOrDefault(inventoryItem.Id);
+                var runningQuantity = inventoryItem.CurrentQuantity + previousAccepted;
+                var openingCost = inventoryItem.UnitCost ?? orderLine.UnitCost;
+                var landedCost = decimal.Round(
+                    lineValue / (receiptValue == 0m ? 1m : receiptValue) *
+                    (request.FreightCost + request.DutyCost),
+                    4,
+                    MidpointRounding.AwayFromZero);
+                landedCostTotal += landedCost;
+                var incomingValue = decimal.Round(
+                    input.QuantityAccepted * orderLine.UnitCost + landedCost,
+                    4,
+                    MidpointRounding.AwayFromZero);
+                var runningValue = inventoryItem.CurrentQuantity * openingCost
+                    + acceptedValueByItem.GetValueOrDefault(inventoryItem.Id)
+                    + incomingValue;
+                var standardCost = valuationMethod == "WeightedAverage"
+                    ? decimal.Round(
+                        runningValue / (runningQuantity + input.QuantityAccepted),
+                        4,
+                        MidpointRounding.AwayFromZero)
+                    : openingCost;
+                weightedAverageByItem[inventoryItem.Id] = standardCost;
+                acceptedByItem[inventoryItem.Id] = previousAccepted + input.QuantityAccepted;
+                acceptedValueByItem[inventoryItem.Id] =
+                    acceptedValueByItem.GetValueOrDefault(inventoryItem.Id) + incomingValue;
                 inventoryStandardValue += decimal.Round(
-                    input.QuantityAccepted * standardCost,
+                    input.QuantityAccepted * orderLine.UnitCost + landedCost,
                     4,
                     MidpointRounding.AwayFromZero);
                 inventoryUpdates.Add((inventoryItem, orderLine, input.QuantityAccepted));
-                stockMovements.Add(new StockMovement
+                var stockMovementId = Guid.NewGuid();
+                var lotCode = string.IsNullOrWhiteSpace(input.LotCode)
+                    ? $"GR-{receiptId:N}-{receiptLineId:N}"
+                    : input.LotCode.Trim();
+                var existingLot = inventoryLots.FirstOrDefault(lot =>
+                    lot.InventoryItemId == inventoryItem.Id &&
+                    lot.LocationId == defaultLocationId.Value &&
+                    lot.LotCode == lotCode)
+                    ?? await _db.InventoryLots.FirstOrDefaultAsync(lot =>
+                        lot.InventoryItemId == inventoryItem.Id &&
+                        lot.LocationId == defaultLocationId.Value &&
+                        lot.LotCode == lotCode, ct);
+                if (existingLot is not null && existingLot.ExpiresAt != input.ExpiresAt)
+                {
+                    await transaction.RollbackAsync(ct);
+                    _db.ChangeTracker.Clear();
+                    return Failure($"Lot '{lotCode}' has a different expiry date from an existing receipt.");
+                }
+                var lot = existingLot ?? new InventoryLot
                 {
                     Id = Guid.NewGuid(),
                     TenantId = tenantId,
                     InventoryItemId = inventoryItem.Id,
-                    MovementType = StockMovementType.Received,
-                    QuantityDelta = input.QuantityAccepted,
+                    LocationId = defaultLocationId.Value,
+                    LotCode = lotCode,
+                    ReceivedAt = DateTimeOffset.UtcNow,
+                    ExpiresAt = input.ExpiresAt,
+                    ReceivedQuantity = input.QuantityAccepted,
+                    RemainingQuantity = input.QuantityAccepted,
+                    UnitCost = orderLine.UnitCost,
+                    LandedCost = landedCost,
+                    SupplierId = order.SupplierId,
+                    CreatedAt = DateTimeOffset.UtcNow
+                };
+                if (existingLot is not null)
+                {
+                    var previousLotValue = existingLot.RemainingQuantity * existingLot.UnitCost;
+                    existingLot.ReceivedQuantity += input.QuantityAccepted;
+                    existingLot.RemainingQuantity += input.QuantityAccepted;
+                    existingLot.UnitCost = decimal.Round(
+                        (previousLotValue + lineValue) / existingLot.RemainingQuantity,
+                        4,
+                        MidpointRounding.AwayFromZero);
+                    existingLot.LandedCost += landedCost;
+                }
+                else
+                {
+                    inventoryLots.Add(lot);
+                }
+                costLayers.Add(new InventoryCostLayer
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    InventoryItemId = inventoryItem.Id,
+                    LocationId = defaultLocationId.Value,
+                    LotId = lot.Id,
                     SourceType = "goods_receipt",
                     SourceId = receiptId,
+                    ReceivedAt = DateTimeOffset.UtcNow,
+                    OriginalQuantity = input.QuantityAccepted,
+                    RemainingQuantity = input.QuantityAccepted,
+                    UnitCost = orderLine.UnitCost,
+                    LandedCost = landedCost
+                });
+                costTransactions.Add(new InventoryCostTransaction
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenantId,
+                    InventoryItemId = inventoryItem.Id,
+                    LocationId = defaultLocationId.Value,
+                    StockMovementId = stockMovementId,
+                    SourceType = "goods_receipt",
+                    SourceId = receiptId,
+                    QuantityDelta = input.QuantityAccepted,
+                    ValueDelta = incomingValue,
+                    UnitCost = decimal.Round(incomingValue / input.QuantityAccepted, 4, MidpointRounding.AwayFromZero),
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+                stockMovements.Add(new StockMovement
+                {
+                    Id = stockMovementId,
+                    TenantId = tenantId,
+                    InventoryItemId = inventoryItem.Id,
+                    MovementType = StockMovementType.Received,
+                    QuantityDelta = input.QuantityAccepted,
+                    LocationId = defaultLocationId.Value,
+                    LotId = lot.Id,
+                    UnitCost = decimal.Round(incomingValue / input.QuantityAccepted, 4, MidpointRounding.AwayFromZero),
+                    ValueDelta = incomingValue,
+                    SourceType = "goods_receipt",
+                    SourceId = receiptId,
+                    SourceDocumentType = "goods_receipt",
+                    SourceDocumentId = receiptId,
                     IdempotencyKey = receiptLineId,
                     Notes = $"Goods receipt {receiptId}",
                     CreatedAt = DateTimeOffset.UtcNow
@@ -280,14 +414,15 @@ public sealed class GoodsReceiptService
         }
 
         Guid? journalEntryId = null;
-        if (receiptValue > 0 || inventoryStandardValue > 0)
+        var actualReceiptValue = decimal.Round(receiptValue + landedCostTotal, 4, MidpointRounding.AwayFromZero);
+        if (actualReceiptValue > 0 || inventoryStandardValue > 0)
         {
             var journalLines = new List<JournalLineRequest>();
             if (inventoryStandardValue > 0)
                 journalLines.Add(new JournalLineRequest(
                     mapping.InventoryAssetAccountId, inventoryStandardValue, 0m, "Inventory received at standard cost"));
             var priceVariance = decimal.Round(
-                receiptValue - inventoryStandardValue,
+                actualReceiptValue - inventoryStandardValue,
                 4,
                 MidpointRounding.AwayFromZero);
             if (priceVariance > 0)
@@ -297,7 +432,7 @@ public sealed class GoodsReceiptService
                 journalLines.Add(new JournalLineRequest(
                     mapping.PriceVarianceAccountId, 0m, -priceVariance, "Favorable purchase-price variance"));
             journalLines.Add(new JournalLineRequest(
-                mapping.GrniAccountId, 0m, receiptValue, "Goods received not invoiced at actual receipt cost"));
+                mapping.GrniAccountId, 0m, actualReceiptValue, "Goods received not invoiced at actual receipt cost"));
 
             var journalResult = await _postingService.CreateJournalDraftAsync(
                 new CreateJournalDraftRequest(
@@ -329,6 +464,19 @@ public sealed class GoodsReceiptService
         {
             update.Item.CurrentQuantity += update.Accepted;
             update.OrderLine.QuantityReceived += update.Accepted;
+            update.Item.UnitCost = weightedAverageByItem[update.Item.Id];
+        }
+
+        foreach (var (inventoryItemId, quantity) in acceptedByItem)
+        {
+            var balanceRows = await _db.InventoryBalances
+                .Where(balance => balance.InventoryItemId == inventoryItemId
+                    && balance.LocationId == defaultLocationId.Value)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(balance => balance.Quantity, balance => balance.Quantity + quantity)
+                    .SetProperty(balance => balance.UpdatedAt, DateTimeOffset.UtcNow), ct);
+            if (balanceRows != 1)
+                throw new InvalidOperationException($"Inventory balance for item {inventoryItemId} is missing.");
         }
 
         var allOrderLinesReceived = orderLines.All(line => line.QuantityReceived >= line.QuantityOrdered);
@@ -360,6 +508,11 @@ public sealed class GoodsReceiptService
         _db.PurchaseOrderReceipts.Add(receiptDocument);
         _db.PurchaseOrderReceiptLines.AddRange(receiptLines);
         _db.StockMovements.AddRange(stockMovements);
+        _db.InventoryLots.AddRange(inventoryLots);
+        _db.InventoryCostLayers.AddRange(costLayers);
+        foreach (var costTransaction in costTransactions)
+            costTransaction.JournalEntryId = journalEntryId;
+        _db.InventoryCostTransactions.AddRange(costTransactions);
         if (order.Status == PurchaseOrderStatus.Received &&
             receiptValue > 0 &&
             string.Equals(
@@ -414,6 +567,8 @@ public sealed class GoodsReceiptService
         try
         {
             await _db.SaveChangesAsync(ct);
+            await new RecipeCostingService(_db)
+                .RecordActiveMenuCostHistoryAsync(DateTimeOffset.UtcNow, ct);
             await transaction.CommitAsync(ct);
             return new GoodsReceiptResult(true, null, receiptDocument.Id, receiptDocument.JournalEntryId);
         }
@@ -454,7 +609,9 @@ public sealed class GoodsReceiptService
                 line.PurchaseOrderLineId,
                 line.QuantityReceived,
                 line.QuantityAccepted,
-                RejectionNotes = line.RejectionNotes?.Trim()
+                RejectionNotes = line.RejectionNotes?.Trim(),
+                LotCode = line.LotCode?.Trim(),
+                line.ExpiresAt
             })
         });
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));

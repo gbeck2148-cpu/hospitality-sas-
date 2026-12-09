@@ -58,7 +58,8 @@ public record RequisitionLineDto(
     string? Unit,
     decimal EstimatedUnitCost,
     string? BudgetCode,
-    string? CostCenterCode);
+    string? CostCenterCode,
+    Guid? PreferredSupplierId = null);
 public record CreateProcurementApprovalRuleDto(
     Guid? VenueId,
     string? DepartmentCode,
@@ -76,12 +77,16 @@ public record ReceivePurchaseOrderDto(
     Guid IdempotencyKey,
     DateOnly ReceiptDate,
     List<PurchaseOrderReceiptLineDto> Lines,
-    bool CloseWithShortage = false);
+    bool CloseWithShortage = false,
+    decimal FreightCost = 0m,
+    decimal DutyCost = 0m);
 public record PurchaseOrderReceiptLineDto(
     Guid PurchaseOrderLineId,
     decimal QuantityReceived,
     decimal QuantityAccepted,
-    string? RejectionNotes = null);
+    string? RejectionNotes = null,
+    string? LotCode = null,
+    DateOnly? ExpiresAt = null);
 
 [ApiController]
 [Route("api/v1/suppliers")]
@@ -374,7 +379,8 @@ public class SuppliersController : ControllerBase
                     line.Unit,
                     line.EstimatedUnitCost,
                     line.BudgetCode,
-                    line.CostCenterCode)).ToArray()),
+                    line.CostCenterCode,
+                    line.PreferredSupplierId)).ToArray()),
             actorId.Value,
             ct);
         return result.Success
@@ -644,9 +650,13 @@ public class SuppliersController : ControllerBase
                     line.PurchaseOrderLineId,
                     line.QuantityReceived,
                     line.QuantityAccepted,
-                    line.RejectionNotes)).ToArray(),
+                    line.RejectionNotes,
+                    line.LotCode,
+                    line.ExpiresAt)).ToArray(),
                 dto.CloseWithShortage,
-                actorId.Value),
+                actorId.Value,
+                dto.FreightCost,
+                dto.DutyCost),
             ct);
         return result.Success
             ? Ok(new
@@ -694,6 +704,23 @@ public class SuppliersController : ControllerBase
         var result = await inventoryService.GenerateAutoReorderAsync(venueId, ct);
         return result.Error is null
             ? Ok(result)
+            : Conflict(new { error = result.Error, result.SkippedItems });
+    }
+
+    [HttpPost("~/api/v1/inventory/purchase-suggestions")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> CreatePurchaseSuggestions(
+        [FromQuery] Guid venueId,
+        [FromServices] Application.Inventory.InventoryService inventoryService,
+        CancellationToken ct)
+    {
+        var actorId = CurrentActorId();
+        if (actorId is null)
+            return Unauthorized(new { error = "An authenticated user ID is required." });
+
+        var result = await inventoryService.GeneratePurchaseSuggestionsAsync(venueId, actorId.Value, ct);
+        return result.Error is null
+            ? Ok(new { id = result.RequisitionId, status = result.RequisitionId is null ? null : "Draft", result.SkippedItems })
             : Conflict(new { error = result.Error, result.SkippedItems });
     }
 

@@ -14,12 +14,15 @@ public class InventoryItem : IMustHaveTenant
     public string Name { get; set; } = string.Empty;
     public string? Sku { get; set; }
     public StockUnit Unit { get; set; }
+    public string BaseUnitCode { get; set; } = string.Empty;
     public decimal CurrentQuantity { get; set; }
     public decimal ReorderThreshold { get; set; }
     public decimal? UnitCost { get; set; }
     public Guid? InventoryCategoryId { get; set; }
     public Guid? PreferredSupplierId { get; set; }
     public decimal? ParLevel { get; set; }
+    public decimal YieldFactor { get; set; } = 1;
+    public decimal TrimFactor { get; set; } = 1;
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
 
@@ -35,6 +38,11 @@ public class InventoryCount : IMustHaveTenant
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+    public bool BlindCount { get; set; }
+    public DateTimeOffset? ScheduledFor { get; set; }
+    public Guid? ApprovedByUserId { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+    public Guid? JournalEntryId { get; set; }
 
     public ICollection<InventoryCountLine> Lines { get; set; } = new List<InventoryCountLine>();
 }
@@ -49,6 +57,10 @@ public class InventoryCountLine : IMustHaveTenant
     public decimal CountedQuantity { get; set; }
     public bool IsCounted { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CountedByUserId { get; set; }
+    public DateTimeOffset? CountedAt { get; set; }
+    public decimal? VarianceQuantity { get; set; }
+    public decimal? VarianceValue { get; set; }
 }
 
 public class InventoryCategory : IMustHaveTenant
@@ -89,6 +101,12 @@ public class StockMovement : IMustHaveTenant
     public string? SourceType { get; set; }
     public Guid? SourceId { get; set; }
     public Guid? IdempotencyKey { get; set; }
+    public Guid? LocationId { get; set; }
+    public Guid? LotId { get; set; }
+    public decimal? UnitCost { get; set; }
+    public decimal? ValueDelta { get; set; }
+    public string? SourceDocumentType { get; set; }
+    public Guid? SourceDocumentId { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 

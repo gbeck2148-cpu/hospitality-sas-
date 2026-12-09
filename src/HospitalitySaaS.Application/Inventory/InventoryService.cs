@@ -1,3 +1,4 @@
+using HospitalitySaaS.Application.Finance;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Observability;
 using HospitalitySaaS.Infrastructure.Outbox;
@@ -77,14 +78,31 @@ public class InventoryService
             return new StockAdjustmentResult(false, exists ? "Insufficient stock." : "Inventory item not found.");
         }
 
+        var locationId = await GetDefaultLocationIdAsync(inventoryItemId, ct);
+        var balanceRows = await _db.InventoryBalances
+            .Where(balance => balance.InventoryItemId == inventoryItemId
+                && balance.LocationId == locationId
+                && balance.Quantity >= quantity)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(balance => balance.Quantity, balance => balance.Quantity - quantity)
+                .SetProperty(balance => balance.UpdatedAt, DateTimeOffset.UtcNow), ct);
+        if (balanceRows != 1)
+            throw new InvalidOperationException($"Inventory balance for item {inventoryItemId} is inconsistent with its aggregate quantity.");
+
+        var movementId = Guid.NewGuid();
+        var issueCost = await ConsumeCostLayersAsync(
+            inventoryItemId, locationId, quantity, movementId, "pos_sale", referenceOrderId, ct);
         _db.Set<StockMovement>().Add(new StockMovement
         {
-            Id = Guid.NewGuid(),
+            Id = movementId,
             TenantId = _tenantContext.TenantId!.Value,
             InventoryItemId = inventoryItemId,
             MovementType = StockMovementType.Sold,
             QuantityDelta = -quantity,
             ReferenceOrderId = referenceOrderId,
+            LocationId = locationId,
+            UnitCost = issueCost.UnitCost,
+            ValueDelta = issueCost.ValueDelta,
             CreatedAt = DateTimeOffset.UtcNow
         });
 
@@ -101,18 +119,116 @@ public class InventoryService
     /// </summary>
     public async Task RestockAsync(Guid inventoryItemId, decimal quantity, Guid? referenceOrderId, StockMovementType movementType, string? notes, CancellationToken ct)
     {
-        await _db.Set<InventoryItem>()
+        var rowsAffected = await _db.Set<InventoryItem>()
             .Where(i => i.Id == inventoryItemId)
             .ExecuteUpdateAsync(s => s.SetProperty(i => i.CurrentQuantity, i => i.CurrentQuantity + quantity), ct);
+        if (rowsAffected != 1)
+            throw new InvalidOperationException($"Inventory item {inventoryItemId} was not found while restocking.");
+
+        var locationId = await GetDefaultLocationIdAsync(inventoryItemId, ct);
+        var balanceRows = await _db.InventoryBalances
+            .Where(balance => balance.InventoryItemId == inventoryItemId && balance.LocationId == locationId)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(balance => balance.Quantity, balance => balance.Quantity + quantity)
+                .SetProperty(balance => balance.UpdatedAt, DateTimeOffset.UtcNow), ct);
+        if (balanceRows != 1)
+            throw new InvalidOperationException($"Inventory balance for item {inventoryItemId} is missing.");
+
+        var movementId = Guid.NewGuid();
+        var saleTransactions = referenceOrderId is Guid orderId
+            ? await _db.InventoryCostTransactions.AsNoTracking()
+                .Where(entry => entry.SourceId == orderId
+                    && entry.InventoryItemId == inventoryItemId
+                    && entry.SourceType == "pos_sale"
+                    && entry.QuantityDelta < 0)
+                .OrderBy(entry => entry.CreatedAt)
+                .ToListAsync(ct)
+            : [];
+        var existingRestockedQuantity = referenceOrderId is Guid referenceId
+            ? await _db.InventoryCostTransactions.AsNoTracking()
+                .Where(entry => entry.SourceId == referenceId
+                    && entry.InventoryItemId == inventoryItemId
+                    && entry.SourceType == "restock")
+                .SumAsync(entry => (decimal?)entry.QuantityDelta, ct) ?? 0m
+            : 0m;
+        var saleQuantityToSkip = existingRestockedQuantity;
+        var remainingToRestore = quantity;
+        var restorationLayers = new List<(decimal Quantity, decimal UnitCost, bool IsValued)>();
+        foreach (var sale in saleTransactions)
+        {
+            var soldQuantity = -sale.QuantityDelta;
+            var skipped = Math.Min(saleQuantityToSkip, soldQuantity);
+            saleQuantityToSkip -= skipped;
+            var available = soldQuantity - skipped;
+            if (available <= 0 || remainingToRestore <= 0)
+                continue;
+            var allocated = Math.Min(available, remainingToRestore);
+            restorationLayers.Add((allocated, sale.UnitCost, true));
+            remainingToRestore -= allocated;
+        }
+        if (saleTransactions.Count > 0 && remainingToRestore > 0)
+            throw new InvalidOperationException("The order has no remaining sold quantity to restore.");
+
+        if (saleTransactions.Count == 0)
+        {
+            var itemCost = await _db.InventoryItems.AsNoTracking()
+                .Where(item => item.Id == inventoryItemId)
+                .Select(item => item.UnitCost)
+                .FirstOrDefaultAsync(ct);
+            if (itemCost is decimal knownCost)
+                restorationLayers.Add((quantity, knownCost, true));
+            else
+                restorationLayers.Add((quantity, 0m, false));
+        }
+
+        foreach (var restoration in restorationLayers)
+        {
+            var value = decimal.Round(
+                restoration.Quantity * restoration.UnitCost,
+                4,
+                MidpointRounding.AwayFromZero);
+            _db.InventoryCostLayers.Add(new InventoryCostLayer
+            {
+                Id = Guid.NewGuid(),
+                TenantId = _tenantContext.TenantId!.Value,
+                InventoryItemId = inventoryItemId,
+                LocationId = locationId,
+                SourceType = restoration.IsValued ? "restock" : "opening_unknown",
+                SourceId = referenceOrderId,
+                ReceivedAt = DateTimeOffset.UtcNow,
+                OriginalQuantity = restoration.Quantity,
+                RemainingQuantity = restoration.Quantity,
+                UnitCost = restoration.UnitCost,
+                LandedCost = 0m
+            });
+            if (restoration.IsValued)
+            {
+                _db.InventoryCostTransactions.Add(new InventoryCostTransaction
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = _tenantContext.TenantId!.Value,
+                    InventoryItemId = inventoryItemId,
+                    LocationId = locationId,
+                    StockMovementId = movementId,
+                    SourceType = "restock",
+                    SourceId = referenceOrderId,
+                    QuantityDelta = restoration.Quantity,
+                    ValueDelta = value,
+                    UnitCost = restoration.UnitCost,
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+            }
+        }
 
         _db.Set<StockMovement>().Add(new StockMovement
         {
-            Id = Guid.NewGuid(),
+            Id = movementId,
             TenantId = _tenantContext.TenantId!.Value,
             InventoryItemId = inventoryItemId,
             MovementType = movementType,
             QuantityDelta = quantity,
             ReferenceOrderId = referenceOrderId,
+            LocationId = locationId,
             Notes = notes,
             CreatedAt = DateTimeOffset.UtcNow
         });
@@ -124,10 +240,38 @@ public class InventoryService
     /// which are called by OrderService as part of a larger transaction.
     /// This one commits on its own.
     /// </summary>
-    public async Task<StockAdjustmentResult> AdjustAsync(Guid inventoryItemId, StockMovementType movementType, decimal quantityDelta, string? notes, CancellationToken ct)
+    public async Task<StockAdjustmentResult> AdjustAsync(
+        Guid inventoryItemId,
+        StockMovementType movementType,
+        decimal quantityDelta,
+        string? notes,
+        CancellationToken ct,
+        Guid? locationId = null,
+        Guid? sourceDocumentId = null,
+        Guid? lotId = null)
     {
         if (_tenantContext.TenantId is null)
             return new StockAdjustmentResult(false, "No tenant resolved for this request.");
+
+        await using var transaction = _db.Database.CurrentTransaction is null
+            ? await _db.Database.BeginTransactionAsync(ct)
+            : null;
+        var effectiveLocationId = locationId ?? await GetDefaultLocationIdAsync(inventoryItemId, ct);
+        var itemLocationExists = await (
+                from item in _db.InventoryItems.AsNoTracking()
+                join location in _db.InventoryLocations.AsNoTracking() on item.VenueId equals location.VenueId
+                where item.Id == inventoryItemId && location.Id == effectiveLocationId && location.IsActive
+                select item.Id)
+            .AnyAsync(ct);
+        if (!itemLocationExists)
+            return new StockAdjustmentResult(false, "Inventory item and location must belong to the same venue.");
+        if (lotId is Guid requestedLotId &&
+            !await _db.InventoryLots.AsNoTracking().AnyAsync(lot =>
+                lot.Id == requestedLotId &&
+                lot.InventoryItemId == inventoryItemId &&
+                lot.LocationId == effectiveLocationId &&
+                lot.RemainingQuantity >= -quantityDelta, ct))
+            return new StockAdjustmentResult(false, "The selected lot does not contain enough stock for this adjustment.");
 
         int rowsAffected;
         if (quantityDelta >= 0)
@@ -149,21 +293,242 @@ public class InventoryService
             return new StockAdjustmentResult(false, exists ? "Adjustment would take stock below zero." : "Inventory item not found.");
         }
 
+        Guid? stockMovementId = Guid.NewGuid();
+        decimal? unitCost = null;
+        decimal? valueDelta = null;
+        if (quantityDelta < 0)
+        {
+            var cost = await ConsumeCostLayersAsync(
+                inventoryItemId,
+                effectiveLocationId,
+                -quantityDelta,
+                stockMovementId.Value,
+                movementType == StockMovementType.Wasted ? "waste_writeoff" : "stock_adjustment",
+                sourceDocumentId ?? stockMovementId,
+                ct,
+                lotId);
+            unitCost = cost.UnitCost;
+            valueDelta = cost.ValueDelta;
+        }
+        else if (quantityDelta > 0)
+        {
+            var itemCost = await _db.InventoryItems.AsNoTracking()
+                .Where(item => item.Id == inventoryItemId)
+                .Select(item => item.UnitCost)
+                .FirstOrDefaultAsync(ct);
+            var layer = new InventoryCostLayer
+            {
+                Id = Guid.NewGuid(),
+                TenantId = _tenantContext.TenantId.Value,
+                InventoryItemId = inventoryItemId,
+                LocationId = effectiveLocationId,
+                SourceType = itemCost is null ? "opening_unknown" :
+                    movementType == StockMovementType.Adjusted ? "stock_adjustment" : "manual_adjustment",
+                SourceId = sourceDocumentId ?? stockMovementId,
+                ReceivedAt = DateTimeOffset.UtcNow,
+                OriginalQuantity = quantityDelta,
+                RemainingQuantity = quantityDelta,
+                UnitCost = itemCost ?? 0m,
+                LandedCost = 0m
+            };
+            _db.InventoryCostLayers.Add(layer);
+            if (itemCost is decimal knownCost)
+            {
+                unitCost = knownCost;
+                valueDelta = decimal.Round(quantityDelta * knownCost, 4, MidpointRounding.AwayFromZero);
+                _db.InventoryCostTransactions.Add(new InventoryCostTransaction
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = _tenantContext.TenantId.Value,
+                    InventoryItemId = inventoryItemId,
+                    LocationId = effectiveLocationId,
+                    StockMovementId = stockMovementId,
+                    SourceType = movementType == StockMovementType.Adjusted ? "stock_adjustment" : "manual_adjustment",
+                    SourceId = sourceDocumentId ?? stockMovementId,
+                    QuantityDelta = quantityDelta,
+                    ValueDelta = valueDelta.Value,
+                    UnitCost = knownCost,
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+            }
+        }
+
+        var balanceRows = quantityDelta >= 0
+            ? await _db.InventoryBalances
+                .Where(balance => balance.InventoryItemId == inventoryItemId && balance.LocationId == effectiveLocationId)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(balance => balance.Quantity, balance => balance.Quantity + quantityDelta)
+                    .SetProperty(balance => balance.UpdatedAt, DateTimeOffset.UtcNow), ct)
+            : await _db.InventoryBalances
+                .Where(balance => balance.InventoryItemId == inventoryItemId
+                    && balance.LocationId == effectiveLocationId
+                    && balance.Quantity >= -quantityDelta)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(balance => balance.Quantity, balance => balance.Quantity + quantityDelta)
+                    .SetProperty(balance => balance.UpdatedAt, DateTimeOffset.UtcNow), ct);
+        if (balanceRows != 1)
+            throw new InvalidOperationException($"Inventory balance for item {inventoryItemId} is missing or inconsistent.");
+
         _db.Set<StockMovement>().Add(new StockMovement
         {
-            Id = Guid.NewGuid(),
+            Id = stockMovementId.Value,
             TenantId = _tenantContext.TenantId.Value,
             InventoryItemId = inventoryItemId,
             MovementType = movementType,
             QuantityDelta = quantityDelta,
+            LocationId = effectiveLocationId,
+            UnitCost = unitCost,
+            ValueDelta = valueDelta,
             Notes = notes,
             CreatedAt = DateTimeOffset.UtcNow
         });
 
         await CheckLowStockAsync(inventoryItemId, ct);
         await _db.SaveChangesAsync(ct);
+        if (transaction is not null)
+            await transaction.CommitAsync(ct);
 
         return new StockAdjustmentResult(true, null);
+    }
+
+    private async Task<Guid> GetDefaultLocationIdAsync(Guid inventoryItemId, CancellationToken ct)
+    {
+        var locationId = await (
+                from item in _db.InventoryItems.AsNoTracking()
+                join location in _db.InventoryLocations.AsNoTracking()
+                    on item.VenueId equals location.VenueId
+                where item.Id == inventoryItemId && location.IsDefault && location.IsActive
+                select (Guid?)location.Id)
+            .FirstOrDefaultAsync(ct);
+
+        return locationId
+            ?? throw new InvalidOperationException($"No active default inventory location exists for item {inventoryItemId}.");
+    }
+
+    private async Task<(decimal? UnitCost, decimal? ValueDelta)> ConsumeCostLayersAsync(
+        Guid inventoryItemId,
+        Guid locationId,
+        decimal quantity,
+        Guid stockMovementId,
+        string sourceType,
+        Guid? sourceId,
+        CancellationToken ct,
+        Guid? lotId = null)
+    {
+        var method = await _db.InventoryCostSettings.AsNoTracking()
+            .Select(setting => setting.ValuationMethod)
+            .FirstOrDefaultAsync(ct) ?? "WeightedAverage";
+        var itemCost = await _db.InventoryItems.AsNoTracking()
+            .Where(item => item.Id == inventoryItemId)
+            .Select(item => item.UnitCost)
+            .FirstOrDefaultAsync(ct);
+        var layers = lotId is Guid selectedLotId
+            ? await _db.InventoryCostLayers
+                .FromSqlInterpolated($"""
+                    SELECT * FROM inventory_cost_layers
+                    WHERE inventory_item_id = {inventoryItemId}
+                      AND location_id = {locationId}
+                      AND lot_id = {selectedLotId}
+                      AND remaining_quantity > 0
+                    ORDER BY received_at, id
+                    FOR UPDATE
+                    """)
+                .ToListAsync(ct)
+            : await _db.InventoryCostLayers
+                .FromSqlInterpolated($"""
+                    SELECT * FROM inventory_cost_layers
+                    WHERE inventory_item_id = {inventoryItemId}
+                      AND location_id = {locationId}
+                      AND remaining_quantity > 0
+                    ORDER BY (SELECT lot.expires_at FROM inventory_lots lot WHERE lot.id = inventory_cost_layers.lot_id) NULLS LAST,
+                             received_at, id
+                    FOR UPDATE
+                    """)
+                .ToListAsync(ct);
+
+        var remaining = quantity;
+        var allLayersValued = true;
+        var fifoValue = 0m;
+        var fifoTransactions = new List<InventoryCostTransaction>();
+        foreach (var layer in layers)
+        {
+            if (remaining <= 0)
+                break;
+            var allocated = Math.Min(remaining, layer.RemainingQuantity);
+            layer.RemainingQuantity -= allocated;
+            remaining -= allocated;
+
+            if (layer.LotId is Guid layerLotId)
+            {
+                var lotRows = await _db.InventoryLots
+                    .Where(lot => lot.Id == layerLotId && lot.RemainingQuantity >= allocated)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(lot => lot.RemainingQuantity, lot => lot.RemainingQuantity - allocated), ct);
+                if (lotRows != 1)
+                    throw new InvalidOperationException($"Inventory lot {layerLotId} is inconsistent with its cost layer.");
+            }
+
+            if (method == "FIFO")
+            {
+                if (layer.SourceType == "opening_unknown")
+                {
+                    allLayersValued = false;
+                    continue;
+                }
+
+                var unitCost = layer.UnitCost + layer.LandedCost / layer.OriginalQuantity;
+                var value = decimal.Round(allocated * unitCost, 4, MidpointRounding.AwayFromZero);
+                fifoValue += value;
+                fifoTransactions.Add(new InventoryCostTransaction
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = _tenantContext.TenantId!.Value,
+                    InventoryItemId = inventoryItemId,
+                    LocationId = locationId,
+                    StockMovementId = stockMovementId,
+                    SourceType = sourceType,
+                    SourceId = sourceId,
+                    QuantityDelta = -allocated,
+                    ValueDelta = -value,
+                    UnitCost = unitCost,
+                    CreatedAt = DateTimeOffset.UtcNow
+                });
+            }
+        }
+
+        if (remaining > 0)
+            throw new InvalidOperationException($"Inventory cost layers for item {inventoryItemId} are short by {remaining} units.");
+
+        if (method == "FIFO")
+        {
+            if (!allLayersValued)
+            {
+                _db.InventoryCostTransactions.AddRange(fifoTransactions);
+                return (null, null);
+            }
+            _db.InventoryCostTransactions.AddRange(fifoTransactions);
+            return (decimal.Round(fifoValue / quantity, 4, MidpointRounding.AwayFromZero), -fifoValue);
+        }
+
+        if (itemCost is not decimal averageCost)
+            return (null, null);
+
+        var weightedValue = decimal.Round(quantity * averageCost, 4, MidpointRounding.AwayFromZero);
+        _db.InventoryCostTransactions.Add(new InventoryCostTransaction
+        {
+            Id = Guid.NewGuid(),
+            TenantId = _tenantContext.TenantId!.Value,
+            InventoryItemId = inventoryItemId,
+            LocationId = locationId,
+            StockMovementId = stockMovementId,
+            SourceType = sourceType,
+            SourceId = sourceId,
+            QuantityDelta = -quantity,
+            ValueDelta = -weightedValue,
+            UnitCost = averageCost,
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        return (averageCost, -weightedValue);
     }
 
     private async Task CheckLowStockAsync(Guid inventoryItemId, CancellationToken ct)
@@ -305,6 +670,149 @@ public class InventoryService
         return new AutoReorderResult(createdOrderIds, skipped);
     }
 
+    public async Task<PurchaseSuggestionResult> GeneratePurchaseSuggestionsAsync(
+        Guid venueId,
+        Guid requestedByUserId,
+        CancellationToken ct)
+    {
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return new PurchaseSuggestionResult(null, new List<AutoReorderSkippedItem>(), "No tenant resolved for this request.");
+        if (requestedByUserId == Guid.Empty)
+            return new PurchaseSuggestionResult(null, new List<AutoReorderSkippedItem>(), "An authenticated requester is required.");
+
+        var candidates = await _db.InventoryItems.AsNoTracking()
+            .Where(item => item.VenueId == venueId && item.IsActive)
+            .ToListAsync(ct);
+        var itemIds = candidates.Select(item => item.Id).ToArray();
+        var salesSince = DateTimeOffset.UtcNow.AddDays(-28);
+        var dailyUsageByItem = await _db.StockMovements.AsNoTracking()
+            .Where(movement => itemIds.Contains(movement.InventoryItemId)
+                && movement.MovementType == StockMovementType.Sold
+                && movement.CreatedAt >= salesSince)
+            .GroupBy(movement => movement.InventoryItemId)
+            .Select(group => new
+            {
+                InventoryItemId = group.Key,
+                DailyUsage = group.Sum(movement => -movement.QuantityDelta) / 28m
+            })
+            .ToDictionaryAsync(row => row.InventoryItemId, row => row.DailyUsage, ct);
+        var outstandingRequisitionItemIds = await (
+                from line in _db.ProcurementRequisitionLines.AsNoTracking()
+                join activeRequisition in _db.ProcurementRequisitions.AsNoTracking()
+                    on line.RequisitionId equals activeRequisition.Id
+                where activeRequisition.VenueId == venueId
+                    && (activeRequisition.Status == "Draft" || activeRequisition.Status == "PendingApproval" ||
+                        activeRequisition.Status == "Approved")
+                select line.InventoryItemId)
+            .Where(itemId => itemId.HasValue)
+            .Select(itemId => itemId!.Value)
+            .Distinct()
+            .ToHashSetAsync(ct);
+
+        var lastSupplierPrices = await (
+                from line in _db.PurchaseOrderLines.AsNoTracking()
+                join order in _db.PurchaseOrders.AsNoTracking() on line.PurchaseOrderId equals order.Id
+                where itemIds.Contains(line.InventoryItemId)
+                    && order.Status == PurchaseOrderStatus.Received
+                select new
+                {
+                    line.InventoryItemId,
+                    order.SupplierId,
+                    order.ReceivedAt,
+                    line.UnitCost
+                })
+            .ToListAsync(ct);
+        var skipped = new List<AutoReorderSkippedItem>();
+        var lines = new List<ProcurementRequisitionLine>();
+        foreach (var item in candidates)
+        {
+            if (outstandingRequisitionItemIds.Contains(item.Id))
+            {
+                skipped.Add(new AutoReorderSkippedItem(item.Id, item.Name, "Already included in an outstanding requisition."));
+                continue;
+            }
+            if (item.PreferredSupplierId is null)
+            {
+                skipped.Add(new AutoReorderSkippedItem(item.Id, item.Name, "No preferred supplier is set."));
+                continue;
+            }
+            if (item.ParLevel is null)
+            {
+                skipped.Add(new AutoReorderSkippedItem(item.Id, item.Name, "No par level is set."));
+                continue;
+            }
+
+            var supplierPrice = lastSupplierPrices
+                .Where(price => price.InventoryItemId == item.Id && price.SupplierId == item.PreferredSupplierId)
+                .OrderByDescending(price => price.ReceivedAt)
+                .Select(price => (decimal?)price.UnitCost)
+                .FirstOrDefault();
+            var estimate = item.UnitCost ?? supplierPrice;
+            if (estimate is null)
+            {
+                skipped.Add(new AutoReorderSkippedItem(item.Id, item.Name, "No usable current or preferred-supplier price is available."));
+                continue;
+            }
+
+            var forecastForLeadTime = dailyUsageByItem.GetValueOrDefault(item.Id) * 7m;
+            var targetQuantity = Math.Max(item.ParLevel.Value, forecastForLeadTime);
+            var suggestedQuantity = decimal.Ceiling(Math.Max(0, targetQuantity - item.CurrentQuantity) * 10_000m) / 10_000m;
+            if (suggestedQuantity <= 0)
+                continue;
+
+            lines.Add(new ProcurementRequisitionLine
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                InventoryItemId = item.Id,
+                PreferredSupplierId = item.PreferredSupplierId,
+                Description = item.Name,
+                Quantity = suggestedQuantity,
+                Unit = item.Unit.ToString(),
+                EstimatedUnitCost = estimate.Value,
+                EstimatedLineTotal = decimal.Round(
+                    suggestedQuantity * estimate.Value,
+                    4,
+                    MidpointRounding.AwayFromZero),
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+        }
+
+        if (lines.Count == 0)
+            return new PurchaseSuggestionResult(null, skipped);
+
+        var financeSettings = await _db.TenantFinanceSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        var currencyCode = financeSettings?.BaseCurrencyCode;
+        if (string.IsNullOrWhiteSpace(currencyCode))
+            currencyCode = await _db.Tenants.AsNoTracking()
+                .Where(tenant => tenant.Id == tenantId)
+                .Select(tenant => tenant.CurrencyCode)
+                .FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(currencyCode))
+            return new PurchaseSuggestionResult(null, skipped, "Tenant base currency is not configured.");
+
+        var requisition = new ProcurementRequisition
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            VenueId = venueId,
+            RequestedByUserId = requestedByUserId,
+            CurrencyCode = currencyCode,
+            EstimatedTotal = lines.Sum(line => line.EstimatedLineTotal),
+            Title = $"Inventory reorder suggestions - {DateOnly.FromDateTime(DateTime.UtcNow):yyyy-MM-dd}",
+            Notes = "Forecast-aware quantities based on a seven-day lead-time estimate. Review before submitting for approval.",
+            Status = "Draft",
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+            Lines = lines
+        };
+        foreach (var line in lines)
+            line.RequisitionId = requisition.Id;
+        _db.ProcurementRequisitions.Add(requisition);
+        await _db.SaveChangesAsync(ct);
+        return new PurchaseSuggestionResult(requisition.Id, skipped);
+    }
+
     /// <summary>
     /// Closes "Inventory counts / audits" (start side). Pre-populates
     /// one line per active item at its CURRENT system quantity —
@@ -312,7 +820,12 @@ public class InventoryService
     /// count (via RecordCountLineAsync), rather than starting from an
     /// empty list they'd have to add every item to by hand.
     /// </summary>
-    public async Task<Guid?> StartCountAsync(Guid venueId, string? notes, CancellationToken ct)
+    public async Task<Guid?> StartCountAsync(
+        Guid venueId,
+        string? notes,
+        CancellationToken ct,
+        bool blindCount = false,
+        DateTimeOffset? scheduledFor = null)
     {
         // Force-unwrap deliberate, not lazy: every caller reaches this
         // through [Authorize]-gated controller actions, so a null
@@ -340,7 +853,9 @@ public class InventoryService
             VenueId = venueId,
             Status = "Draft",
             Notes = notes,
-            CreatedAt = DateTimeOffset.UtcNow
+            CreatedAt = DateTimeOffset.UtcNow,
+            BlindCount = blindCount,
+            ScheduledFor = scheduledFor
         };
         _db.Set<InventoryCount>().Add(count);
 
@@ -353,7 +868,7 @@ public class InventoryService
                 InventoryCountId = count.Id,
                 InventoryItemId = item.Id,
                 SystemQuantity = item.CurrentQuantity,
-                CountedQuantity = item.CurrentQuantity, // starting value = system quantity, overwritten as each line is actually counted
+                CountedQuantity = blindCount ? 0m : item.CurrentQuantity,
                 IsCounted = false,
                 CreatedAt = DateTimeOffset.UtcNow
             });
@@ -363,7 +878,12 @@ public class InventoryService
         return count.Id;
     }
 
-    public async Task<RecordCountLineResult> RecordCountLineAsync(Guid countId, Guid inventoryItemId, decimal countedQuantity, CancellationToken ct)
+    public async Task<RecordCountLineResult> RecordCountLineAsync(
+        Guid countId,
+        Guid inventoryItemId,
+        decimal countedQuantity,
+        CancellationToken ct,
+        Guid? countedByUserId = null)
     {
         if (countedQuantity < 0)
             return new RecordCountLineResult(false, "Counted quantity cannot be negative.");
@@ -382,6 +902,8 @@ public class InventoryService
 
         line.CountedQuantity = countedQuantity;
         line.IsCounted = true;
+        line.CountedByUserId = countedByUserId;
+        line.CountedAt = DateTimeOffset.UtcNow;
         await _db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return new RecordCountLineResult(true, null);
@@ -463,6 +985,132 @@ public class InventoryService
         return new CompleteCountResult(true, null, adjustedCount);
     }
 
+    public async Task<CompleteCountResult> SubmitCountForApprovalAsync(Guid countId, CancellationToken ct)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        var count = await GetCountForUpdateAsync(countId, ct);
+        if (count is null)
+            return new CompleteCountResult(false, "Inventory count not found.", 0);
+        if (count.Status != "Draft")
+            return new CompleteCountResult(false, $"Count is already '{count.Status}'.", 0);
+        var lines = await _db.InventoryCountLines
+            .Where(line => line.InventoryCountId == countId)
+            .ToListAsync(ct);
+        if (lines.Count == 0 || lines.Any(line => !line.IsCounted))
+            return new CompleteCountResult(false, "Every inventory count line must be recorded before submission.", 0);
+
+        var itemCosts = await _db.InventoryItems.AsNoTracking()
+            .Where(item => lines.Select(line => line.InventoryItemId).Contains(item.Id))
+            .ToDictionaryAsync(item => item.Id, item => item.UnitCost, ct);
+        foreach (var line in lines)
+        {
+            line.VarianceQuantity = line.CountedQuantity - line.SystemQuantity;
+            line.VarianceValue = itemCosts.GetValueOrDefault(line.InventoryItemId) is decimal cost
+                ? decimal.Round(line.VarianceQuantity.Value * cost, 4, MidpointRounding.AwayFromZero)
+                : null;
+        }
+        count.Status = "PendingApproval";
+        await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new CompleteCountResult(true, null, lines.Count(line => line.VarianceQuantity != 0));
+    }
+
+    public async Task<CompleteCountResult> ApproveCountAsync(
+        Guid countId,
+        Guid approverId,
+        IPostingService postingService,
+        CancellationToken ct)
+    {
+        if (approverId == Guid.Empty)
+            return new CompleteCountResult(false, "An authenticated approver is required.", 0);
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        var count = await GetCountForUpdateAsync(countId, ct);
+        if (count is null)
+            return new CompleteCountResult(false, "Inventory count not found.", 0);
+        if (count.Status != "PendingApproval")
+            return new CompleteCountResult(false, $"Count is '{count.Status}', not pending approval.", 0);
+
+        var lines = await _db.InventoryCountLines
+            .Where(line => line.InventoryCountId == countId)
+            .OrderBy(line => line.InventoryItemId)
+            .ToListAsync(ct);
+        if (lines.Any(line => line.CountedByUserId == approverId))
+            return new CompleteCountResult(false, "A counter cannot approve their own stocktake.", 0);
+        var adjustedCount = 0;
+        var adjustedItemIds = new HashSet<Guid>();
+        foreach (var line in lines)
+        {
+            var item = await GetInventoryItemForUpdateAsync(line.InventoryItemId, ct);
+            if (item is null)
+                return new CompleteCountResult(false, "An inventory item in this count no longer exists.", 0);
+            var delta = line.CountedQuantity - item.CurrentQuantity;
+            if (delta == 0)
+                continue;
+            var adjustment = await AdjustAsync(
+                line.InventoryItemId,
+                StockMovementType.Adjusted,
+                delta,
+                $"Approved stocktake reconciliation ({countId})",
+                ct,
+                sourceDocumentId: countId);
+            if (!adjustment.Success)
+                return new CompleteCountResult(false, adjustment.Error, 0);
+            adjustedCount++;
+            adjustedItemIds.Add(line.InventoryItemId);
+        }
+
+        var costTransactions = await _db.InventoryCostTransactions
+            .Where(entry => entry.SourceType == "stock_adjustment" && entry.SourceId == countId)
+            .ToListAsync(ct);
+        if (adjustedItemIds.Any(itemId =>
+                !costTransactions.Any(entry => entry.InventoryItemId == itemId)))
+            return new CompleteCountResult(false, "A stocktake variance has no usable item cost; establish costs before approval.", 0);
+        var valueDelta = decimal.Round(costTransactions.Sum(entry => entry.ValueDelta), 4, MidpointRounding.AwayFromZero);
+        if (valueDelta != 0)
+        {
+            var mapping = await _db.TenantPaymentAccountMappings.AsNoTracking().FirstOrDefaultAsync(ct);
+            if (mapping?.InventoryAssetAccountId is not Guid inventoryAccountId ||
+                mapping.CostOfGoodsSoldAccountId is not Guid cogsAccountId)
+                return new CompleteCountResult(false, "Configure both inventory asset and COGS accounts before posting count adjustments.", 0);
+            var amount = Math.Abs(valueDelta);
+            var linesToPost = valueDelta > 0
+                ? new[]
+                {
+                    new JournalLineRequest(inventoryAccountId, amount, 0m, "Inventory count increase"),
+                    new JournalLineRequest(cogsAccountId, 0m, amount, "Stocktake variance reversal")
+                }
+                : new[]
+                {
+                    new JournalLineRequest(cogsAccountId, amount, 0m, "Inventory count shortage"),
+                    new JournalLineRequest(inventoryAccountId, 0m, amount, "Inventory written off by stocktake")
+                };
+            var draft = await postingService.CreateJournalDraftAsync(
+                new CreateJournalDraftRequest(
+                    countId,
+                    DateOnly.FromDateTime(DateTime.UtcNow),
+                    count.VenueId,
+                    $"Approved inventory count {countId}",
+                    linesToPost,
+                    countId,
+                    "stocktake_adjustment"),
+                ct);
+            if (!draft.Success || draft.Id is not Guid draftId)
+                return new CompleteCountResult(false, draft.Error ?? "Could not create the stocktake journal.", 0);
+            var posted = await postingService.PostJournalAsync(draftId, ct);
+            if (!posted.Success || posted.Id is not Guid journalEntryId)
+                return new CompleteCountResult(false, posted.Error ?? "Could not post the stocktake journal.", 0);
+            count.JournalEntryId = journalEntryId;
+        }
+
+        count.Status = "Completed";
+        count.CompletedAt = DateTimeOffset.UtcNow;
+        count.ApprovedByUserId = approverId;
+        count.ApprovedAt = DateTimeOffset.UtcNow;
+        await _db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new CompleteCountResult(true, null, adjustedCount);
+    }
+
     private Task<InventoryCount?> GetCountForUpdateAsync(Guid countId, CancellationToken ct) =>
         _db.InventoryCounts
             .FromSqlInterpolated($"SELECT * FROM inventory_counts WHERE id = {countId} FOR UPDATE")
@@ -491,6 +1139,10 @@ public record RecordCountLineResult(bool Success, string? Error, bool NotFound =
 /// </summary>
 public record AutoReorderResult(
     List<Guid> CreatedPurchaseOrderIds,
+    List<AutoReorderSkippedItem> SkippedItems,
+    string? Error = null);
+public record PurchaseSuggestionResult(
+    Guid? RequisitionId,
     List<AutoReorderSkippedItem> SkippedItems,
     string? Error = null);
 

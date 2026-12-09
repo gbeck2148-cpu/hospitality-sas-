@@ -445,6 +445,7 @@ try
     builder.Services.AddScoped<PayrollService>();
     builder.Services.AddScoped<PayrollSalaryPaymentService>();
     builder.Services.AddScoped<InventoryService>();
+    builder.Services.AddScoped<RecipeCostingService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Automations.AutomationService>();
     builder.Services.AddScoped<OrderService>();
     builder.Services.AddScoped<TaxService>();

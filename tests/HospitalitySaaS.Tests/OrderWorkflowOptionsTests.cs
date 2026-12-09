@@ -1,5 +1,6 @@
 using HospitalitySaaS.Application.Inventory;
 using HospitalitySaaS.Application.Ordering;
+using HospitalitySaaS.Application.Finance;
 using HospitalitySaaS.Infrastructure.Observability;
 using HospitalitySaaS.Infrastructure.Persistence;
 using HospitalitySaaS.Infrastructure.Tenancy;
@@ -36,12 +37,35 @@ public sealed class OrderWorkflowOptionsTests
             tenantContext,
             new InventoryService(db, tenantContext, new BusinessMetrics()),
             new TaxService(db, NullLogger<TaxService>.Instance),
-            new BusinessMetrics());
+            new BusinessMetrics(),
+            new UnusedPostingService());
 
         var result = await service.SetPaymentDetailsAsync(
             Guid.NewGuid(), null, "crypto", CancellationToken.None);
 
         Assert.False(result.Success);
         Assert.Equal("Payment method must be cash, mobile_money, card, or bank_transfer.", result.Error);
+    }
+
+    private sealed class UnusedPostingService : IPostingService
+    {
+        public Task<FinanceOperationResult> PostEventAsync(AccountingPostingEventRequest request, CancellationToken ct) =>
+            throw new NotImplementedException();
+
+        public Task<FinanceOperationResult> CreateJournalDraftAsync(CreateJournalDraftRequest request, CancellationToken ct) =>
+            throw new NotImplementedException();
+
+        public Task<FinanceOperationResult> PostJournalAsync(Guid journalId, CancellationToken ct) =>
+            throw new NotImplementedException();
+
+        public Task<int> RecoverPendingEventsAsync(CancellationToken ct) =>
+            throw new NotImplementedException();
+
+        public Task<FinanceOperationResult> ReverseJournalAsync(
+            Guid journalId,
+            Guid idempotencyKey,
+            DateOnly? reversalDate,
+            string reason,
+            CancellationToken ct) => throw new NotImplementedException();
     }
 }

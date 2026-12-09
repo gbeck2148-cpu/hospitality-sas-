@@ -1,5 +1,8 @@
 using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using HospitalitySaaS.Application.Deliveries;
+using HospitalitySaaS.Application.Finance;
 using HospitalitySaaS.Application.Inventory;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Observability;
@@ -58,7 +61,10 @@ public record OrderWorkflowOptionsDto(
 /// </summary>
 public class OrderService
 {
-    private sealed record RecipeIngredientSnapshot(Guid InventoryItemId, decimal QuantityRequired);
+    private sealed record RecipeIngredientSnapshot(
+        Guid InventoryItemId,
+        decimal QuantityRequired,
+        Guid? RecipeVersionId = null);
 
     // Valid forward transitions. Cancellation is allowed through
     // Preparing only while no kitchen ticket is already Ready or
@@ -81,14 +87,22 @@ public class OrderService
     private readonly InventoryService _inventory;
     private readonly TaxService _taxService;
     private readonly BusinessMetrics _metrics;
+    private readonly IPostingService _postingService;
 
-    public OrderService(AppDbContext db, ITenantContext tenantContext, InventoryService inventory, TaxService taxService, BusinessMetrics metrics)
+    public OrderService(
+        AppDbContext db,
+        ITenantContext tenantContext,
+        InventoryService inventory,
+        TaxService taxService,
+        BusinessMetrics metrics,
+        IPostingService postingService)
     {
         _db = db;
         _tenantContext = tenantContext;
         _inventory = inventory;
         _taxService = taxService;
         _metrics = metrics;
+        _postingService = postingService;
     }
 
     public async Task<OrderOperationResult> PlaceOrderAsync(PlaceOrderRequest request, CancellationToken ct)
@@ -156,6 +170,20 @@ public class OrderService
                 return new OrderOperationResult(false, $"Quantity for '{item.Name}' must be positive.");
         }
 
+        Dictionary<Guid, List<RecipeIngredientSnapshot>> recipeByMenuItem;
+        try
+        {
+            recipeByMenuItem = await ResolveRecipeSnapshotsAsync(menuItems.Values, DateTimeOffset.UtcNow, ct);
+        }
+        catch (ArgumentException exception)
+        {
+            return new OrderOperationResult(false, exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return new OrderOperationResult(false, exception.Message);
+        }
+
         // Explode recipes and aggregate required consumption PER
         // INGREDIENT across all lines — two different menu items
         // sharing an ingredient (e.g. two pizzas both using the same
@@ -167,8 +195,7 @@ public class OrderService
         var requiredByIngredient = new Dictionary<Guid, decimal>();
         foreach (var line in request.Lines)
         {
-            var item = menuItems[line.MenuItemId];
-            foreach (var ingredient in item.Ingredients)
+            foreach (var ingredient in recipeByMenuItem[line.MenuItemId])
             {
                 var needed = ingredient.QuantityRequired * line.Quantity;
                 requiredByIngredient[ingredient.InventoryItemId] =
@@ -301,7 +328,7 @@ public class OrderService
                 UnitPrice = item.Price,
                 LineTotal = lineTotal,
                 TaxAmount = lineTax,
-                RecipeSnapshot = CaptureRecipe(item),
+                RecipeSnapshot = JsonSerializer.Serialize(recipeByMenuItem[item.Id]),
                 Notes = line.Notes
             });
         }
@@ -333,6 +360,13 @@ public class OrderService
         });
 
         await _db.SaveChangesAsync(ct);
+        var cogsPostingError = await PostCogsJournalAsync(order.Id, order.VenueId, ct);
+        if (cogsPostingError is not null)
+        {
+            await transaction.RollbackAsync(ct);
+            _db.ChangeTracker.Clear();
+            return new OrderOperationResult(false, cogsPostingError);
+        }
         await transaction.CommitAsync(ct);
 
         _metrics.OrderPlaced(tenantId, order.VenueId, order.FulfillmentType.ToString());
@@ -588,9 +622,23 @@ public class OrderService
         if (!item.IsActive || !item.IsAvailable)
             return new OrderOperationResult(false, $"'{item.Name}' is not currently available.");
 
+        Dictionary<Guid, List<RecipeIngredientSnapshot>> recipeByMenuItem;
+        try
+        {
+            recipeByMenuItem = await ResolveRecipeSnapshotsAsync(new[] { item }, DateTimeOffset.UtcNow, ct);
+        }
+        catch (ArgumentException exception)
+        {
+            return new OrderOperationResult(false, exception.Message);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return new OrderOperationResult(false, exception.Message);
+        }
+
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
 
-        foreach (var ingredient in item.Ingredients)
+        foreach (var ingredient in recipeByMenuItem[item.Id])
         {
             var result = await _inventory.TryDecrementAsync(
                 ingredient.InventoryItemId, ingredient.QuantityRequired * line.Quantity, order.Id, ct);
@@ -616,7 +664,7 @@ public class OrderService
             UnitPrice = item.Price,
             LineTotal = lineTotal,
             TaxAmount = lineTax,
-            RecipeSnapshot = CaptureRecipe(item),
+            RecipeSnapshot = JsonSerializer.Serialize(recipeByMenuItem[item.Id]),
             Notes = line.Notes
         });
 
@@ -625,6 +673,13 @@ public class OrderService
         _db.PublishOutboxEvent(order.TenantId, "Order.LineAdded", new { OrderId = order.Id, item.Id, line.Quantity });
 
         await _db.SaveChangesAsync(ct);
+        var cogsPostingError = await PostCogsJournalAsync(order.Id, order.VenueId, ct);
+        if (cogsPostingError is not null)
+        {
+            await transaction.RollbackAsync(ct);
+            _db.ChangeTracker.Clear();
+            return new OrderOperationResult(false, cogsPostingError);
+        }
         await transaction.CommitAsync(ct);
 
         return new OrderOperationResult(true, null, order.Id);
@@ -676,6 +731,13 @@ public class OrderService
         _db.PublishOutboxEvent(order.TenantId, "Order.LineVoided", new { OrderId = order.Id, LineItemId = lineItem.Id, Reason = reason });
 
         await _db.SaveChangesAsync(ct);
+        var cogsPostingError = await PostCogsJournalAsync(order.Id, order.VenueId, ct);
+        if (cogsPostingError is not null)
+        {
+            await transaction.RollbackAsync(ct);
+            _db.ChangeTracker.Clear();
+            return new OrderOperationResult(false, cogsPostingError);
+        }
         await transaction.CommitAsync(ct);
 
         return new OrderOperationResult(true, null, order.Id);
@@ -860,15 +922,276 @@ public class OrderService
         });
 
         await _db.SaveChangesAsync(ct);
+        var cogsPostingError = await PostCogsJournalAsync(order.Id, order.VenueId, ct);
+        if (cogsPostingError is not null)
+        {
+            if (transaction is not null)
+                await transaction.RollbackAsync(ct);
+            return new OrderOperationResult(false, cogsPostingError);
+        }
         if (transaction is not null)
             await transaction.CommitAsync(ct);
 
         return new OrderOperationResult(true, null, order.Id);
     }
 
-    private static string CaptureRecipe(MenuItem menuItem) =>
-        JsonSerializer.Serialize(menuItem.Ingredients.Select(i =>
-            new RecipeIngredientSnapshot(i.InventoryItemId, i.QuantityRequired)));
+    private async Task<string?> PostCogsJournalAsync(Guid orderId, Guid venueId, CancellationToken ct)
+    {
+        var costValue = await _db.InventoryCostTransactions.AsNoTracking()
+            .Where(entry => entry.SourceId == orderId
+                && (entry.SourceType == "pos_sale" || entry.SourceType == "restock"))
+            .SumAsync(entry => entry.ValueDelta, ct);
+        var targetCogs = decimal.Round(-costValue, 4, MidpointRounding.AwayFromZero);
+
+        var mapping = await _db.TenantPaymentAccountMappings.AsNoTracking().FirstOrDefaultAsync(ct);
+        if (mapping is null ||
+            (mapping.InventoryAssetAccountId is null && mapping.CostOfGoodsSoldAccountId is null))
+            return null;
+        if (mapping.InventoryAssetAccountId is not Guid inventoryAccountId ||
+            mapping.CostOfGoodsSoldAccountId is not Guid cogsAccountId)
+            return "Configure both inventory asset and COGS accounts before posting food-cost movements.";
+
+        var postedCogs = await (
+                from line in _db.JournalLines.AsNoTracking()
+                join entry in _db.JournalEntries.AsNoTracking() on line.JournalEntryId equals entry.Id
+                where entry.Status == "Posted" &&
+                    entry.SourceType == "inventory_cogs" &&
+                    entry.SourceId == orderId &&
+                    line.AccountId == cogsAccountId
+                select line.Debit - line.Credit)
+            .SumAsync(ct);
+        var adjustment = decimal.Round(targetCogs - postedCogs, 4, MidpointRounding.AwayFromZero);
+        if (adjustment == 0)
+            return null;
+
+        var amount = Math.Abs(adjustment);
+        var cogsDebit = adjustment > 0;
+        var lines = cogsDebit
+            ? new[]
+            {
+                new JournalLineRequest(cogsAccountId, amount, 0m, "Food and beverage cost of sales"),
+                new JournalLineRequest(inventoryAccountId, 0m, amount, "Inventory consumed by POS order")
+            }
+            : new[]
+            {
+                new JournalLineRequest(inventoryAccountId, amount, 0m, "Inventory restored by POS order adjustment"),
+                new JournalLineRequest(cogsAccountId, 0m, amount, "Food and beverage cost of sales reversal")
+            };
+        var draft = await _postingService.CreateJournalDraftAsync(
+            new CreateJournalDraftRequest(
+                CreateCogsIdempotencyKey(orderId, targetCogs),
+                DateOnly.FromDateTime(DateTime.UtcNow),
+                venueId,
+                $"Inventory COGS adjustment for order {orderId}",
+                lines,
+                orderId,
+                "inventory_cogs"),
+            ct);
+        if (!draft.Success || draft.Id is not Guid draftId)
+            return draft.Error ?? "Could not create the inventory COGS journal.";
+
+        var posted = await _postingService.PostJournalAsync(draftId, ct);
+        return posted.Success ? null : posted.Error ?? "Could not post the inventory COGS journal.";
+    }
+
+    private static Guid CreateCogsIdempotencyKey(Guid orderId, decimal targetCogs)
+    {
+        var payload = Encoding.UTF8.GetBytes(
+            $"{orderId:N}:{targetCogs.ToString("G29", System.Globalization.CultureInfo.InvariantCulture)}");
+        return new Guid(SHA256.HashData(payload).AsSpan(0, 16));
+    }
+
+    private async Task<Dictionary<Guid, List<RecipeIngredientSnapshot>>> ResolveRecipeSnapshotsAsync(
+        IEnumerable<MenuItem> menuItems,
+        DateTimeOffset effectiveAt,
+        CancellationToken ct)
+    {
+        var menuItemList = menuItems.ToList();
+        var menuIds = menuItemList.Select(item => item.Id).ToHashSet();
+        var versionsByOwner = new Dictionary<(bool IsMenu, Guid Id), RecipeVersion>();
+
+        var menuVersions = await _db.RecipeVersions.AsNoTracking()
+            .Include(version => version.Ingredients)
+            .Where(version => version.IsPublished
+                && version.MenuItemId.HasValue
+                && menuIds.Contains(version.MenuItemId.Value)
+                && version.EffectiveFrom <= effectiveAt
+                && (version.EffectiveTo == null || version.EffectiveTo > effectiveAt))
+            .OrderByDescending(version => version.EffectiveFrom)
+            .ToListAsync(ct);
+
+        foreach (var group in menuVersions.GroupBy(version => version.MenuItemId!.Value))
+            versionsByOwner[(true, group.Key)] = group.First();
+
+        var pendingPrepItemIds = versionsByOwner.Values
+            .SelectMany(version => version.Ingredients)
+            .Where(ingredient => ingredient.PrepItemId.HasValue)
+            .Select(ingredient => ingredient.PrepItemId!.Value)
+            .ToHashSet();
+        var loadedPrepItemIds = new HashSet<Guid>();
+        while (pendingPrepItemIds.Except(loadedPrepItemIds).Any())
+        {
+            var nextPrepItemIds = pendingPrepItemIds.Except(loadedPrepItemIds).ToArray();
+            loadedPrepItemIds.UnionWith(nextPrepItemIds);
+
+            var prepVersions = await _db.RecipeVersions.AsNoTracking()
+                .Include(version => version.Ingredients)
+                .Where(version => version.IsPublished
+                    && version.PrepItemId.HasValue
+                    && nextPrepItemIds.Contains(version.PrepItemId.Value)
+                    && version.EffectiveFrom <= effectiveAt
+                    && (version.EffectiveTo == null || version.EffectiveTo > effectiveAt))
+                .OrderByDescending(version => version.EffectiveFrom)
+                .ToListAsync(ct);
+
+            foreach (var group in prepVersions.GroupBy(version => version.PrepItemId!.Value))
+            {
+                if (versionsByOwner.TryAdd((false, group.Key), group.First()))
+                {
+                    foreach (var childPrepItemId in group.First().Ingredients
+                                 .Where(ingredient => ingredient.PrepItemId.HasValue)
+                                 .Select(ingredient => ingredient.PrepItemId!.Value))
+                        pendingPrepItemIds.Add(childPrepItemId);
+                }
+            }
+        }
+
+        var usedVersions = versionsByOwner.Values.DistinctBy(version => version.Id).ToList();
+        var inventoryItemIds = usedVersions.SelectMany(version => version.Ingredients)
+            .Where(ingredient => ingredient.InventoryItemId.HasValue)
+            .Select(ingredient => ingredient.InventoryItemId!.Value)
+            .Concat(menuItemList.SelectMany(item => item.Ingredients).Select(ingredient => ingredient.InventoryItemId))
+            .Distinct()
+            .ToArray();
+        var inventoryItems = await _db.InventoryItems.AsNoTracking()
+            .Where(item => inventoryItemIds.Contains(item.Id))
+            .ToDictionaryAsync(item => item.Id, ct);
+        var unitConversions = await _db.InventoryItemUnitConversions.AsNoTracking()
+            .Where(conversion => inventoryItemIds.Contains(conversion.InventoryItemId))
+            .ToListAsync(ct);
+        var conversionByItemAndUnit = unitConversions.ToDictionary(
+            conversion => (conversion.InventoryItemId, conversion.UnitCode),
+            conversion => conversion,
+            new InventoryUnitKeyComparer());
+        var prepItemIds = usedVersions.SelectMany(version => version.Ingredients)
+            .Where(ingredient => ingredient.PrepItemId.HasValue)
+            .Select(ingredient => ingredient.PrepItemId!.Value)
+            .Distinct()
+            .ToArray();
+        var prepItems = await _db.PrepItems.AsNoTracking()
+            .Where(item => prepItemIds.Contains(item.Id))
+            .ToDictionaryAsync(item => item.Id, ct);
+
+        decimal ConvertInventoryQuantity(InventoryItem item, string unitCode, decimal quantity)
+        {
+            if (string.Equals(item.BaseUnitCode, unitCode, StringComparison.OrdinalIgnoreCase))
+                return quantity;
+            if (conversionByItemAndUnit.TryGetValue((item.Id, unitCode), out var conversion))
+            {
+                var baseUnit = InventoryCostingMath.GetStandardUnit(item.BaseUnitCode);
+                if (!string.Equals(conversion.Dimension, baseUnit.Dimension.ToString(), StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException($"Unit '{unitCode}' is incompatible with inventory item '{item.Name}'.");
+                InventoryCostingMath.ValidateConversion(new MeasureUnit(
+                    conversion.UnitCode,
+                    baseUnit.Dimension,
+                    conversion.BaseUnitsPerUnit));
+                return decimal.Round(quantity * conversion.BaseUnitsPerUnit, 4, MidpointRounding.AwayFromZero);
+            }
+
+            return InventoryCostingMath.Convert(
+                quantity,
+                InventoryCostingMath.GetStandardUnit(unitCode),
+                InventoryCostingMath.GetStandardUnit(item.BaseUnitCode));
+        }
+
+        decimal ConvertPrepQuantity(PrepItem prepItem, string unitCode, decimal quantity)
+        {
+            if (string.Equals(prepItem.OutputUnitCode, unitCode, StringComparison.OrdinalIgnoreCase))
+                return quantity;
+            return InventoryCostingMath.Convert(
+                quantity,
+                InventoryCostingMath.GetStandardUnit(unitCode),
+                InventoryCostingMath.GetStandardUnit(prepItem.OutputUnitCode));
+        }
+
+        List<RecipeIngredientSnapshot> ExpandVersion(
+            RecipeVersion version,
+            decimal scale,
+            HashSet<Guid> path)
+        {
+            if (!path.Add(version.Id))
+                throw new ArgumentException("Recipe graph contains a circular sub-recipe reference.");
+            if (version.YieldQuantity <= 0 || version.PortionQuantity <= 0)
+                throw new ArgumentException($"Recipe version {version.Id} must have positive yield and portion quantities.");
+
+            var expanded = new List<RecipeIngredientSnapshot>();
+            foreach (var ingredient in version.Ingredients)
+            {
+                var requiredQuantity = ingredient.Quantity * scale;
+                if (ingredient.InventoryItemId is Guid inventoryItemId)
+                {
+                    if (!inventoryItems.TryGetValue(inventoryItemId, out var item))
+                        throw new ArgumentException($"Inventory ingredient {inventoryItemId} was not found.");
+                    var stockQuantity = ConvertInventoryQuantity(item, ingredient.UnitCode, requiredQuantity);
+                    var usableFactor = ingredient.YieldFactor * ingredient.TrimFactor;
+                    if (usableFactor <= 0 || usableFactor > 1)
+                        throw new ArgumentException($"Recipe ingredient '{item.Name}' has an invalid yield or trim factor.");
+                    expanded.Add(new RecipeIngredientSnapshot(
+                        inventoryItemId,
+                        decimal.Round(stockQuantity / usableFactor, 4, MidpointRounding.AwayFromZero),
+                        version.Id));
+                }
+                else if (ingredient.PrepItemId is Guid prepItemId)
+                {
+                    if (!prepItems.TryGetValue(prepItemId, out var prepItem)
+                        || !versionsByOwner.TryGetValue((false, prepItemId), out var childVersion))
+                        throw new ArgumentException($"Prep item {prepItemId} has no active recipe version.");
+                    var prepQuantity = ConvertPrepQuantity(prepItem, ingredient.UnitCode, requiredQuantity);
+                    expanded.AddRange(ExpandVersion(
+                        childVersion,
+                        prepQuantity / childVersion.YieldQuantity,
+                        path));
+                }
+                else
+                {
+                    throw new ArgumentException($"Recipe version {version.Id} contains an invalid ingredient.");
+                }
+            }
+
+            path.Remove(version.Id);
+            return expanded;
+        }
+
+        var snapshots = new Dictionary<Guid, List<RecipeIngredientSnapshot>>();
+        foreach (var menuItem in menuItemList)
+        {
+            if (versionsByOwner.TryGetValue((true, menuItem.Id), out var version))
+            {
+                snapshots[menuItem.Id] = ExpandVersion(
+                    version,
+                    version.PortionQuantity / version.YieldQuantity,
+                    new HashSet<Guid>());
+            }
+            else
+            {
+                snapshots[menuItem.Id] = menuItem.Ingredients
+                    .Select(ingredient => new RecipeIngredientSnapshot(ingredient.InventoryItemId, ingredient.QuantityRequired))
+                    .ToList();
+            }
+        }
+
+        return snapshots;
+    }
+
+    private sealed class InventoryUnitKeyComparer : IEqualityComparer<(Guid InventoryItemId, string UnitCode)>
+    {
+        public bool Equals((Guid InventoryItemId, string UnitCode) x, (Guid InventoryItemId, string UnitCode) y) =>
+            x.InventoryItemId == y.InventoryItemId &&
+            string.Equals(x.UnitCode, y.UnitCode, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((Guid InventoryItemId, string UnitCode) obj) =>
+            HashCode.Combine(obj.InventoryItemId, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.UnitCode));
+    }
 
     private static IReadOnlyList<RecipeIngredientSnapshot> DeserializeRecipe(string json) =>
         JsonSerializer.Deserialize<List<RecipeIngredientSnapshot>>(json)
