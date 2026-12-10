@@ -1110,7 +1110,33 @@ public sealed class AutomationService
             return new AutomationOperationResult(false, "This automation is outside your venue scope.");
 
         var run = NewRun(agent, "Manual", userId);
-        await ExecuteRunAsync(agent, run, null, ct);
+        try
+        {
+            await ExecuteRunAsync(agent, run, null, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // ExecuteRunAsync persists failed runs before rethrowing. Keep manual
+            // runs on the normal operation-result path so callers receive the
+            // failure details instead of an opaque HTTP 500.
+            if (run.Status != "Failed")
+            {
+                run.Status = "Failed";
+                run.Error = exception.Message;
+                run.CompletedAt = DateTimeOffset.UtcNow;
+                _db.AutomationRuns.Add(run);
+                try
+                {
+                    await _db.SaveChangesAsync(CancellationToken.None);
+                }
+                catch (Exception persistenceException) when (persistenceException is not OperationCanceledException)
+                {
+                    return new AutomationOperationResult(false,
+                        $"The automation failed and its run record could not be saved: {persistenceException.Message}", run.Id);
+                }
+            }
+            return new AutomationOperationResult(false, exception.Message, run.Id);
+        }
         if (run.Status == "Failed")
             return new AutomationOperationResult(false, run.Error ?? "The automation run failed.", run.Id);
         return new AutomationOperationResult(true, Id: run.Id);

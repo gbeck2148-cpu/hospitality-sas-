@@ -68,7 +68,14 @@ public sealed class TenantSupplierPayoutGateway : ISupplierPayoutGateway
         var balances = await gateway.GetAccountBalancesAsync(ct);
         if (balances is null)
             return new("failed", null, $"Could not verify the current {config.Provider} payout balance.");
-        var availableBalance = balances.PayoutAvailableBalance ?? balances.PayoutBalance;
+        var availableBalance = balances.PayoutAvailableBalance
+            ?? (balances.PayoutBalanceIsAuthoritative
+                ? balances.PayoutBalance
+                : await _db.TenantPaymentAccounts.AsNoTracking()
+                    .Where(item => item.TenantId == tenantId
+                        && item.Provider == config.Provider.ToString().ToLowerInvariant())
+                    .Select(item => (decimal?)(item.PayoutAvailableBalance ?? item.PayoutBalance))
+                    .FirstOrDefaultAsync(ct) ?? 0m);
         if (availableBalance < amount)
             return new("failed", null, $"Insufficient {config.Provider} payout balance.");
         if (!string.Equals(balances.PayoutCurrency, currencyCode, StringComparison.OrdinalIgnoreCase))
@@ -85,7 +92,22 @@ public sealed class TenantSupplierPayoutGateway : ISupplierPayoutGateway
             currencyCode,
             narration,
             config.WebhookUrl), ct);
-        return new(NormalizeStatus(result.Status, result.Success), result.ProviderReference, result.Error);
+        var status = NormalizeStatus(result.Status, result.Success);
+        if (!balances.PayoutBalanceIsAuthoritative && status is ("successful" or "pending"))
+        {
+            var cachedAccount = await _db.TenantPaymentAccounts
+                .FirstOrDefaultAsync(item => item.TenantId == tenantId
+                    && item.Provider == config.Provider.ToString().ToLowerInvariant(), ct);
+            if (cachedAccount is not null)
+            {
+                cachedAccount.PayoutBalance = Math.Max(0m, cachedAccount.PayoutBalance - amount);
+                if (cachedAccount.PayoutAvailableBalance is decimal available)
+                    cachedAccount.PayoutAvailableBalance = Math.Max(0m, available - amount);
+                cachedAccount.UpdatedAt = DateTimeOffset.UtcNow;
+                await _db.SaveChangesAsync(ct);
+            }
+        }
+        return new(status, result.ProviderReference, result.Error);
     }
 
     public async Task<SupplierPayoutStatusResult?> CheckAsync(

@@ -167,7 +167,8 @@ public record AccountBalances(
     decimal PayoutBalance,
     string PayoutCurrency,
     decimal? CollectionAvailableBalance = null,
-    decimal? PayoutAvailableBalance = null
+    decimal? PayoutAvailableBalance = null,
+    bool PayoutBalanceIsAuthoritative = true
 );
 
 /// <summary>

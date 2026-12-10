@@ -5,10 +5,12 @@ using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
 using HospitalitySaaS.Infrastructure.Tenancy;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace HospitalitySaaS.Application.Finance;
 
-public sealed record FinancePlanningResult<T>(bool Success, string? Error, T? Value = default, bool NotFound = false);
+public sealed record FinancePlanningResult<T>(
+    bool Success, string? Error, T? Value = default, bool NotFound = false, bool Conflict = false);
 
 public sealed record CreateFinanceBudgetRequest(
     Guid? VenueId,
@@ -549,7 +551,17 @@ public sealed class FinancePlanningService
             ? await _db.Database.BeginTransactionAsync(ct)
             : null;
         _db.FinanceBudgetVersions.Add(budget);
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            return Failure<FinanceBudgetSummary>(
+                "Another budget version was created for this venue and fiscal year at the same time. Refresh the budget list and try again.",
+                conflict: true);
+        }
         if (basedOn is not null)
         {
             var baseLines = await _db.FinanceBudgetLines.AsNoTracking()
@@ -1705,8 +1717,9 @@ public sealed class FinancePlanningService
             CreatedAt = createdAt
         };
 
-    private static FinancePlanningResult<T> Failure<T>(string error, bool notFound = false) =>
-        new(false, error, default, notFound);
+    private static FinancePlanningResult<T> Failure<T>(
+        string error, bool notFound = false, bool conflict = false) =>
+        new(false, error, default, notFound, conflict);
 
     private sealed record PlanningTrustPeriod(
         DateOnly PeriodStart,

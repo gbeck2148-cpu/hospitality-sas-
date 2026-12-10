@@ -475,7 +475,10 @@ public class TenantPaymentAccountsService
         var balances = await gateway.GetAccountBalancesAsync(ct);
         if (balances is null)
             return (false, $"Could not verify the current {provider} balances. Sync balances and try again.", null);
-        var availablePayoutBalance = balances.PayoutAvailableBalance ?? balances.PayoutBalance;
+        var availablePayoutBalance = balances.PayoutAvailableBalance
+            ?? (balances.PayoutBalanceIsAuthoritative
+                ? balances.PayoutBalance
+                : account?.PayoutAvailableBalance ?? account?.PayoutBalance ?? 0m);
         if (availablePayoutBalance < request.Amount)
             return (false, gateway.SupportsInternalTransfers && gatewayConfig.ConfigurationPurpose == "collection"
                 ? $"Insufficient payout balance. Available: {availablePayoutBalance:0.00} {balances.PayoutCurrency}. Transfer funds from Collection to Payout first."
@@ -539,7 +542,15 @@ public class TenantPaymentAccountsService
             payout.CompletedAt = payout.UpdatedAt;
         var balancesAfterPayout = await gateway.GetAccountBalancesAsync(ct);
         if (gatewayConfig.ConfigurationPurpose == "collection" && account is not null && balancesAfterPayout is not null)
+        {
             UpdateAccountBalances(account, balancesAfterPayout);
+            if (!balancesAfterPayout.PayoutBalanceIsAuthoritative && payout.Status == "successful")
+            {
+                account.PayoutBalance = Math.Max(0m, account.PayoutBalance - payout.Amount);
+                if (account.PayoutAvailableBalance is decimal availablePayout)
+                    account.PayoutAvailableBalance = Math.Max(0m, availablePayout - payout.Amount);
+            }
+        }
         await _db.SaveChangesAsync(ct);
         var isSalaryPayout = payout.BeneficiaryId.HasValue
             && await _db.TenantPaymentBeneficiaries.AsNoTracking().AnyAsync(
@@ -809,7 +820,7 @@ public class TenantPaymentAccountsService
                 CollectionAvailableBalance = balances.CollectionAvailableBalance,
                 CollectionCurrency = balances.CollectionCurrency,
                 PayoutAccountId = balances.PayoutAccountId,
-                PayoutBalance = balances.PayoutBalance,
+                PayoutBalance = balances.PayoutBalanceIsAuthoritative ? balances.PayoutBalance : 0m,
                 PayoutAvailableBalance = balances.PayoutAvailableBalance,
                 PayoutCurrency = balances.PayoutCurrency,
                 LastSyncedAt = DateTimeOffset.UtcNow,
@@ -820,14 +831,7 @@ public class TenantPaymentAccountsService
         }
         else
         {
-            account.CollectionAccountId = balances.CollectionAccountId;
-            account.CollectionBalance = balances.CollectionBalance;
-            account.CollectionAvailableBalance = balances.CollectionAvailableBalance;
-            account.CollectionCurrency = balances.CollectionCurrency;
-            account.PayoutAccountId = balances.PayoutAccountId;
-            account.PayoutBalance = balances.PayoutBalance;
-            account.PayoutAvailableBalance = balances.PayoutAvailableBalance;
-            account.PayoutCurrency = balances.PayoutCurrency;
+            UpdateAccountBalances(account, balances);
             account.LastSyncedAt = DateTimeOffset.UtcNow;
             account.UpdatedAt = DateTimeOffset.UtcNow;
         }
@@ -914,12 +918,18 @@ public class TenantPaymentAccountsService
                     : null);
             account.CollectionCurrency = balancesAfter?.CollectionCurrency ?? balancesBefore.CollectionCurrency;
             account.PayoutAccountId = balancesAfter?.PayoutAccountId ?? balancesBefore.PayoutAccountId;
-            account.PayoutBalance = balancesAfter?.PayoutBalance ?? balancesBefore.PayoutBalance + request.Amount;
-            account.PayoutAvailableBalance = balancesAfter?.PayoutAvailableBalance
-                ?? (balancesBefore.PayoutAvailableBalance is decimal availablePayout
-                    ? availablePayout + request.Amount
-                    : null);
-            account.PayoutCurrency = balancesAfter?.PayoutCurrency ?? balancesBefore.PayoutCurrency;
+            if (balancesAfter?.PayoutBalanceIsAuthoritative == true)
+            {
+                account.PayoutBalance = balancesAfter.PayoutBalance;
+                account.PayoutAvailableBalance = balancesAfter.PayoutAvailableBalance;
+                account.PayoutCurrency = balancesAfter.PayoutCurrency;
+            }
+            else if (!balancesBefore.PayoutBalanceIsAuthoritative)
+            {
+                account.PayoutBalance += request.Amount;
+                if (account.PayoutAvailableBalance is decimal availablePayout)
+                    account.PayoutAvailableBalance = availablePayout + request.Amount;
+            }
             account.LastSyncedAt = DateTimeOffset.UtcNow;
             account.UpdatedAt = DateTimeOffset.UtcNow;
         }
@@ -989,7 +999,15 @@ public class TenantPaymentAccountsService
         var balances = await gateway.GetAccountBalancesAsync(ct);
         if (balances is null)
             return $"Could not verify the current {config.Provider} payout balance. Sync balances and try again.";
-        var availablePayoutBalance = balances.PayoutAvailableBalance ?? balances.PayoutBalance;
+        var cachedAccount = config.ConfigurationPurpose == "collection"
+            ? await _db.TenantPaymentAccounts.AsNoTracking()
+                .FirstOrDefaultAsync(item => item.TenantId == tenantId
+                    && item.Provider == config.Provider.ToString().ToLowerInvariant(), ct)
+            : null;
+        var availablePayoutBalance = balances.PayoutAvailableBalance
+            ?? (balances.PayoutBalanceIsAuthoritative
+                ? balances.PayoutBalance
+                : cachedAccount?.PayoutAvailableBalance ?? cachedAccount?.PayoutBalance ?? 0m);
         if (availablePayoutBalance < amount)
             return $"Insufficient {config.Provider} payout balance. Required: {amount}, Available: {availablePayoutBalance}.";
 
@@ -1113,10 +1131,13 @@ public class TenantPaymentAccountsService
         account.CollectionBalance = balances.CollectionBalance;
         account.CollectionAvailableBalance = balances.CollectionAvailableBalance;
         account.CollectionCurrency = balances.CollectionCurrency;
-        account.PayoutAccountId = balances.PayoutAccountId;
-        account.PayoutBalance = balances.PayoutBalance;
-        account.PayoutAvailableBalance = balances.PayoutAvailableBalance;
-        account.PayoutCurrency = balances.PayoutCurrency;
+        if (balances.PayoutBalanceIsAuthoritative)
+        {
+            account.PayoutAccountId = balances.PayoutAccountId;
+            account.PayoutBalance = balances.PayoutBalance;
+            account.PayoutAvailableBalance = balances.PayoutAvailableBalance;
+            account.PayoutCurrency = balances.PayoutCurrency;
+        }
         account.LastSyncedAt = DateTimeOffset.UtcNow;
         account.UpdatedAt = DateTimeOffset.UtcNow;
     }

@@ -214,9 +214,11 @@ public sealed class FinancePlanningController : ControllerBase
     {
         if (result.Success)
             return Ok(result.Value);
-        return result.NotFound
-            ? NotFound(new { error = result.Error })
-            : Conflict(new { error = result.Error });
+        if (result.NotFound)
+            return NotFound(new { error = result.Error });
+        if (result.Conflict)
+            return Conflict(new { error = result.Error });
+        return BadRequest(new { error = result.Error });
     }
 
     private Guid CurrentActorId()

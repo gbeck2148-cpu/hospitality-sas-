@@ -475,7 +475,7 @@ public sealed class EganowPaymentGateway : IPaymentGateway
         {
             using var response = await SendAuthenticatedAsync(
                 HttpMethod.Get,
-                "api/transactions/get-balances",
+                "api/transactions/collection/get-balance",
                 new Credentials(_config.ApiUsername, _config.ApiPassword, _config.XAuth),
                 null,
                 ct);
@@ -485,25 +485,20 @@ public sealed class EganowPaymentGateway : IPaymentGateway
             var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
             if (GetBoolean(body, "isSuccess") == false)
                 return null;
-            var collection = GetObject(body, "collection");
-            var payout = GetObject(body, "payout");
-            var collectionBalance = GetDecimal(body, "collectionCurrentBalance", "currentCollectionBalance", "collectionBalance")
-                ?? GetDecimal(collection, "currentBalance", "balance")
-                ?? 0m;
-            var payoutBalance = GetDecimal(body, "payoutCurrentBalance", "currentPayoutBalance", "payoutBalance")
-                ?? GetDecimal(payout, "currentBalance", "balance")
-                ?? 0m;
+            var collectionBalance = GetDecimal(body, "balance");
+            if (collectionBalance is null)
+                return null;
+
             return new AccountBalances(
-                GetString(collection, "accountId", "accountNo"),
-                collectionBalance,
-                GetString(body, "collectionCurrency") ?? GetString(collection, "currency") ?? "GHS",
-                GetString(payout, "accountId", "accountNo"),
-                payoutBalance,
-                GetString(body, "payoutCurrency") ?? GetString(payout, "currency") ?? "GHS",
-                GetDecimal(body, "collectionAvailableBalance", "availableCollectionBalance")
-                    ?? GetDecimal(collection, "availableBalance"),
-                GetDecimal(body, "payoutAvailableBalance", "availablePayoutBalance")
-                    ?? GetDecimal(payout, "availableBalance"));
+                null,
+                collectionBalance.Value,
+                "GHS",
+                null,
+                0m,
+                "GHS",
+                collectionBalance.Value,
+                null,
+                PayoutBalanceIsAuthoritative: false);
         }
         catch (HttpRequestException)
         {
@@ -550,6 +545,8 @@ public sealed class EganowPaymentGateway : IPaymentGateway
             return InternalTransferResult.Failed("Eganow returned an invalid internal-transfer response.");
         }
     }
+
+    public bool SupportsInternalTransfers => true;
 
     private async Task<string?> TryEnquireMobileMoneyAccountNameAsync(
         string partnerCode, string accountNumber, Credentials credentials, CancellationToken ct)
