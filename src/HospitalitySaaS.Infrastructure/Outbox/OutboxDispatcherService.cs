@@ -48,6 +48,10 @@ namespace HospitalitySaaS.Infrastructure.Outbox;
 /// from, it doesn't introduce a new kind of risk. A receiver that
 /// needs true idempotency should dedupe on OutboxEvent.Id (webhook
 /// payloads include it — see WebhookOutboxEventSender).
+///
+/// Workers claim rows atomically with SKIP LOCKED and a five-minute
+/// lease. Each event gets its own DI scope so bounded parallel dispatch
+/// never shares a scoped DbContext across concurrent operations.
 /// </summary>
 public class OutboxDispatcherService : BackgroundService
 {
@@ -56,7 +60,8 @@ public class OutboxDispatcherService : BackgroundService
 
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
     private const int MaxRetries = 5;
-    private const int BatchSize = 50;
+    private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(5);
+    private const int MaxConcurrency = 4;
 
     public OutboxDispatcherService(IServiceScopeFactory scopeFactory, ILogger<OutboxDispatcherService> logger)
     {
@@ -72,6 +77,10 @@ public class OutboxDispatcherService : BackgroundService
             {
                 await ProcessBatchAsync(stoppingToken);
             }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
             catch (Exception ex)
             {
                 // A batch-level failure (e.g. DB connection drop) should
@@ -86,54 +95,101 @@ public class OutboxDispatcherService : BackgroundService
 
     private async Task ProcessBatchAsync(CancellationToken ct)
     {
-        using var scope = _scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<OutboxDbContext>();
-        // Resolved per-batch, from the same scope as OutboxDbContext,
-        // NOT in this class's own (singleton) constructor — see class
-        // doc comment. WebhookOutboxEventSender depends on the scoped
-        // OutboxDbContext; capturing it at singleton construction time
-        // would either throw (if scope validation is on) or silently
-        // pin one DbContext instance for the app's entire lifetime
-        // (if it's off) — both wrong. Resolving it fresh here means
-        // every sender gets a DbContext instance that lives exactly as
-        // long as this one batch.
-        var senders = scope.ServiceProvider.GetServices<IOutboxEventSender>();
+        var claimToken = Guid.NewGuid();
+        List<OutboxEvent> batch;
 
-        var batch = await db.OutboxEvents
-            .Where(e => e.ProcessedAt == null && e.DeadLetteredAt == null)
-            .OrderBy(e => e.CreatedAt)
-            .Take(BatchSize)
-            .ToListAsync(ct);
-
-        foreach (var evt in batch)
+        using (var scope = _scopeFactory.CreateScope())
         {
-            try
-            {
-                foreach (var sender in senders)
-                    await sender.SendAsync(evt, ct);
-                evt.ProcessedAt = DateTimeOffset.UtcNow;
-            }
-            catch (Exception ex)
-            {
-                evt.RetryCount++;
-                evt.LastError = ex.Message;
-
-                if (evt.RetryCount >= MaxRetries)
-                {
-                    evt.DeadLetteredAt = DateTimeOffset.UtcNow;
-                    _logger.LogError(ex, "Outbox event {EventId} ({EventType}) dead-lettered after {Retries} retries",
-                        evt.Id, evt.EventType, evt.RetryCount);
-                }
-                else
-                {
-                    _logger.LogWarning(ex, "Outbox event {EventId} ({EventType}) failed, retry {Retry}/{Max}",
-                        evt.Id, evt.EventType, evt.RetryCount, MaxRetries);
-                }
-            }
+            var db = scope.ServiceProvider.GetRequiredService<OutboxDbContext>();
+            batch = await db.OutboxEvents
+                .FromSqlInterpolated($"""
+                    WITH candidates AS (
+                        SELECT id
+                        FROM outbox_events
+                        WHERE processed_at IS NULL
+                          AND dead_lettered_at IS NULL
+                          AND (claim_expires_at IS NULL OR claim_expires_at < NOW())
+                        ORDER BY created_at, id
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT {MaxConcurrency}
+                    )
+                    UPDATE outbox_events AS target
+                    SET claim_token = {claimToken},
+                        claim_expires_at = NOW() + {ClaimLease}
+                    FROM candidates
+                    WHERE target.id = candidates.id
+                    RETURNING target.*
+                    """)
+                .AsNoTracking()
+                .ToListAsync(ct);
         }
 
-        if (batch.Count > 0)
-            await db.SaveChangesAsync(ct);
+        await Parallel.ForEachAsync(
+            batch,
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = MaxConcurrency,
+                CancellationToken = ct
+            },
+            async (evt, token) => await ProcessEventAsync(evt, claimToken, token));
+    }
+
+    private async Task ProcessEventAsync(OutboxEvent evt, Guid claimToken, CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OutboxDbContext>();
+        var senders = scope.ServiceProvider.GetServices<IOutboxEventSender>();
+
+        try
+        {
+            foreach (var sender in senders)
+                await sender.SendAsync(evt, ct);
+
+            var updated = await db.OutboxEvents
+                .Where(e => e.Id == evt.Id && e.ClaimToken == claimToken &&
+                            e.ProcessedAt == null && e.DeadLetteredAt == null)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(e => e.ProcessedAt, DateTimeOffset.UtcNow)
+                    .SetProperty(e => e.ClaimToken, (Guid?)null)
+                    .SetProperty(e => e.ClaimExpiresAt, (DateTimeOffset?)null), ct);
+
+            if (updated == 0)
+                _logger.LogWarning("Outbox event {EventId} completed after its claim expired or was replaced", evt.Id);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            var retryCount = evt.RetryCount + 1;
+            var deadLettered = retryCount >= MaxRetries;
+            var now = DateTimeOffset.UtcNow;
+            var updated = await db.OutboxEvents
+                .Where(e => e.Id == evt.Id && e.ClaimToken == claimToken &&
+                            e.ProcessedAt == null && e.DeadLetteredAt == null)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(e => e.RetryCount, retryCount)
+                    .SetProperty(e => e.LastError, ex.Message)
+                    .SetProperty(e => e.DeadLetteredAt, deadLettered ? now : (DateTimeOffset?)null)
+                    .SetProperty(e => e.ClaimToken, (Guid?)null)
+                    .SetProperty(e => e.ClaimExpiresAt, (DateTimeOffset?)null), ct);
+
+            if (updated == 0)
+            {
+                _logger.LogWarning(ex, "Outbox event {EventId} failed after its claim expired or was replaced", evt.Id);
+            }
+            else if (deadLettered)
+            {
+                _logger.LogError(ex, "Outbox event {EventId} ({EventType}) dead-lettered after {Retries} retries",
+                    evt.Id, evt.EventType, retryCount);
+            }
+            else
+            {
+                _logger.LogWarning(ex, "Outbox event {EventId} ({EventType}) failed, retry {Retry}/{Max}",
+                    evt.Id, evt.EventType, retryCount, MaxRetries);
+            }
+        }
     }
 }
 

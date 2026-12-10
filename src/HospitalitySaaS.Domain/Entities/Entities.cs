@@ -249,4 +249,6 @@ public class OutboxEvent : IMustHaveTenant
     public DateTimeOffset? DeadLetteredAt { get; set; }
     public string? LastError { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    public Guid? ClaimToken { get; set; }
+    public DateTimeOffset? ClaimExpiresAt { get; set; }
 }

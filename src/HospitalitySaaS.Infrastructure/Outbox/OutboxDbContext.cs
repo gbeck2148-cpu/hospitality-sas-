@@ -53,6 +53,8 @@ public class OutboxDbContext : DbContext
             entity.Property(e => e.DeadLetteredAt).HasColumnName("dead_lettered_at");
             entity.Property(e => e.LastError).HasColumnName("last_error");
             entity.Property(e => e.CreatedAt).HasColumnName("created_at");
+            entity.Property(e => e.ClaimToken).HasColumnName("claim_token");
+            entity.Property(e => e.ClaimExpiresAt).HasColumnName("claim_expires_at");
         });
 
         modelBuilder.Entity<FileUpload>(entity =>
