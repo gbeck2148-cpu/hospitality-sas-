@@ -969,6 +969,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<CustomerMessageCampaign>().HasAlternateKey(c => new { c.TenantId, c.Id });
         modelBuilder.Entity<CustomerMessageDelivery>().HasIndex(d => new { d.CampaignId, d.Channel, d.Destination }).IsUnique();
         modelBuilder.Entity<InAppNotification>().ToTable("in_app_notifications");
+        modelBuilder.Entity<InAppNotification>().Property(notification => notification.DataJson).HasColumnType("jsonb");
         modelBuilder.Entity<PushDeliveryAttempt>().ToTable("push_delivery_attempts");
         modelBuilder.Entity<NotificationTemplate>(entity =>
         {
