@@ -9,6 +9,9 @@ import { useApi } from '../../hooks/useApi';
 import { LoadingSpinner, ErrorBanner, EmptyState, VenueSelector } from '../../components/shared';
 import { Modal } from '../venues/VenuesPage';
 import { useAuth } from '../../hooks/useAuth';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { IncentiveEligibilityFields } from '../../components/incentives/IncentiveEligibilityFields';
+import { incentiveEligibilitiesApi } from '../../lib/services';
 
 const statusBadge: Record<string, string> = {
   PaymentPending: 'bg-amber-100 text-amber-800',
@@ -24,6 +27,7 @@ function localDateTimeValue(value: string) {
 }
 
 export function ReservationsPage() {
+  const { hasModule } = useEntitlements();
   const { user } = useAuth();
   const canManageAvailabilitySettings = user?.role === 'Owner' || user?.role === 'Manager';
   const [venueId, setVenueId] = useState('');
@@ -105,6 +109,9 @@ export function ReservationsPage() {
   const [packageItemForm, setPackageItemForm] = useState<Record<string, {
     included: boolean; quantity: string; quantityBasis: 'PerGuest' | 'PerBooking';
   }>>({});
+  const [packageIncentiveSelection, setPackageIncentiveSelection] = useState({
+    promotionIds: [] as string[], loyaltyProgramIds: [] as string[], acceptGiftCards: false,
+  });
   const [editingPackageId, setEditingPackageId] = useState<string | null>(null);
   const [packageFormSelection, setPackageFormSelection] = useState('');
   const [showPackageForm, setShowPackageForm] = useState(false);
@@ -222,6 +229,7 @@ export function ReservationsPage() {
     setPackageItemForm(Object.fromEntries((menuItems ?? []).map(item => [
       item.id, { included: false, quantity: '1', quantityBasis: 'PerGuest' as const },
     ])));
+    setPackageIncentiveSelection({ promotionIds: [], loyaltyProgramIds: [], acceptGiftCards: false });
   };
 
   const editPackage = (item: ReservationServicePackageDto) => {
@@ -231,6 +239,7 @@ export function ReservationsPage() {
       name: item.name, description: item.description ?? '', price: String(item.price),
       pricingBasis: item.pricingBasis, currencyCode: item.currencyCode, isActive: item.isActive,
     });
+    setPackageIncentiveSelection({ promotionIds: [], loyaltyProgramIds: [], acceptGiftCards: false });
     setPackageItemForm(Object.fromEntries((menuItems ?? []).map(menuItem => {
       const includedItem = item.items.find(packageItem => packageItem.menuItemId === menuItem.id);
       return [menuItem.id, {
@@ -246,7 +255,7 @@ export function ReservationsPage() {
     setSavingPackage(true);
     setFormError(null);
     try {
-      await reservationsApi.savePackage(venueId, {
+      const savedPackage = await reservationsApi.savePackage(venueId, {
         id: editingPackageId ?? undefined,
         venueId,
         name: packageForm.name.trim(),
@@ -263,6 +272,11 @@ export function ReservationsPage() {
             quantityBasis: value.quantityBasis,
           })),
       });
+      if (hasModule('crm_loyalty_giftcards')) {
+        await incentiveEligibilitiesApi.save({
+          targetType: 'ReservationPackage', targetId: savedPackage.id, ...packageIncentiveSelection,
+        });
+      }
       await refreshPackages();
       resetPackageForm();
       setSuccessMsg('Reservation package saved.');
@@ -545,6 +559,9 @@ export function ReservationsPage() {
               <label className="block text-xs text-gray-600">Description
                 <textarea value={packageForm.description} onChange={event => setPackageForm({ ...packageForm, description: event.target.value })} className="input-field mt-1" rows={2} />
               </label>
+              <IncentiveEligibilityFields venueId={venueId} targetType="ReservationPackage"
+                targetId={editingPackageId ?? undefined} value={packageIncentiveSelection}
+                onChange={setPackageIncentiveSelection} />
               <label className="flex items-center gap-2 text-sm text-gray-700">
                 <input type="checkbox" checked={packageForm.isActive} onChange={event => setPackageForm({ ...packageForm, isActive: event.target.checked })} />
                 Available for new reservations

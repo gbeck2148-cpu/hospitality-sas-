@@ -1464,6 +1464,27 @@ export const promotionsApi = {
     api.post<{ discountAmount: number }>(`/promotions/redeem?orderId=${encodeURIComponent(orderId)}`, { code }),
 };
 
+export interface IncentiveOptionDto { id: string; name: string; type: 'Promotion' | 'LoyaltyProgram'; details: string | null; }
+export interface IncentiveOptionsDto {
+  promotions: IncentiveOptionDto[];
+  loyaltyPrograms: IncentiveOptionDto[];
+  giftCardsAvailable: boolean;
+}
+export interface IncentiveEligibilityDto {
+  targetType: 'MenuItem' | 'ReservationPackage' | 'TourismPackage';
+  targetId: string;
+  promotionIds: string[];
+  loyaltyProgramIds: string[];
+  acceptGiftCards: boolean;
+}
+export const incentiveEligibilitiesApi = {
+  options: (venueId?: string) => api.get<IncentiveOptionsDto>('/incentive-eligibilities/options', stripUndefined({ venueId })),
+  get: (targetType: IncentiveEligibilityDto['targetType'], targetId: string) =>
+    api.get<IncentiveEligibilityDto>('/incentive-eligibilities', { targetType, targetId }),
+  save: (data: IncentiveEligibilityDto) =>
+    api.put<IncentiveEligibilityDto>('/incentive-eligibilities', data),
+};
+
 // ─── Payments ──────────────────────────────────────────────────────
 export const paymentsApi = {
   collectionOptions: () =>
@@ -2136,8 +2157,9 @@ export const loyaltyApi = {
   earnPoints: (accountId: string, orderTotal: number, orderId?: string) =>
     api.post<{ pointsEarned: number; newBalance: number }>(`/loyalty/accounts/${accountId}/earn`, { orderTotal, orderId }),
 
-  redeemPoints: (accountId: string) =>
-    api.post<{ pointsRedeemed: number; newBalance: number; rewardAmount: number }>(`/loyalty/accounts/${accountId}/redeem`),
+  redeemPoints: (accountId: string, orderId?: string) =>
+    api.post<{ pointsRedeemed: number; newBalance: number; rewardAmount: number }>(
+      `/loyalty/accounts/${accountId}/redeem`, { orderId }),
 
   listTransactions: (accountId: string) =>
     api.get<LoyaltyTransactionDto[]>(`/loyalty/accounts/${accountId}/transactions`),

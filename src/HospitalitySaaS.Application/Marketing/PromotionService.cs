@@ -54,11 +54,41 @@ public class PromotionService
         if (promotion.MaxRedemptions is not null && promotion.RedemptionCount >= promotion.MaxRedemptions)
             return new PromotionRedeemResult(false, "This promo code has reached its redemption limit.", null);
 
+        var eligibleItems = await _db.IncentiveEligibilities.AsNoTracking()
+            .Where(item => item.TenantId == promotion.TenantId
+                && item.TargetType == "MenuItem"
+                && item.IncentiveType == "Promotion"
+                && item.IncentiveId == promotion.Id)
+            .Select(item => item.TargetId)
+            .ToListAsync(ct);
+        var orderItemIds = await _db.OrderLineItems.AsNoTracking()
+            .Where(line => line.OrderId == orderId && !line.IsVoided)
+            .Select(line => line.MenuItemId)
+            .Distinct()
+            .ToListAsync(ct);
+        var hasConfiguredOrderItems = await _db.IncentiveEligibilities.AsNoTracking()
+            .AnyAsync(item => item.TenantId == promotion.TenantId
+                && item.TargetType == "MenuItem" && item.IncentiveType == "Policy"
+                && orderItemIds.Contains(item.TargetId), ct);
+        decimal discountBase = order.Subtotal + order.Tax;
+        if (hasConfiguredOrderItems && eligibleItems.Count == 0)
+            return new PromotionRedeemResult(false, "This promotion is not available for POS orders.", null);
+        if (eligibleItems.Count > 0)
+        {
+            var eligibleLines = await _db.OrderLineItems.AsNoTracking()
+                .Where(line => line.OrderId == orderId && !line.IsVoided
+                    && eligibleItems.Contains(line.MenuItemId))
+                .Select(line => new { line.LineTotal, line.TaxAmount })
+                .ToListAsync(ct);
+            if (eligibleLines.Count == 0)
+                return new PromotionRedeemResult(false, "This promotion is not eligible for the items in this order.", null);
+            discountBase = eligibleLines.Sum(line => line.LineTotal + line.TaxAmount);
+        }
+
         var alreadyRedeemed = await _db.Set<PromotionRedemption>().AsNoTracking().AnyAsync(r => r.OrderId == orderId, ct);
         if (alreadyRedeemed)
             return new PromotionRedeemResult(false, "A promo code has already been redeemed on this order.", null);
 
-        var discountBase = order.Subtotal + order.Tax;
         var discountAmount = promotion.DiscountType == PromotionDiscountType.Percent
             ? Math.Round(discountBase * promotion.DiscountValue / 100m, 2)
             : promotion.DiscountValue;

@@ -5,8 +5,12 @@ import { Modal } from '../venues/VenuesPage';
 import { menuCategoriesApi, menuItemsApi, type MenuCategoryDto, type MenuItemDto } from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
 import { LoadingSpinner, ErrorBanner, EmptyState, VenueSelector } from '../../components/shared';
+import { IncentiveEligibilityFields } from '../../components/incentives/IncentiveEligibilityFields';
+import { incentiveEligibilitiesApi } from '../../lib/services';
+import { useEntitlements } from '../../hooks/useEntitlements';
 
 export function MenuItemsPage() {
+  const { hasModule } = useEntitlements();
   const [venueId, setVenueId] = useState('');
   const { data: items, loading, error, refresh } = useApi(
     () => menuItemsApi.list({ venueId: venueId || undefined }),
@@ -28,6 +32,9 @@ export function MenuItemsPage() {
   const [editItem, setEditItem] = useState<MenuItemDto | null>(null);
   const [editForm, setEditForm] = useState({ name: '', sku: '', category: '', menuCategoryId: '', price: '', description: '' });
   const [editPhoto, setEditPhoto] = useState<File | null>(null);
+  const [incentiveSelection, setIncentiveSelection] = useState({
+    promotionIds: [] as string[], loyaltyProgramIds: [] as string[], acceptGiftCards: false,
+  });
 
   const categories = ['all', ...new Set((items ?? []).map(i => i.category).filter(Boolean) as string[])];
   const filtered = (items ?? []).filter(i => {
@@ -65,6 +72,9 @@ export function MenuItemsPage() {
         price, description: newItem.description || undefined,
         sku: newItem.sku.trim() || undefined,
       });
+      if (hasModule('crm_loyalty_giftcards')) {
+        await incentiveEligibilitiesApi.save({ targetType: 'MenuItem', targetId: created.id, ...incentiveSelection });
+      }
       if (newPhoto) {
         try {
           await menuItemsApi.uploadPhoto(created.id, newPhoto);
@@ -80,6 +90,7 @@ export function MenuItemsPage() {
       setShowModal(false);
       setNewPhoto(null);
       setNewItem({ name: '', sku: '', category: '', menuCategoryId: '', price: '', description: '' });
+      setIncentiveSelection({ promotionIds: [], loyaltyProgramIds: [], acceptGiftCards: false });
       setSuccessMsg('Menu item created');
       setTimeout(() => setSuccessMsg(null), 3000);
       refresh();
@@ -107,6 +118,9 @@ export function MenuItemsPage() {
         price, description: editForm.description || undefined,
         sku: editForm.sku.trim() || undefined, clearSku: !editForm.sku.trim(),
       });
+      if (hasModule('crm_loyalty_giftcards')) {
+        await incentiveEligibilitiesApi.save({ targetType: 'MenuItem', targetId: editItem.id, ...incentiveSelection });
+      }
       if (editPhoto) {
         try {
           await menuItemsApi.uploadPhoto(editItem.id, editPhoto);
@@ -166,7 +180,7 @@ export function MenuItemsPage() {
             {categories.map(c => <option key={c} value={c}>{c === 'all' ? 'All Categories' : c}</option>)}
           </select>
         </div>
-        <button onClick={() => setShowModal(true)} className="btn-primary"><Plus size={18} className="mr-2" /> Add Item</button>
+        <button onClick={() => { setIncentiveSelection({ promotionIds: [], loyaltyProgramIds: [], acceptGiftCards: false }); setShowModal(true); }} className="btn-primary"><Plus size={18} className="mr-2" /> Add Item</button>
       </div>
 
       {filtered.length === 0 ? (
@@ -195,7 +209,7 @@ export function MenuItemsPage() {
                     : item.price.toFixed(2)}
                 </span>
                 <div className="flex gap-1">
-                  <button onClick={() => { setEditItem(item); setEditPhoto(null); setEditForm({ name: item.name, sku: item.sku ?? '', category: item.category ?? '', menuCategoryId: item.menuCategoryId ?? '', price: String(item.price), description: item.description ?? '' }); setFormError(null); }} className="btn-ghost text-xs py-1 flex items-center gap-0.5"><Edit2 size={10} /> Edit</button>
+                  <button onClick={() => { setEditItem(item); setEditPhoto(null); setEditForm({ name: item.name, sku: item.sku ?? '', category: item.category ?? '', menuCategoryId: item.menuCategoryId ?? '', price: String(item.price), description: item.description ?? '' }); setIncentiveSelection({ promotionIds: [], loyaltyProgramIds: [], acceptGiftCards: false }); setFormError(null); }} className="btn-ghost text-xs py-1 flex items-center gap-0.5"><Edit2 size={10} /> Edit</button>
                   <button onClick={() => handleDeactivate(item)} aria-label={`Deactivate ${item.name}`} className="btn-ghost text-xs py-1 text-red-600 flex items-center gap-0.5"><Trash2 size={10} aria-hidden="true" /></button>
                 </div>
               </div>
@@ -217,6 +231,7 @@ export function MenuItemsPage() {
             </div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Legacy category text (optional)<input value={newItem.category} onChange={e => setNewItem({ ...newItem, category: e.target.value })} className="input-field" placeholder="Existing free-text classification" /></label></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Description<textarea value={newItem.description} onChange={e => setNewItem({ ...newItem, description: e.target.value })} className="input-field" rows={2} /></label></div>
+            <IncentiveEligibilityFields venueId={venueId} targetType="MenuItem" value={incentiveSelection} onChange={setIncentiveSelection} />
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Menu photo<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => setNewPhoto(e.target.files?.[0] ?? null)} className="input-field" /></label>{newPhoto && <p className="mt-1 text-xs text-gray-500">{newPhoto.name}</p>}</div>
             <div className="flex justify-end gap-3 pt-2"><button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button><button onClick={handleCreate} disabled={creating} className="btn-primary">{creating ? 'Creating...' : 'Create Item'}</button></div>
           </div>
@@ -235,6 +250,7 @@ export function MenuItemsPage() {
             </div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Legacy category text (optional)<input value={editForm.category} onChange={e => setEditForm({ ...editForm, category: e.target.value })} className="input-field" /></label></div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Description<textarea value={editForm.description} onChange={e => setEditForm({ ...editForm, description: e.target.value })} className="input-field" rows={2} /></label></div>
+            <IncentiveEligibilityFields venueId={venueId} targetType="MenuItem" targetId={editItem.id} value={incentiveSelection} onChange={setIncentiveSelection} />
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1.5">Menu photo
               <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => setEditPhoto(e.target.files?.[0] ?? null)} className="input-field" /></label>

@@ -3,6 +3,9 @@ import { Compass, Plus } from 'lucide-react';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../../components/shared';
 import { useApi } from '../../hooks/useApi';
 import { useMyPermissions } from '../../hooks/useMyPermissions';
+import { useEntitlements } from '../../hooks/useEntitlements';
+import { IncentiveEligibilityFields } from '../../components/incentives/IncentiveEligibilityFields';
+import { incentiveEligibilitiesApi } from '../../lib/services';
 import {
   tourismApi,
   type TourismDestinationDto,
@@ -28,6 +31,7 @@ const initialPackageDraft: PackageDraft = {
 
 export function TourismPackagesPanel() {
   const { canAccessAction } = useMyPermissions();
+  const { hasModule } = useEntitlements();
   const canListPackages = canAccessAction('Tourism', 'ListPackages');
   const canCreatePackages = canAccessAction('Tourism', 'SavePackage', 'POST');
   const canListDestinations = canAccessAction('Tourism', 'ListDestinations');
@@ -40,6 +44,9 @@ export function TourismPackagesPanel() {
   const [packageSaving, setPackageSaving] = useState(false);
   const [packageError, setPackageError] = useState<string | null>(null);
   const [packageSuccess, setPackageSuccess] = useState<string | null>(null);
+  const [packageIncentiveSelection, setPackageIncentiveSelection] = useState({
+    promotionIds: [] as string[], loyaltyProgramIds: [] as string[], acceptGiftCards: false,
+  });
   const [showDestinationForm, setShowDestinationForm] = useState(false);
   const [destinationName, setDestinationName] = useState('');
   const [destinationCountryCode, setDestinationCountryCode] = useState('');
@@ -101,7 +108,7 @@ export function TourismPackagesPanel() {
 
     setPackageSaving(true);
     try {
-      await tourismApi.savePackage({
+      const savedPackage = await tourismApi.savePackage({
         destinationId: packageDraft.destinationId,
         code,
         name,
@@ -109,8 +116,14 @@ export function TourismPackagesPanel() {
         durationDays,
         currencyCode,
       });
+      if (hasModule('crm_loyalty_giftcards')) {
+        await incentiveEligibilitiesApi.save({
+          targetType: 'TourismPackage', targetId: savedPackage.id, ...packageIncentiveSelection,
+        });
+      }
       setShowPackageForm(false);
       setPackageDraft(current => ({ ...initialPackageDraft, destinationId: current.destinationId }));
+      setPackageIncentiveSelection({ promotionIds: [], loyaltyProgramIds: [], acceptGiftCards: false });
       setPackageSuccess(`Draft package "${name}" created.`);
       void packages.refresh();
     } catch (reason: unknown) {
@@ -394,6 +407,8 @@ export function TourismPackagesPanel() {
                 />
               </label>
             </div>
+            <IncentiveEligibilityFields targetType="TourismPackage" value={packageIncentiveSelection}
+              onChange={setPackageIncentiveSelection} />
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" className="btn-secondary" onClick={() => setShowPackageForm(false)} disabled={packageSaving}>Cancel</button>
               <button type="submit" className="btn-primary" disabled={packageSaving || destinations.loading || destinationOptions.length === 0}>

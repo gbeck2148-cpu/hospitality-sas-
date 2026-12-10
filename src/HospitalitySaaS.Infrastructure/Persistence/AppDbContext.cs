@@ -256,6 +256,7 @@ public class AppDbContext : DbContext
     public DbSet<LoyaltyTransaction> LoyaltyTransactions => Set<LoyaltyTransaction>();
     public DbSet<GiftCard> GiftCards => Set<GiftCard>();
     public DbSet<GiftCardTransaction> GiftCardTransactions => Set<GiftCardTransaction>();
+    public DbSet<IncentiveEligibility> IncentiveEligibilities => Set<IncentiveEligibility>();
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<PurchaseOrderLine> PurchaseOrderLines => Set<PurchaseOrderLine>();
@@ -2429,6 +2430,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<LoyaltyTransaction>().Property(t => t.Type).HasConversion<string>();
         modelBuilder.Entity<GiftCard>().Property(g => g.Status).HasConversion<string>();
         modelBuilder.Entity<GiftCardTransaction>().Property(t => t.Type).HasConversion<string>();
+        modelBuilder.Entity<IncentiveEligibility>().ToTable("incentive_eligibilities")
+            .HasIndex(item => new { item.TenantId, item.TargetType, item.TargetId, item.IncentiveType, item.IncentiveId })
+            .IsUnique();
         modelBuilder.Entity<PurchaseOrder>().Property(p => p.Status).HasConversion<string>();
         modelBuilder.Entity<Delivery>().Property(d => d.Status).HasConversion<string>();
         modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.Type)

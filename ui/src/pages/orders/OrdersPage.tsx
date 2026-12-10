@@ -1,10 +1,11 @@
 import { confirmAction, promptAction } from '../../components/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Search, X, Minus } from 'lucide-react';
-import { ordersApi, menuItemsApi, promotionsApi, staffApi, diningTablesApi, paymentsApi } from '../../lib/services';
+import { ordersApi, menuItemsApi, promotionsApi, staffApi, diningTablesApi, paymentsApi, giftCardsApi, loyaltyApi } from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
 import { LoadingSpinner, ErrorBanner, EmptyState, VenueSelector } from '../../components/shared';
 import { Modal } from '../venues/VenuesPage';
+import { useEntitlements } from '../../hooks/useEntitlements';
 import {
   isDraftItemizedSplitPlanValid,
   OrderSplitPlanBuilder,
@@ -167,6 +168,7 @@ const statusBadge: Record<string, string> = {
 const typeBadge: Record<string, string> = { DineIn: 'bg-[#e8eee5] text-[#17483a]', Pickup: 'bg-[#f7edc6] text-[#533f0c]', Delivery: 'bg-[#e3e8e2] text-[#37493e]' };
 
 export function OrdersPage() {
+  const { hasModule } = useEntitlements();
   const [venueId, setVenueId] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const { data: workflowOptions, loading: workflowOptionsLoading, error: workflowOptionsError, refresh: refreshWorkflowOptions } = useApi(
@@ -210,6 +212,8 @@ export function OrdersPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [promotionCode, setPromotionCode] = useState('');
+  const [giftCardCode, setGiftCardCode] = useState('');
+  const [loyaltyAccountId, setLoyaltyAccountId] = useState('');
   const [adjustmentType, setAdjustmentType] = useState<'promotion' | 'discount' | 'comp' | null>(null);
   const [tipAmount, setTipAmount] = useState('');
   const [discountAmount, setDiscountAmount] = useState('');
@@ -736,6 +740,45 @@ export function OrdersPage() {
     finally { setActionLoading(false); }
   };
 
+  const handleRedeemGiftCard = async () => {
+    if (!orderDetail || !giftCardCode.trim()) return;
+    setActionLoading(true);
+    setFormError(null);
+    setSuccessMsg(null);
+    try {
+      const result = await giftCardsApi.redeem(giftCardCode.trim(), orderDetail.total, orderDetail.id);
+      const updated = await ordersApi.get(orderDetail.id);
+      setOrderDetail(updated);
+      setGiftCardCode('');
+      setSuccessMsg(result.remainingBalance > 0
+        ? `Gift card applied. Remaining gift card balance: ${formatMoney(result.remainingBalance)}.`
+        : 'Gift card applied. The order is paid.');
+      refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not apply the gift card to this order.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRedeemLoyaltyReward = async () => {
+    if (!orderDetail || !loyaltyAccountId.trim()) return;
+    setActionLoading(true);
+    setFormError(null);
+    setSuccessMsg(null);
+    try {
+      const result = await loyaltyApi.redeemPoints(loyaltyAccountId.trim(), orderDetail.id);
+      setOrderDetail(await ordersApi.get(orderDetail.id));
+      setLoyaltyAccountId('');
+      setSuccessMsg(`Redeemed ${result.pointsRedeemed} loyalty points for a ${formatMoney(result.rewardAmount)} order reward.`);
+      refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not apply loyalty points to this order.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleAddLineToOrder = async () => {
     if (!orderDetail || !addMenuItemId) return;
     const qty = parseInt(addQty, 10) || 1;
@@ -967,6 +1010,30 @@ export function OrdersPage() {
                 <div className="flex justify-between"><span className="text-[#52645c]">Tip</span><span>{formatMoney(orderDetail.tipAmount)}</span></div>
                 <div className="flex justify-between border-t border-[#d8ded5] pt-2 text-base font-semibold text-[#173c32]"><span>Total</span><span className="tabular-nums">{formatMoney(orderDetail.total)}</span></div>
               </div>
+              {hasModule('crm_loyalty_giftcards') && orderDetail.paymentStatus !== 'Paid' && (
+                <section className="grid gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-semibold text-gray-900">Pay with a gift card</h4>
+                    <p className="text-xs text-gray-600">The card must cover the full remaining order total.</p>
+                    <div className="flex flex-wrap gap-2">
+                      <input className="input-field min-w-[160px] flex-1" value={giftCardCode}
+                        onChange={event => setGiftCardCode(event.target.value)} placeholder="Gift card code" aria-label="Gift card code" />
+                      <button type="button" className="btn-primary" disabled={actionLoading || !giftCardCode.trim()}
+                        onClick={() => void handleRedeemGiftCard()}>Apply</button>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-semibold text-gray-900">Redeem loyalty points</h4>
+                    <p className="text-xs text-gray-600">Enter the enrolled account ID. The configured reward is applied as the order discount.</p>
+                    <div className="flex flex-wrap gap-2">
+                      <input className="input-field min-w-[160px] flex-1" value={loyaltyAccountId}
+                        onChange={event => setLoyaltyAccountId(event.target.value)} placeholder="Loyalty account ID" aria-label="Loyalty account ID" />
+                      <button type="button" className="btn-primary" disabled={actionLoading || !loyaltyAccountId.trim()}
+                        onClick={() => void handleRedeemLoyaltyReward()}>Redeem</button>
+                    </div>
+                  </div>
+                </section>
+              )}
               {orderDetail.paymentStatus !== 'Paid' && orderDetail.discountReason && (
                 <p className="text-xs text-gray-500">A discount is already applied to this order{orderDetail.discountReason.startsWith('Promo:') ? ' (promotion redeemed)' : ''}.</p>
               )}

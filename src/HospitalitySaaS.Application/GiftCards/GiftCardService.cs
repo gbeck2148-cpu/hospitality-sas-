@@ -123,10 +123,6 @@ public class GiftCardService
     {
         if (_tenantContext.TenantId is not Guid tenantId)
             return new RedeemGiftCardResult(false, "No tenant resolved for this request.");
-        if (request.OrderId is not null)
-            return new RedeemGiftCardResult(
-                false,
-                "Order-linked gift-card tender is not supported yet. Redeem without an order only for standalone gift-card usage.");
         await using var dbTransaction = await _db.Database.BeginTransactionAsync(ct);
         var card = await _db.GiftCards
             .FromSqlInterpolated($"SELECT * FROM gift_cards WHERE tenant_id = {tenantId} AND code = {request.Code} FOR UPDATE")
@@ -144,6 +140,51 @@ public class GiftCardService
             return new RedeemGiftCardResult(false, "Gift card has no remaining balance.");
         if (request.Amount <= 0 || decimal.Round(request.Amount, 2) != request.Amount)
             return new RedeemGiftCardResult(false, "Redemption amount must be positive and use no more than two decimal places.");
+
+        Order? linkedOrder = null;
+        if (request.OrderId is Guid orderId)
+        {
+            linkedOrder = await _db.Orders
+                .FromSqlInterpolated($"SELECT * FROM orders WHERE tenant_id = {tenantId} AND id = {orderId} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            if (linkedOrder is null)
+                return new RedeemGiftCardResult(false, "Order not found.");
+            if (linkedOrder.Status == OrderStatus.Cancelled || linkedOrder.PaymentStatus == PaymentStatus.Paid)
+                return new RedeemGiftCardResult(false, "Gift card can only be applied to an unpaid order.");
+            if (linkedOrder.VenueId != card.VenueId)
+                return new RedeemGiftCardResult(false, "Gift card and order must belong to the same venue.");
+            if (request.Amount != linkedOrder.Total)
+                return new RedeemGiftCardResult(false, "Gift card payment must match the full remaining order total.");
+
+            var lineItemIds = await _db.OrderLineItems.AsNoTracking()
+                .Where(line => line.OrderId == linkedOrder.Id && !line.IsVoided)
+                .Select(line => line.MenuItemId)
+                .Distinct()
+                .ToListAsync(ct);
+            var giftCardPolicies = await _db.IncentiveEligibilities.AsNoTracking()
+                .Where(item => item.TenantId == tenantId && item.TargetType == "MenuItem"
+                    && (item.IncentiveType == "GiftCard" || item.IncentiveType == "GiftCardDisabled")
+                    && lineItemIds.Contains(item.TargetId))
+                .Select(item => new { item.TargetId, item.IncentiveType })
+                .ToListAsync(ct);
+            if (giftCardPolicies.Count > 0 && lineItemIds.Any(lineId =>
+                    !giftCardPolicies.Any(policy => policy.TargetId == lineId && policy.IncentiveType == "GiftCard")))
+                return new RedeemGiftCardResult(false, "Gift cards are not allowed for every item in this order.");
+            if (await _db.Payments.AnyAsync(payment => payment.OrderId == linkedOrder.Id
+                    && (payment.Status == PaymentRecordStatus.Pending
+                        || payment.Status == PaymentRecordStatus.Succeeded), ct))
+                return new RedeemGiftCardResult(false, "An active payment already exists for this order.");
+
+            var orderCurrency = await _db.Venues.AsNoTracking()
+                .Where(venue => venue.Id == linkedOrder.VenueId && venue.TenantId == tenantId)
+                .Select(venue => venue.CurrencyCode)
+                .FirstOrDefaultAsync(ct);
+            var cardCurrency = await GetCardCurrencyAsync(card.VenueId, card.TenantId, ct);
+            if (!string.Equals(orderCurrency, cardCurrency, StringComparison.OrdinalIgnoreCase))
+                return new RedeemGiftCardResult(false, "Gift card and order currencies do not match.");
+            if (card.CurrentBalance < request.Amount)
+                return new RedeemGiftCardResult(false, "Gift card balance is less than the order total.");
+        }
         if (_accountingService is not null)
         {
             var currency = await GetCardCurrencyAsync(card.VenueId, card.TenantId, ct);
@@ -153,7 +194,9 @@ public class GiftCardService
                 return new RedeemGiftCardResult(false, setupError);
         }
 
-        var amountToCharge = Math.Min(request.Amount, card.CurrentBalance);
+        var amountToCharge = request.OrderId is null
+            ? Math.Min(request.Amount, card.CurrentBalance)
+            : request.Amount;
         card.CurrentBalance -= amountToCharge;
 
         if (card.CurrentBalance <= 0)
@@ -171,6 +214,12 @@ public class GiftCardService
             CreatedAt = DateTimeOffset.UtcNow
         };
         _db.GiftCardTransactions.Add(giftCardTransaction);
+
+        if (linkedOrder is not null)
+        {
+            linkedOrder.PaymentStatus = PaymentStatus.Paid;
+            linkedOrder.PaymentMethod = "gift_card";
+        }
 
         await _db.SaveChangesAsync(ct);
         await dbTransaction.CommitAsync(ct);

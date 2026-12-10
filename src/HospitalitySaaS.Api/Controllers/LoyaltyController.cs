@@ -10,7 +10,7 @@ namespace HospitalitySaaS.Api.Controllers;
 public record CreateLoyaltyProgramDto(Guid VenueId, string Name, decimal PointsPerDollar, int PointsPerReward, decimal RewardAmount);
 public record EnrollCustomerDto(Guid CustomerId);
 public record EarnPointsDto(decimal OrderTotal, Guid? OrderId);
-public record RedeemPointsDto();
+public record RedeemPointsDto(Guid? OrderId = null);
 
 [ApiController]
 [Route("api/v1/loyalty")]
@@ -86,9 +86,9 @@ public class LoyaltyController : ControllerBase
     }
 
     [HttpPost("accounts/{accountId:guid}/redeem")]
-    public async Task<IActionResult> Redeem(Guid accountId, CancellationToken ct)
+    public async Task<IActionResult> Redeem(Guid accountId, [FromBody] RedeemPointsDto dto, CancellationToken ct)
     {
-        var result = await _service.RedeemPointsAsync(accountId, ct);
+        var result = await _service.RedeemPointsAsync(accountId, dto.OrderId, ct);
         return result.Success
             ? Ok(new { pointsRedeemed = result.PointsRedeemed, newBalance = result.NewBalance, rewardAmount = result.RewardAmount })
             : Conflict(new { error = result.Error });

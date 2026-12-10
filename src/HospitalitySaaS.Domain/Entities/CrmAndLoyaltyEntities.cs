@@ -123,6 +123,22 @@ public class GiftCard : IMustHaveTenant
 
 public enum GiftCardTransactionType { Purchase, Redemption, Refund, Adjustment }
 
+/// <summary>
+/// Tenant-scoped rules describing which incentives can be used for a sellable
+/// item or booking package. Gift cards are a tender type, so they have no
+/// individual incentive id; promotions and loyalty programs reference their ids.
+/// </summary>
+public sealed class IncentiveEligibility : IMustHaveTenant
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public string TargetType { get; set; } = string.Empty;
+    public Guid TargetId { get; set; }
+    public string IncentiveType { get; set; } = string.Empty;
+    public Guid? IncentiveId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
 public class GiftCardTransaction : IMustHaveTenant
 {
     public Guid Id { get; set; }

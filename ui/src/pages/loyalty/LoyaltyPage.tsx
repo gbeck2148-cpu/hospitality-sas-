@@ -189,7 +189,7 @@ export function LoyaltyPage() {
                 <tbody>
                   {allAccounts.map(a => (
                     <tr key={a.id} className="border-b border-gray-100">
-                      <td className="py-3 font-medium">{a.customerName}</td>
+                      <td className="py-3 font-medium">{a.customerName}<span className="mt-0.5 block select-all text-[10px] font-normal text-gray-500">Account ID: {a.id}</span></td>
                       <td className="py-3"><span className="font-semibold text-brand-600">{a.pointsBalance}</span> pts</td>
                       <td className="py-3 text-green-600">{a.lifetimePointsEarned}</td>
                       <td className="py-3 text-amber-600">{a.lifetimePointsRedeemed}</td>
