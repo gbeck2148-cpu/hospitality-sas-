@@ -157,7 +157,9 @@ public sealed class EganowPaymentGateway : IPaymentGateway
 
             using var response = await SendAuthenticatedAsync(
                 HttpMethod.Post,
-                "api/transactions/collection",
+                partner.TransType == "CARD"
+                    ? "api/transactions/card/collect"
+                    : "api/transactions/collection",
                 new Credentials(_config.ApiUsername, _config.ApiPassword, _config.XAuth),
                 new
                 {
@@ -190,7 +192,7 @@ public sealed class EganowPaymentGateway : IPaymentGateway
 
             var status = GetStatusString(body, "transactionStatus", "transactionstatus", "status")?.ToUpperInvariant();
             var providerReference = GetString(body, "transactionId") ?? transactionId;
-            var redirectHtml = GetString(body, "redirectHtml");
+            var redirectHtml = GetString(body, "redirectHtml", "redirectUrl");
             if (status is null)
             {
                 _logger?.LogWarning(

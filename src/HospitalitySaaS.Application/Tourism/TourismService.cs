@@ -319,28 +319,27 @@ public sealed class TourismService
             query = query.Where(departure => departure.StartsOn >= from);
         if (to is not null)
             query = query.Where(departure => departure.StartsOn <= to);
-        return await query
-            .Join(
-                _db.TourismPackages.AsNoTracking(),
-                departure => departure.PackageId,
-                package => package.Id,
-                (departure, package) => new TourismDepartureSummary(
-                    departure.Id,
-                    departure.PackageId,
-                    package.Code,
-                    package.Name,
-                    departure.StartsOn,
-                    departure.EndsOn,
-                    departure.MinimumTravelers,
-                    departure.Capacity,
-                    departure.ReservedTravelers,
-                    departure.Status,
-                    departure.CurrencyCode,
-                    departure.PricePerTraveler,
-                    departure.CostBudget,
-                    departure.CreatedAt,
-                    departure.UpdatedAt))
-            .OrderBy(departure => departure.StartsOn)
+        return await (
+            from departure in query
+            join package in _db.TourismPackages.AsNoTracking()
+                on departure.PackageId equals package.Id
+            orderby departure.StartsOn
+            select new TourismDepartureSummary(
+                departure.Id,
+                departure.PackageId,
+                package.Code,
+                package.Name,
+                departure.StartsOn,
+                departure.EndsOn,
+                departure.MinimumTravelers,
+                departure.Capacity,
+                departure.ReservedTravelers,
+                departure.Status,
+                departure.CurrencyCode,
+                departure.PricePerTraveler,
+                departure.CostBudget,
+                departure.CreatedAt,
+                departure.UpdatedAt))
             .ToListAsync(ct);
     }
 

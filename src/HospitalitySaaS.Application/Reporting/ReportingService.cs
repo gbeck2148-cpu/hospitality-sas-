@@ -89,10 +89,10 @@ public class ReportingService
         var fromUtc = new DateTimeOffset(dateFrom.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
         var toUtc = new DateTimeOffset(dateTo.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
         var aggregates = await _db.Database.SqlQuery<SalesTrendAggregate>($"""
-            SELECT (placed_at AT TIME ZONE 'UTC')::date AS "Date",
-                   fulfillment_type AS "FulfillmentType",
-                   SUM(subtotal + tax - discount_amount) AS "Revenue",
-                   COUNT(*)::int AS "OrderCount"
+            SELECT (placed_at AT TIME ZONE 'UTC')::date AS "date",
+                   fulfillment_type AS "fulfillment_type",
+                   SUM(subtotal + tax - discount_amount) AS "revenue",
+                   COUNT(*)::int AS "order_count"
             FROM orders
             WHERE venue_id = {venueId}
               AND status = 'Completed'

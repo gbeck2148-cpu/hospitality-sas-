@@ -26,6 +26,7 @@ public class EganowPaymentGatewayTests
             return request.RequestUri.AbsolutePath switch
             {
                 "/api/auth/token" => JsonResponse("""{"developerJwtToken":"test-token","isSuccess":true}"""),
+                "/api/transactions/card/collect" => JsonResponse("""{"Status":false,"Message":"Successfully Accepted Request","TransactionId":null}"""),
                 "/api/transactions/collection" => JsonResponse("""{"Status":false,"Message":"Successfully Accepted Request","TransactionId":null}"""),
                 _ => throw new InvalidOperationException($"Unexpected request path: {request.RequestUri.AbsolutePath}")
             };
@@ -46,10 +47,37 @@ public class EganowPaymentGatewayTests
         Assert.Equal(HttpMethod.Get, tokenMethod);
         Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("collection-user:collection-password")), tokenRequest.Authorization);
         Assert.Equal("collection-secret", tokenRequest.XAuth);
-        var collectionRequest = Assert.Single(requests, request => request.Path == "/api/transactions/collection");
+        var collectionRequest = Assert.Single(requests, request =>
+            request.Path == (partnerType == "CARD"
+                ? "/api/transactions/card/collect"
+                : "/api/transactions/collection"));
         Assert.Contains($"\"paypartnerCode\":\"{partnerCode}\"", collectionRequest.Body);
         if (partnerType == "MOMO")
             Assert.Contains("\"accountNoOrCardNoOrMSISDN\":\"233200664631\"", collectionRequest.Body);
+    }
+
+    [Fact]
+    public async Task CardCollectionUsesCardEndpointAndReturnsRedirectUrl()
+    {
+        var gateway = CreateGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/auth/token" => JsonResponse("""{"developerJwtToken":"test-token","isSuccess":true}"""),
+            "/api/transactions/card/collect" => JsonResponse(
+                """{"transactionStatus":"AUTHENTICATION_IN_PROGRESS","redirectUrl":"<html>challenge</html>","transactionId":"card-reference"}"""),
+            _ => throw new InvalidOperationException($"Unexpected request path: {request.RequestUri.AbsolutePath}")
+        });
+
+        var result = await gateway.CreatePaymentIntentAsync(
+            1000m, "GHS", Guid.NewGuid(), Guid.NewGuid(),
+            new EganowCollectionDetails(
+                "CARDGATEWAY", "5123450000000008", "TEST PERSON", null,
+                1, 39, "100", "card-reference"),
+            CancellationToken.None);
+
+        Assert.True(result.Success);
+        Assert.Equal("authentication_in_progress", result.Status);
+        Assert.Equal("card-reference", result.ProviderPaymentIntentId);
+        Assert.Equal("<html>challenge</html>", result.RedirectHtml);
     }
 
     [Fact]

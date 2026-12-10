@@ -40,6 +40,7 @@ public sealed class OperationalTimingSettingsTests
         AssertColumn<Venue>(db, nameof(Venue.KitchenLateThresholdMinutes), "kitchen_late_threshold_minutes");
         AssertColumn<KitchenStation>(db, nameof(KitchenStation.WarningThresholdMinutes), "warning_threshold_minutes");
         AssertColumn<KitchenStation>(db, nameof(KitchenStation.LateThresholdMinutes), "late_threshold_minutes");
+        AssertColumn<FleetVehicle>(db, nameof(FleetVehicle.Type), "vehicle_type");
     }
 
     [Fact]

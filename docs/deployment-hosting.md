@@ -251,6 +251,10 @@ data into a live database. Leave `MIGRATION_BASELINE_VERSION` unset for a new
 database; only use it for an existing schema after auditing its applied
 migrations.
 
+Apply migration `209_defer_refresh_token_rotation_fk.sql` before deploying
+the refresh-token rotation fix; it defers the replacement-token foreign-key
+check until the rotation transaction commits.
+
 ## Render
 
 1. Create a PostgreSQL service and a Docker web service from this repository.

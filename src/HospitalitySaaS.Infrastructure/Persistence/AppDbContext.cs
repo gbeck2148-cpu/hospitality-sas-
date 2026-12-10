@@ -2431,7 +2431,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<GiftCardTransaction>().Property(t => t.Type).HasConversion<string>();
         modelBuilder.Entity<PurchaseOrder>().Property(p => p.Status).HasConversion<string>();
         modelBuilder.Entity<Delivery>().Property(d => d.Status).HasConversion<string>();
-        modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.Type).HasConversion<string>();
+        modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.Type)
+            .HasColumnName("vehicle_type")
+            .HasConversion<string>();
         modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.FuelType).HasConversion<string>();
         modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.Ownership).HasConversion<string>();
         modelBuilder.Entity<FleetVehicle>().Property(vehicle => vehicle.Status).HasConversion<string>();
