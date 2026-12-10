@@ -25,7 +25,7 @@ public sealed class TourismPartnerController : ControllerBase
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
-        return Ok(await _partners.ListAvailabilityAsync(userId, ct));
+        return await RunPartnerQueryAsync(() => _partners.ListAvailabilityAsync(userId, ct));
     }
 
     [HttpGet("bookings")]
@@ -33,7 +33,7 @@ public sealed class TourismPartnerController : ControllerBase
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
-        return Ok(await _partners.ListMyBookingsAsync(userId, ct));
+        return await RunPartnerQueryAsync(() => _partners.ListMyBookingsAsync(userId, ct));
     }
 
     [HttpPost("bookings")]
@@ -43,8 +43,15 @@ public sealed class TourismPartnerController : ControllerBase
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
-        var id = await _partners.CreateBookingAsync(userId, request, ct);
-        return StatusCode(StatusCodes.Status201Created, new { id });
+        try
+        {
+            var id = await _partners.CreateBookingAsync(userId, request, ct);
+            return StatusCode(StatusCodes.Status201Created, new { id });
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return PartnerAccessDenied(exception);
+        }
     }
 
     [HttpPost("bookings/{bookingId:guid}/travelers")]
@@ -55,8 +62,15 @@ public sealed class TourismPartnerController : ControllerBase
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
-        var ids = await _partners.UploadTravelersAsync(userId, bookingId, travelers, ct);
-        return StatusCode(StatusCodes.Status201Created, new { ids });
+        try
+        {
+            var ids = await _partners.UploadTravelersAsync(userId, bookingId, travelers, ct);
+            return StatusCode(StatusCodes.Status201Created, new { ids });
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return PartnerAccessDenied(exception);
+        }
     }
 
     [HttpGet("vouchers")]
@@ -64,7 +78,7 @@ public sealed class TourismPartnerController : ControllerBase
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
-        return Ok(await _partners.ListVouchersAsync(userId, ct));
+        return await RunPartnerQueryAsync(() => _partners.ListVouchersAsync(userId, ct));
     }
 
     [HttpGet("invoices")]
@@ -72,7 +86,7 @@ public sealed class TourismPartnerController : ControllerBase
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
-        return Ok(await _partners.ListInvoicesAsync(userId, ct));
+        return await RunPartnerQueryAsync(() => _partners.ListInvoicesAsync(userId, ct));
     }
 
     [HttpGet("commission-statements")]
@@ -80,8 +94,30 @@ public sealed class TourismPartnerController : ControllerBase
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
-        return Ok(await _partners.ListCommissionStatementsAsync(userId, ct));
+        return await RunPartnerQueryAsync(() => _partners.ListCommissionStatementsAsync(userId, ct));
     }
+
+    private async Task<IActionResult> RunPartnerQueryAsync<T>(Func<Task<T>> query)
+    {
+        try
+        {
+            return Ok(await query());
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return PartnerAccessDenied(exception);
+        }
+    }
+
+    private static ObjectResult PartnerAccessDenied(UnauthorizedAccessException exception) =>
+        new(new
+        {
+            error = exception.Message,
+            code = "tourism_partner_access_required"
+        })
+        {
+            StatusCode = StatusCodes.Status403Forbidden
+        };
 
     private bool TryGetUserId(out Guid userId) =>
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId);

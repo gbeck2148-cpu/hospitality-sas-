@@ -183,12 +183,13 @@ public class PaymentService
                     item.OrderId == order.Id && item.PaymentStatus == SplitPaymentStatus.Paid, ct))
                 return new(false, "One or more order splits are already paid; confirm the matching split payment instead.");
 
+            var isSplitPayment = split is not null;
             if (await _db.Payments.AnyAsync(other =>
                     other.Id != payment.Id
                     && other.OrderId == payment.OrderId
                     && (other.OrderSplitId == payment.OrderSplitId
-                        || (split is null && other.OrderSplitId != null)
-                        || (split is not null && other.OrderSplitId == null))
+                        || (!isSplitPayment && other.OrderSplitId != null)
+                        || (isSplitPayment && other.OrderSplitId == null))
                     && (other.Status == PaymentRecordStatus.Pending
                         || other.Status == PaymentRecordStatus.Succeeded), ct))
                 return new(false, "Another active payment already exists for this order or split.");

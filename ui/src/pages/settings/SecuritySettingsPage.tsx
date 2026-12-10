@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { ShieldCheck, ShieldOff, KeyRound, Link2, Unlink } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../../lib/api';
 
 interface MfaStatus {
@@ -201,9 +202,17 @@ export function SecuritySettingsPage() {
 
         {enrolling && (
           <div className="border-t pt-4 space-y-3">
-            <p className="text-sm text-gray-600">Scan this into your authenticator app (Google Authenticator, Authy, 1Password, etc.), or enter the code manually:</p>
-            <div className="bg-gray-50 rounded-lg p-3 font-mono text-sm break-all">{secret}</div>
-            {provisioningUri && <p className="text-xs text-gray-400 break-all">{provisioningUri}</p>}
+            <p className="text-sm text-gray-600">Scan this QR code with your authenticator app (Google Authenticator, Authy, 1Password, etc.).</p>
+            {provisioningUri && (
+              <div className="inline-flex rounded-lg border border-gray-200 bg-white p-3">
+                <QRCodeSVG value={provisioningUri} size={224} level="M" marginSize={2} aria-label="Authenticator enrollment QR code" />
+              </div>
+            )}
+            <details className="text-sm text-gray-600">
+              <summary className="cursor-pointer">Can’t scan the QR code? Enter the key manually</summary>
+              <div className="mt-2 bg-gray-50 rounded-lg p-3 font-mono text-sm break-all">{secret}</div>
+            </details>
+            <p className="text-sm text-gray-600">After scanning, enter the 6-digit code from the app to finish setup.</p>
             <div className="flex gap-2">
               <input
                 value={confirmCode}
