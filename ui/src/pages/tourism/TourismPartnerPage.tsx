@@ -45,7 +45,13 @@ export function TourismPartnerPage() {
         ))}
       </nav>
 
-      {active.error && <ErrorBanner error={active.error} onRetry={() => void active.refresh()} />}
+      {active.error?.includes('No active tourism partner account is linked') ? (
+        <section role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <h2 className="font-semibold">Your tourism partner account is not linked yet</h2>
+          <p className="mt-1">Ask your workspace Owner, Manager, or Tourism Sales Manager to open Tourism → Tourism partners and link your login to the correct partner.</p>
+          <button type="button" className="mt-2 font-medium underline" onClick={() => void active.refresh()}>Try again</button>
+        </section>
+      ) : active.error && <ErrorBanner error={active.error} onRetry={() => void active.refresh()} />}
       {active.loading && <LoadingSpinner />}
       {tab === 'availability' && availability.data && (
         availability.data.length === 0

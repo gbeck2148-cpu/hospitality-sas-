@@ -178,8 +178,48 @@ export interface TourismFleetDriverDto {
   status: string;
 }
 
+export interface TourismPartnerDto {
+  id: string;
+  supplierId: string | null;
+  name: string;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  commissionPercentage: number;
+  mayViewNetRates: boolean;
+  isActive: boolean;
+  activeUsers: number;
+  userAccountIds: string[];
+}
+
+export interface TourismPartnerUserDto {
+  userAccountId: string;
+  email: string;
+  partnerId: string | null;
+  partnerName: string | null;
+  hasExternalPartnerRole: boolean;
+}
+
+export interface TourismPartnerSupplierDto {
+  id: string;
+  name: string;
+}
+
 export const tourismApi = {
   dashboard: () => api.get<TourismDashboardDto>('/tourism/dashboard'),
+  partners: () => api.get<TourismPartnerDto[]>('/tourism/partners'),
+  partnerUsers: () => api.get<TourismPartnerUserDto[]>('/tourism/partner-users'),
+  partnerSuppliers: () => api.get<TourismPartnerSupplierDto[]>('/tourism/partner-suppliers'),
+  savePartner: (data: {
+    id?: string | null;
+    supplierId: string;
+    name: string;
+    contactEmail: string | null;
+    contactPhone: string | null;
+    commissionPercentage: number;
+    mayViewNetRates: boolean;
+    isActive: boolean;
+    userAccountIds: string[];
+  }) => api.post<{ id: string }>('/tourism/partners', data),
   destinations: () => api.get<TourismDestinationDto[]>('/tourism/destinations'),
   createDestination: (data: {
     name: string;
@@ -195,6 +235,17 @@ export const tourismApi = {
   },
   packages: () => api.get<TourismPackageDto[]>('/tourism/packages'),
   departures: () => api.get<TourismDepartureDto[]>('/tourism/departures'),
+  fleetDriverStaff: () => api.get<{ id: string; name: string }[]>('/tourism/fleet-driver-staff'),
+  createDeparture: (data: {
+    packageId: string;
+    startsOn: string;
+    endsOn: string;
+    minimumTravelers: number;
+    capacity: number;
+    currencyCode: string;
+    pricePerTraveler: number;
+    costBudget: number;
+  }) => api.post<{ id: string }>('/tourism/departures', data),
   vehicles: () => api.get<TourismFleetVehicleDto[]>('/tourism/vehicles'),
   drivers: () => api.get<TourismFleetDriverDto[]>('/tourism/drivers'),
   resourceAssignments: (departureId: string) =>
@@ -217,6 +268,42 @@ export const tourismApi = {
     durationDays: number;
     currencyCode: string;
   }) => api.post<{ id: string }>('/tourism/packages', data),
+};
+
+export const fleetApi = {
+  vehicles: () => api.get<TourismFleetVehicleDto[]>('/fleet/vehicles'),
+  drivers: () => api.get<TourismFleetDriverDto[]>('/fleet/drivers'),
+  createVehicle: (data: {
+    idempotencyKey: string;
+    homeVenueId: null;
+    registration: string;
+    vin: null;
+    make: string;
+    model: string;
+    modelYear: null;
+    type: string;
+    fuelType: string;
+    ownership: string;
+    seatingCapacity: number | null;
+    loadCapacityKg: null;
+    tankCapacityLitres: null;
+    acquisitionCost: null;
+    acquiredOn: null;
+    fixedAssetId: null;
+    telematicsDeviceId: null;
+    costCentreCode: null;
+  }) => api.post('/fleet/vehicles', data),
+  createDriver: (data: {
+    idempotencyKey: string;
+    staffMemberId: string | null;
+    externalName: string | null;
+    externalContractorReference: string | null;
+    licenceClass: string;
+    licenceNumber: string;
+    licenceExpiresOn: string;
+    endorsements: string[];
+    vehicleQualifications: string[];
+  }) => api.post('/fleet/drivers', data),
 };
 
 export interface TourismPartnerAvailabilityDto {

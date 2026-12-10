@@ -42,6 +42,11 @@ public static class TenantJobRolePermissions
                 "ListLeads", "ListQuotes", "ListBookings", "GetBooking", "GetBookingTravelers",
                 "ListSupplierContracts", "ListAllotments", "ListSupplierLines", "ListResourceAssignments",
                 "ListVehicles")
+        || IsController(controller, "Tourism")
+            && (string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase)
+                    && IsAnyAction(action, "ListPartners", "ListPartnerUsers", "ListPartnerSuppliers")
+                || string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(action, "SavePartner", StringComparison.Ordinal))
         || IsController(controller, "Fleet")
             && (string.Equals(method, "GET", StringComparison.OrdinalIgnoreCase)
                     && IsAnyAction(action, "ListVehicles", "ListDrivers")
@@ -147,7 +152,8 @@ public static class TenantJobRolePermissions
             TenantJobRole.TourismSalesManager =>
                 IsController(controller, "Tourism")
                 && IsAnyAction(action, "Dashboard", "ListDepartures", "ListLeads", "ListQuotes", "ApproveDiscount",
-                    "AssignLead", "ListBookings", "GetBooking", "GetBookingTravelers", "ListPartners", "SavePartner"),
+                    "AssignLead", "ListBookings", "GetBooking", "GetBookingTravelers", "ListPartners",
+                    "ListPartnerUsers", "ListPartnerSuppliers", "SavePartner"),
             TenantJobRole.TourismProductDesigner =>
                 IsController(controller, "Tourism")
                 && IsAnyAction(action, "Dashboard", "ListDestinations", "CreateDestination", "ListPackages",
@@ -177,7 +183,7 @@ public static class TenantJobRolePermissions
                     "GetBookingTravelers", "AddTraveler"),
             TenantJobRole.TourismFleetManager =>
                 IsController(controller, "Tourism")
-                && IsAnyAction(action, "Dashboard", "ListVehicles", "ListDrivers")
+                && IsAnyAction(action, "Dashboard", "ListVehicles", "ListDrivers", "ListFleetDriverStaff")
                 || IsController(controller, "Fleet")
                 && IsAnyAction(action, "ListVehicles", "ListDrivers", "CreateVehicle", "CreateDriver",
                     "CreateDocument", "CreateReservation", "CancelReservation", "CompleteReservation"),

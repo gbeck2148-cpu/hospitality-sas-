@@ -34,6 +34,15 @@ public sealed record SaveTourismPartnerRequest(
     bool IsActive,
     IReadOnlyList<Guid>? UserAccountIds = null);
 
+public sealed record TourismPartnerUserOption(
+    Guid UserAccountId,
+    string Email,
+    Guid? PartnerId,
+    string? PartnerName,
+    bool HasExternalPartnerRole);
+
+public sealed record TourismPartnerSupplierOption(Guid Id, string Name);
+
 public sealed record TourismPartnerSummary(
     Guid Id,
     Guid? SupplierId,
@@ -43,7 +52,8 @@ public sealed record TourismPartnerSummary(
     decimal CommissionPercentage,
     bool MayViewNetRates,
     bool IsActive,
-    int ActiveUsers);
+    int ActiveUsers,
+    IReadOnlyList<Guid> UserAccountIds);
 
 public sealed record TourismPartnerBookingSummary(
     Guid Id,
@@ -114,11 +124,10 @@ public sealed class TourismPartnerService
             })
             .ToListAsync(ct);
         var partnerIds = partners.Select(partner => partner.Id).ToArray();
-        var activeUserCounts = await _db.TourismPartnerUsers.AsNoTracking()
+        var activeBindings = await _db.TourismPartnerUsers.AsNoTracking()
             .Where(user => partnerIds.Contains(user.PartnerId) && user.RevokedAt == null)
-            .GroupBy(user => user.PartnerId)
-            .Select(group => new { PartnerId = group.Key, Count = group.Count() })
-            .ToDictionaryAsync(item => item.PartnerId, item => item.Count, ct);
+            .Select(user => new { user.PartnerId, user.UserAccountId })
+            .ToListAsync(ct);
 
         return partners.Select(partner => new TourismPartnerSummary(
             partner.Id,
@@ -129,7 +138,54 @@ public sealed class TourismPartnerService
             partner.CommissionPercentage,
             partner.MayViewNetRates,
             partner.IsActive,
-            activeUserCounts.GetValueOrDefault(partner.Id))).ToArray();
+            activeBindings.Count(binding => binding.PartnerId == partner.Id),
+            activeBindings.Where(binding => binding.PartnerId == partner.Id)
+                .Select(binding => binding.UserAccountId).ToArray())).ToArray();
+    }
+
+    public async Task<IReadOnlyList<TourismPartnerUserOption>> ListPortalUsersAsync(CancellationToken ct)
+    {
+        await EnsureEnabledAsync(ct);
+        var users = await _db.UserAccounts.AsNoTracking()
+            .Where(account => account.IsActive && (account.JobRoleAssignments.Any(assignment =>
+                    assignment.JobRole == nameof(TenantJobRole.TourismExternalPartner))
+                || _db.TourismPartnerUsers.Any(binding =>
+                    binding.UserAccountId == account.Id && binding.RevokedAt == null)))
+            .Select(account => new
+            {
+                UserAccountId = account.Id,
+                account.Email,
+                HasExternalPartnerRole = account.JobRoleAssignments.Any(assignment =>
+                    assignment.JobRole == nameof(TenantJobRole.TourismExternalPartner)),
+                PartnerId = _db.TourismPartnerUsers
+                    .Where(binding => binding.UserAccountId == account.Id && binding.RevokedAt == null)
+                    .Select(binding => (Guid?)binding.PartnerId)
+                    .FirstOrDefault()
+            })
+            .OrderBy(account => account.Email)
+            .ToListAsync(ct);
+        var partnerIds = users.Where(user => user.PartnerId.HasValue)
+            .Select(user => user.PartnerId!.Value).Distinct().ToArray();
+        var partnerNames = await _db.TourismPartners.AsNoTracking()
+            .Where(partner => partnerIds.Contains(partner.Id))
+            .ToDictionaryAsync(partner => partner.Id, partner => partner.Name, ct);
+
+        return users.Select(user => new TourismPartnerUserOption(
+            user.UserAccountId,
+            user.Email,
+            user.PartnerId,
+            user.PartnerId is Guid partnerId ? partnerNames.GetValueOrDefault(partnerId) : null,
+            user.HasExternalPartnerRole)).ToArray();
+    }
+
+    public async Task<IReadOnlyList<TourismPartnerSupplierOption>> ListPartnerSuppliersAsync(CancellationToken ct)
+    {
+        await EnsureEnabledAsync(ct);
+        return await _db.Suppliers.AsNoTracking()
+            .Where(supplier => supplier.IsActive)
+            .OrderBy(supplier => supplier.Name)
+            .Select(supplier => new TourismPartnerSupplierOption(supplier.Id, supplier.Name))
+            .ToListAsync(ct);
     }
 
     public async Task<Guid> SavePartnerAsync(

@@ -69,6 +69,22 @@ public sealed class TourismController : ControllerBase
     public async Task<IActionResult> ListPartners(CancellationToken ct) =>
         Ok(await _tourismPartners.ListPartnersAsync(ct));
 
+    [HttpGet("partner-users")]
+    public async Task<IActionResult> ListPartnerUsers(CancellationToken ct) =>
+        Ok(await _tourismPartners.ListPortalUsersAsync(ct));
+
+    [HttpGet("partner-suppliers")]
+    public async Task<IActionResult> ListPartnerSuppliers(CancellationToken ct) =>
+        Ok(await _tourismPartners.ListPartnerSuppliersAsync(ct));
+
+    [HttpGet("fleet-driver-staff")]
+    public async Task<IActionResult> ListFleetDriverStaff(CancellationToken ct) =>
+        Ok(await _db.StaffMembers.AsNoTracking()
+            .Where(staff => staff.IsActive && staff.EmploymentStatus == EmploymentStatus.Active)
+            .OrderBy(staff => staff.FirstName).ThenBy(staff => staff.LastName)
+            .Select(staff => new { staff.Id, Name = staff.FirstName + " " + staff.LastName })
+            .ToListAsync(ct));
+
     [HttpPost("partners")]
     public async Task<IActionResult> SavePartner(
         [FromBody] SaveTourismPartnerRequest request,
