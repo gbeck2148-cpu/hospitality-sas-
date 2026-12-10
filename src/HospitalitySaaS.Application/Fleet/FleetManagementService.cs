@@ -95,7 +95,8 @@ public sealed record FleetVehicleSummary(
     decimal OdometerKm,
     decimal EngineHours,
     decimal? AcquisitionCost,
-    DateOnly? AcquiredOn);
+    DateOnly? AcquiredOn,
+    short? SeatingCapacity = null);
 
 public sealed record FleetDriverSummary(
     Guid Id,
@@ -103,7 +104,9 @@ public sealed record FleetDriverSummary(
     string? ExternalName,
     string LicenceClass,
     DateOnly LicenceExpiresOn,
-    FleetDriverStatus Status);
+    FleetDriverStatus Status,
+    string? StaffMemberName = null,
+    bool StaffMemberIsActive = false);
 
 public sealed record FleetTripSummary(
     Guid Id,
@@ -165,7 +168,8 @@ public sealed class FleetManagementService
                 vehicle.OdometerKm,
                 vehicle.EngineHours,
                 vehicle.AcquisitionCost,
-                vehicle.AcquiredOn))
+                vehicle.AcquiredOn,
+                vehicle.SeatingCapacity))
             .ToListAsync(ct);
     }
 
@@ -183,7 +187,15 @@ public sealed class FleetManagementService
                 driver.ExternalName,
                 driver.LicenceClass,
                 driver.LicenceExpiresOn,
-                driver.Status))
+                driver.Status,
+                _db.StaffMembers
+                    .Where(staff => staff.Id == driver.StaffMemberId && staff.TenantId == driver.TenantId)
+                    .Select(staff => staff.FirstName + " " + staff.LastName)
+                    .FirstOrDefault(),
+                _db.StaffMembers
+                    .Where(staff => staff.Id == driver.StaffMemberId && staff.TenantId == driver.TenantId)
+                    .Select(staff => staff.IsActive && staff.EmploymentStatus == EmploymentStatus.Active)
+                    .FirstOrDefault()))
             .ToListAsync(ct);
     }
 
@@ -914,7 +926,8 @@ public sealed class FleetManagementService
     private static FleetVehicleSummary ToSummary(FleetVehicle vehicle) => new(
         vehicle.Id, vehicle.HomeVenueId, vehicle.Registration, vehicle.Vin, vehicle.Make,
         vehicle.Model, vehicle.ModelYear, vehicle.Type, vehicle.FuelType, vehicle.Ownership,
-        vehicle.Status, vehicle.OdometerKm, vehicle.EngineHours, vehicle.AcquisitionCost, vehicle.AcquiredOn);
+        vehicle.Status, vehicle.OdometerKm, vehicle.EngineHours, vehicle.AcquisitionCost,
+        vehicle.AcquiredOn, vehicle.SeatingCapacity);
 
     private static FleetDriverSummary ToSummary(FleetDriver driver) => new(
         driver.Id, driver.StaffMemberId, driver.ExternalName, driver.LicenceClass,

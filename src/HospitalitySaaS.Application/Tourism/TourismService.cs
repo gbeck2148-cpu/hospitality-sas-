@@ -4,7 +4,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HospitalitySaaS.Application.Tourism;
 
-public sealed record CreateTourismDestinationRequest(string Name, string? CountryCode, string? Description);
+public sealed record CreateTourismDestinationRequest(
+    string Name,
+    string? CountryCode,
+    string? Description,
+    Guid? ImageFileId = null);
 public sealed record SaveTourismPackageRequest(
     Guid? Id,
     Guid DestinationId,
@@ -22,6 +26,22 @@ public sealed record CreateTourismDepartureRequest(
     string CurrencyCode,
     decimal PricePerTraveler,
     decimal CostBudget);
+public sealed record TourismDepartureSummary(
+    Guid Id,
+    Guid PackageId,
+    string PackageCode,
+    string PackageName,
+    DateOnly StartsOn,
+    DateOnly EndsOn,
+    int MinimumTravelers,
+    int Capacity,
+    int ReservedTravelers,
+    string Status,
+    string CurrencyCode,
+    decimal PricePerTraveler,
+    decimal CostBudget,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
 public sealed record CreateTourismLeadRequest(
     Guid? DestinationId,
     string ContactName,
@@ -104,6 +124,20 @@ public sealed class TourismService
         if (countryCode is not null && (countryCode.Length != 2 || !countryCode.All(char.IsAsciiLetter)))
             throw new ArgumentException("Country code must be a two-letter ISO code.", nameof(request));
 
+        string? imageUrl = null;
+        if (request.ImageFileId is Guid imageFileId)
+        {
+            var upload = await _db.FileUploads.AsNoTracking()
+                .FirstOrDefaultAsync(file =>
+                    file.Id == imageFileId
+                    && file.TenantId == _db.CurrentTenantId,
+                    ct);
+            if (upload is null
+                || upload.ContentType is not ("image/jpeg" or "image/png" or "image/webp" or "image/gif"))
+                throw new ArgumentException("Select an image uploaded for this tenant.", nameof(request));
+            imageUrl = upload.Url;
+        }
+
         var destination = new TourismDestination
         {
             Id = Guid.NewGuid(),
@@ -111,6 +145,7 @@ public sealed class TourismService
             Name = name,
             CountryCode = countryCode,
             Description = request.Description?.Trim(),
+            ImageUrl = imageUrl,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
         };
@@ -273,7 +308,7 @@ public sealed class TourismService
         return rate.Id;
     }
 
-    public async Task<IReadOnlyList<TourismDeparture>> ListDeparturesAsync(
+    public async Task<IReadOnlyList<TourismDepartureSummary>> ListDeparturesAsync(
         DateOnly? from,
         DateOnly? to,
         CancellationToken ct)
@@ -284,7 +319,29 @@ public sealed class TourismService
             query = query.Where(departure => departure.StartsOn >= from);
         if (to is not null)
             query = query.Where(departure => departure.StartsOn <= to);
-        return await query.OrderBy(departure => departure.StartsOn).ToListAsync(ct);
+        return await query
+            .Join(
+                _db.TourismPackages.AsNoTracking(),
+                departure => departure.PackageId,
+                package => package.Id,
+                (departure, package) => new TourismDepartureSummary(
+                    departure.Id,
+                    departure.PackageId,
+                    package.Code,
+                    package.Name,
+                    departure.StartsOn,
+                    departure.EndsOn,
+                    departure.MinimumTravelers,
+                    departure.Capacity,
+                    departure.ReservedTravelers,
+                    departure.Status,
+                    departure.CurrencyCode,
+                    departure.PricePerTraveler,
+                    departure.CostBudget,
+                    departure.CreatedAt,
+                    departure.UpdatedAt))
+            .OrderBy(departure => departure.StartsOn)
+            .ToListAsync(ct);
     }
 
     public async Task<Guid> CreateDepartureAsync(CreateTourismDepartureRequest request, CancellationToken ct)

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   listDestinations: vi.fn(async () => []),
   savePackage: vi.fn(async () => ({ id: 'package-1' })),
   createDestination: vi.fn(async () => ({ id: 'destination-2' })),
+  uploadDestinationImage: vi.fn(async () => ({ fileId: 'image-1', url: '/uploads/image-1.jpg' })),
   packageQuery: {
     data: [] as {
       id: string;
@@ -59,6 +60,7 @@ vi.mock('../../lib/services', () => ({
     destinations: mocks.listDestinations,
     savePackage: mocks.savePackage,
     createDestination: mocks.createDestination,
+    uploadDestinationImage: mocks.uploadDestinationImage,
   },
 }));
 
@@ -70,6 +72,7 @@ describe('TourismPackagesPanel', () => {
     mocks.canAccessAction.mockImplementation(() => true);
     mocks.savePackage.mockResolvedValue({ id: 'package-1' });
     mocks.createDestination.mockResolvedValue({ id: 'destination-2' });
+    mocks.uploadDestinationImage.mockResolvedValue({ fileId: 'image-1', url: '/uploads/image-1.jpg' });
     mocks.packageQuery.data = [];
     mocks.packageQuery.loading = false;
     mocks.packageQuery.error = null;
@@ -124,6 +127,29 @@ describe('TourismPackagesPanel', () => {
       description: null,
     });
     expect((screen.getByLabelText('Destination') as HTMLSelectElement).value).toBe('destination-2');
+  });
+
+  it('uploads a destination image and associates the tenant-owned file with the new destination', async () => {
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:destination-preview') });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
+    mocks.destinationQuery.data = [];
+    render(<TourismPackagesPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'New package' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add destination' }));
+    fireEvent.change(screen.getByLabelText('Destination name'), { target: { value: 'Kakum National Park' } });
+    const image = new File(['image-content'], 'kakum.jpg', { type: 'image/jpeg' });
+    fireEvent.change(screen.getByLabelText(/Destination image/), { target: { files: [image] } });
+    fireEvent.submit(screen.getByRole('form', { name: 'Add tourism destination' }));
+
+    expect(await screen.findByText('Destination "Kakum National Park" added.')).toBeTruthy();
+    expect(mocks.uploadDestinationImage).toHaveBeenCalledWith(image);
+    expect(mocks.createDestination).toHaveBeenCalledWith({
+      name: 'Kakum National Park',
+      countryCode: null,
+      description: null,
+      imageFileId: 'image-1',
+    });
   });
 
   it('does not offer package creation without the save permission', () => {

@@ -24,6 +24,7 @@ public sealed class TourismDestination : IMustHaveTenant
     public string Name { get; set; } = string.Empty;
     public string? CountryCode { get; set; }
     public string? Description { get; set; }
+    public string? ImageUrl { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

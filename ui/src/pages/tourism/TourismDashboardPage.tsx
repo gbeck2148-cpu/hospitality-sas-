@@ -4,6 +4,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { useApi } from '../../hooks/useApi';
 import { tourismApi } from '../../lib/services';
 import { TourismPackagesPanel } from './TourismPackagesPanel';
+import { TourismFleetPanel } from './TourismFleetPanel';
 
 const roleTitles: Record<string, string> = {
   TourismReservationsAgent: 'Reservations workspace',
@@ -74,6 +75,7 @@ export function TourismDashboardPage() {
       )}
 
       <TourismPackagesPanel />
+      <TourismFleetPanel />
     </main>
   );
 }

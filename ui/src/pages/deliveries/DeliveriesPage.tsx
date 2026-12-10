@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Truck, MapPin, UserCheck, Clock, CheckCircle, XCircle, Plus, Eye } from 'lucide-react';
-import { deliveriesApi, type ApprovedDeliveryRiderDto, type DeliveryDto, type DeliveryRiderRequestDto } from '../../lib/services';
+import {
+  deliveriesApi,
+  ordersApi,
+  type ApprovedDeliveryRiderDto,
+  type DeliveryDto,
+  type DeliveryRiderRequestDto,
+} from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
 import { LoadingSpinner, ErrorBanner, EmptyState, VenueSelector, useDialogAccessibility } from '../../components/shared';
 import { Modal } from '../venues/VenuesPage';
@@ -25,9 +31,26 @@ const statusTransitions: Record<string, string[]> = {
 export function DeliveriesPage() {
   const [venueId, setVenueId] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [showCreate, setShowCreate] = useState(false);
   const { data: deliveries, loading, error, refresh } = useApi(
     () => venueId ? deliveriesApi.list(venueId, statusFilter ? { status: statusFilter } : undefined) : Promise.resolve([]),
     [venueId, statusFilter]
+  );
+  const createOrders = useApi(
+    () => venueId && showCreate
+      ? Promise.all([
+        ordersApi.readyDeliveryOrders(venueId),
+        deliveriesApi.listForCreation(venueId),
+      ]).then(([orders, existingDeliveries]) => {
+        const existingOrderIds = new Set(existingDeliveries.map(delivery => delivery.orderId));
+        return orders.filter(order =>
+          order.fulfillmentType === 'Delivery'
+          && order.status === 'Ready'
+          && !existingOrderIds.has(order.id));
+      })
+      : Promise.resolve([]),
+    [venueId, showCreate],
+    !!venueId && showCreate,
   );
 
   const [assignModal, setAssignModal] = useState<DeliveryDto | null>(null);
@@ -43,7 +66,6 @@ export function DeliveriesPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({ orderId: '', deliveryAddress: '', riderId: '' });
   const [detail, setDetail] = useState<DeliveryDto | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -178,6 +200,7 @@ export function DeliveriesPage() {
   const allDeliveries = deliveries ?? [];
   const active = allDeliveries.filter(d => d.status !== 'Delivered' && d.status !== 'Failed');
   const delivered = allDeliveries.filter(d => d.status === 'Delivered').length;
+  const selectedOrder = createOrders.data?.find(order => order.id === createForm.orderId);
 
   return (
     <div className="space-y-6">
@@ -318,7 +341,35 @@ export function DeliveriesPage() {
         <Modal onClose={() => setShowCreate(false)} title="New Delivery">
           <div className="space-y-4">
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
-            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Order ID *<input value={createForm.orderId} onChange={e => setCreateForm({ ...createForm, orderId: e.target.value })} className="input-field" placeholder="Order ID to deliver" /></label></div>
+            {createOrders.error && (
+              <ErrorBanner error={`Ready orders could not be loaded: ${createOrders.error}`} onRetry={() => void createOrders.refresh()} />
+            )}
+            <div>
+              <label htmlFor="create-delivery-order" className="mb-1.5 block text-sm font-medium text-gray-700">
+                Ready delivery order *
+              </label>
+              <select
+                id="create-delivery-order"
+                value={createForm.orderId}
+                onChange={event => setCreateForm({ ...createForm, orderId: event.target.value })}
+                className="input-field"
+                disabled={createOrders.loading || !!createOrders.error}
+                required
+              >
+                <option value="">
+                  {createOrders.loading ? 'Loading ready orders…' : 'Select an order'}
+                </option>
+                {createOrders.data?.map(order => (
+                  <option key={order.id} value={order.id}>
+                    Order #{order.orderNumber} · {order.customerName || 'Guest'} · {order.total.toFixed(2)}
+                  </option>
+                ))}
+              </select>
+              {selectedOrder && <p className="mt-1 text-xs text-gray-500">Order ID: {selectedOrder.id}</p>}
+              {!createOrders.loading && !createOrders.error && createOrders.data?.length === 0 && (
+                <p className="mt-1 text-sm text-gray-600">No ready delivery orders are available for this venue.</p>
+              )}
+            </div>
             <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Delivery Address<input value={createForm.deliveryAddress} onChange={e => setCreateForm({ ...createForm, deliveryAddress: e.target.value })} className="input-field" placeholder="Street, city, notes..." /></label></div>
             <div>
               <label htmlFor="create-delivery-rider" className="mb-1.5 block text-sm font-medium text-gray-700">Assign rider now (optional)</label>
@@ -330,7 +381,13 @@ export function DeliveriesPage() {
             </div>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setShowCreate(false)} className="btn-secondary">Cancel</button>
-              <button onClick={handleCreate} disabled={actionLoading || !createForm.orderId.trim()} className="btn-primary">{actionLoading ? 'Creating...' : 'Create Delivery'}</button>
+              <button
+                onClick={handleCreate}
+                disabled={actionLoading || createOrders.loading || !!createOrders.error || !createForm.orderId}
+                className="btn-primary"
+              >
+                {actionLoading ? 'Creating...' : 'Create Delivery'}
+              </button>
             </div>
           </div>
         </Modal>

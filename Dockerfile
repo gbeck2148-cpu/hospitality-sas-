@@ -6,6 +6,8 @@ COPY ui/package.json ui/package-lock.json ./
 RUN npm ci
 
 COPY ui/ .
+COPY assets/fonts/ /assets/fonts/
+COPY assets/fonts/ /ui/public/assets/fonts/
 RUN npm run build
 
 # ---- Stage 1b: Build customer storefront ----

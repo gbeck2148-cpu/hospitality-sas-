@@ -127,12 +127,87 @@ export interface TourismPackageDto {
   updatedAt: string;
 }
 
+export interface TourismDepartureDto {
+  id: string;
+  packageId: string;
+  packageCode: string;
+  packageName: string;
+  startsOn: string;
+  endsOn: string;
+  minimumTravelers: number;
+  capacity: number;
+  reservedTravelers: number;
+  status: string;
+  currencyCode: string;
+  pricePerTraveler: number;
+  costBudget: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TourismResourceAssignmentDto {
+  id: string;
+  departureId: string;
+  resourceRole: string;
+  staffMemberId: string | null;
+  vehicleId: string | null;
+  fleetDriverId: string | null;
+  fleetVehicleId: string | null;
+  fleetReservationId: string | null;
+  assignedAt: string;
+}
+
+export interface TourismFleetVehicleDto {
+  id: string;
+  registration: string;
+  make: string;
+  model: string;
+  type: string;
+  status: string;
+  seatingCapacity: number | null;
+}
+
+export interface TourismFleetDriverDto {
+  id: string;
+  staffMemberId: string | null;
+  staffMemberName: string | null;
+  staffMemberIsActive: boolean;
+  externalName: string | null;
+  licenceClass: string;
+  licenceExpiresOn: string;
+  status: string;
+}
+
 export const tourismApi = {
   dashboard: () => api.get<TourismDashboardDto>('/tourism/dashboard'),
   destinations: () => api.get<TourismDestinationDto[]>('/tourism/destinations'),
-  createDestination: (data: { name: string; countryCode?: string | null; description?: string | null }) =>
+  createDestination: (data: {
+    name: string;
+    countryCode?: string | null;
+    description?: string | null;
+    imageFileId?: string;
+  }) =>
     api.post<{ id: string }>('/tourism/destinations', data),
+  uploadDestinationImage: (file: File) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.postFormData<{ fileId: string; url: string }>('/files', form);
+  },
   packages: () => api.get<TourismPackageDto[]>('/tourism/packages'),
+  departures: () => api.get<TourismDepartureDto[]>('/tourism/departures'),
+  vehicles: () => api.get<TourismFleetVehicleDto[]>('/tourism/vehicles'),
+  drivers: () => api.get<TourismFleetDriverDto[]>('/tourism/drivers'),
+  resourceAssignments: (departureId: string) =>
+    api.get<TourismResourceAssignmentDto[]>(`/tourism/departures/${departureId}/resources`),
+  assignResource: (
+    departureId: string,
+    data: {
+      resourceRole: 'Driver' | 'Vehicle';
+      staffMemberId: null;
+      fleetDriverId: string | null;
+      fleetVehicleId: string | null;
+    },
+  ) => api.post<{ id: string }>(`/tourism/departures/${departureId}/resources`, data),
   savePackage: (data: {
     id?: string | null;
     destinationId: string;
@@ -1204,6 +1279,14 @@ export const ordersApi = {
   list: (venueId: string, status?: string) =>
     api.get<OrderSummary[]>('/orders', stripUndefined({ venueId, status })),
 
+  readyDeliveryOrders: (venueId: string) =>
+    api.get<OrderSummary[]>('/orders', {
+      venueId,
+      status: 'Ready',
+      page: '1',
+      pageSize: '100',
+    }),
+
   listForDate: (venueId: string, date: string) =>
     api.get<OrderSummary[]>('/orders', { venueId, date, page: '1', pageSize: '100' }),
 
@@ -2270,6 +2353,9 @@ export const deliveryRidersApi = {
 export const deliveriesApi = {
   list: (venueId: string, params?: { status?: string; driverId?: string }) =>
     api.get<DeliveryDto[]>('/deliveries', stripUndefined({ venueId, ...params })),
+
+  listForCreation: (venueId: string) =>
+    api.get<DeliveryDto[]>('/deliveries', { venueId, page: '1', pageSize: '100' }),
 
   get: (id: string) =>
     api.get<DeliveryDto>(`/deliveries/${id}`),

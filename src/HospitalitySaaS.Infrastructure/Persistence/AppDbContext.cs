@@ -1390,6 +1390,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<TourismTenantSettings>().Property(settings => settings.SupportedCurrenciesJson).HasColumnType("jsonb");
         modelBuilder.Entity<TourismTenantSettings>().Property(settings => settings.CancellationTiersJson).HasColumnType("jsonb");
         modelBuilder.Entity<TourismDestination>().ToTable("tourism_destinations");
+        modelBuilder.Entity<TourismDestination>().Property(destination => destination.ImageUrl).HasMaxLength(2048);
         modelBuilder.Entity<TourismPackage>().ToTable("tourism_packages");
         modelBuilder.Entity<TourismItineraryDay>().ToTable("tourism_itinerary_days");
         modelBuilder.Entity<TourismItineraryDay>().Property(day => day.ActivitiesJson).HasColumnType("jsonb");

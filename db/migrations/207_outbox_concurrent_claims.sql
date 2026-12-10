@@ -9,3 +9,4 @@ DROP INDEX idx_outbox_unprocessed;
 CREATE INDEX idx_outbox_unprocessed
     ON outbox_events (created_at, id)
     WHERE processed_at IS NULL AND dead_lettered_at IS NULL;
+ 

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Compass, Plus } from 'lucide-react';
 import { EmptyState, ErrorBanner, LoadingSpinner } from '../../components/shared';
 import { useApi } from '../../hooks/useApi';
@@ -44,10 +44,23 @@ export function TourismPackagesPanel() {
   const [destinationName, setDestinationName] = useState('');
   const [destinationCountryCode, setDestinationCountryCode] = useState('');
   const [destinationDescription, setDestinationDescription] = useState('');
+  const [destinationImageFile, setDestinationImageFile] = useState<File | null>(null);
+  const [destinationImagePreview, setDestinationImagePreview] = useState<string | null>(null);
   const [destinationSaving, setDestinationSaving] = useState(false);
   const [destinationError, setDestinationError] = useState<string | null>(null);
   const [destinationSuccess, setDestinationSuccess] = useState<string | null>(null);
   const [createdDestination, setCreatedDestination] = useState<TourismDestinationDto | null>(null);
+
+  useEffect(() => {
+    if (!destinationImageFile) {
+      setDestinationImagePreview(null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(destinationImageFile);
+    setDestinationImagePreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [destinationImageFile]);
 
   if (!canListPackages && !canCreatePackages) return null;
 
@@ -122,13 +135,26 @@ export function TourismPackagesPanel() {
       setDestinationError('Country code must be a two-letter ISO code.');
       return;
     }
+    if (destinationImageFile && destinationImageFile.size > 10 * 1024 * 1024) {
+      setDestinationError('Choose an image smaller than 10 MB.');
+      return;
+    }
+    if (destinationImageFile
+      && !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(destinationImageFile.type)) {
+      setDestinationError('Choose a JPEG, PNG, WebP, or GIF image.');
+      return;
+    }
 
     setDestinationSaving(true);
     try {
+      const imageFileId = destinationImageFile
+        ? (await tourismApi.uploadDestinationImage(destinationImageFile)).fileId
+        : undefined;
       const { id } = await tourismApi.createDestination({
         name,
         countryCode: countryCode || null,
         description: destinationDescription.trim() || null,
+        ...(imageFileId ? { imageFileId } : {}),
       });
       const destination: TourismDestinationDto = {
         id,
@@ -143,6 +169,7 @@ export function TourismPackagesPanel() {
       setDestinationName('');
       setDestinationCountryCode('');
       setDestinationDescription('');
+      setDestinationImageFile(null);
       setDestinationSuccess(`Destination "${name}" added.`);
       void destinations.refresh();
     } catch (reason: unknown) {
@@ -226,11 +253,40 @@ export function TourismPackagesPanel() {
                     onChange={event => setDestinationDescription(event.target.value)}
                   />
                 </label>
+                <label htmlFor="destination-image" className="block text-sm font-medium text-gray-700 sm:col-span-2">
+                  Destination image <span className="font-normal text-gray-500">optional · up to 10 MB</span>
+                  <input
+                    id="destination-image"
+                    className="input-field mt-1"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={event => setDestinationImageFile(event.target.files?.[0] ?? null)}
+                  />
+                </label>
+                {destinationImagePreview && (
+                  <img
+                    className="h-40 w-full rounded-lg border border-gray-200 object-cover sm:col-span-2"
+                    src={destinationImagePreview}
+                    alt={`Preview of ${destinationName.trim() || 'destination'} image`}
+                  />
+                )}
               </div>
               <div className="flex justify-end gap-2">
-                <button type="button" className="btn-secondary" onClick={() => setShowDestinationForm(false)} disabled={destinationSaving}>Cancel</button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setShowDestinationForm(false);
+                    setDestinationImageFile(null);
+                  }}
+                  disabled={destinationSaving}
+                >
+                  Cancel
+                </button>
                 <button type="submit" className="btn-primary" disabled={destinationSaving}>
-                  {destinationSaving ? 'Saving destination…' : 'Save destination'}
+                  {destinationSaving
+                    ? (destinationImageFile ? 'Uploading image and saving…' : 'Saving destination…')
+                    : 'Save destination'}
                 </button>
               </div>
             </form>
