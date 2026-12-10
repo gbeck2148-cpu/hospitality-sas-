@@ -20,6 +20,7 @@ const createEmptyStaffForm = (venueId = '') => ({
   lastName: '',
   email: '',
   employmentType: 'FullTime',
+  hireDate: '',
   positionTitle: '',
   operationalRoleIds: [] as string[],
   accountJobRoleKey: 'GeneralStaff',
@@ -47,7 +48,7 @@ export function StaffPage() {
   const [newStaff, setNewStaff] = useState(createEmptyStaffForm);
   const [editMember, setEditMember] = useState<StaffMemberDto | null>(null);
   const [editForm, setEditForm] = useState({
-    firstName: '', lastName: '', email: '', employmentType: '', positionTitle: '', operationalRoleIds: [] as string[],
+    firstName: '', lastName: '', email: '', employmentType: '', hireDate: '', positionTitle: '', operationalRoleIds: [] as string[],
   });
   const [customRoleName, setCustomRoleName] = useState('');
   const [creatingRole, setCreatingRole] = useState(false);
@@ -135,6 +136,7 @@ export function StaffPage() {
         lastName: newStaff.lastName,
         email: newStaff.email.trim(),
         employmentType: newStaff.employmentType,
+        hireDate: newStaff.hireDate || undefined,
       });
       try {
         if (newStaff.accountMode === 'manual') {
@@ -199,6 +201,7 @@ export function StaffPage() {
         lastName: editForm.lastName,
         email: editForm.email || undefined,
         employmentType: editForm.employmentType,
+        hireDate: editForm.hireDate || undefined,
         positionTitle: editForm.positionTitle,
         operationalRoleIds: editForm.operationalRoleIds,
       });
@@ -309,52 +312,42 @@ export function StaffPage() {
         <EmptyState title="No staff members found" description={search || statusFilter !== 'all' ? 'Try adjusting your filters' : 'Add your first staff member'} />
       ) : (
         <div className="card overflow-hidden">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-200 bg-gray-50">
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-6 py-3">Name</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-6 py-3">Email</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-6 py-3">Position / qualifications</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-6 py-3">Type</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-6 py-3">Status</th>
-                <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-6 py-3">Hire Date</th>
-                <th className="px-6 py-3"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {filtered.slice((page - 1) * pageSize, page * pageSize).map(s => (
-                <tr key={s.id} className="hover:bg-gray-50 transition-colors">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 bg-brand-100 rounded-full flex items-center justify-center text-sm font-medium text-brand-700">
-                        {s.firstName[0]}{s.lastName[0]}
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-900">{s.firstName} {s.lastName}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-gray-500">{s.email || 'No email'}</td>
-                  <td className="px-6 py-4 text-sm text-gray-700">
-                    <div className="font-medium">{s.positionTitle || '—'}</div>
-                    <div className="mt-1 text-xs text-gray-500">
-                      {s.operationalRoles.map(role => role.name).join(', ') || 'No operational roles'}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-gray-700">{s.employmentType}</td>
-                  <td className="px-6 py-4"><span className={`badge ${statusBadge[s.employmentStatus] ?? 'bg-gray-100 text-gray-700'}`}>{s.employmentStatus}</span></td>
-                  <td className="px-6 py-4 text-sm text-gray-500">{s.hireDate ? new Date(`${s.hireDate}T00:00:00`).toLocaleDateString() : '—'}</td>
-                  <td className="px-6 py-4 flex gap-1 flex-wrap">
-                    <button onClick={() => setDetailId(s.id)} className="btn-ghost text-xs py-1.5 flex items-center gap-1"><Eye size={12} /> View</button>
-                    <button onClick={() => { setEditMember(s); setEditForm({ firstName: s.firstName, lastName: s.lastName, email: s.email ?? '', employmentType: s.employmentType, positionTitle: s.positionTitle ?? '', operationalRoleIds: s.operationalRoles.map(role => role.id) }); setFormError(null); }} className="btn-ghost text-xs py-1.5 flex items-center gap-1"><Edit2 size={12} /> Edit</button>
-                    {s.employmentStatus === 'Active' && (
-                      <button onClick={() => { setTerminateMember(s); setTerminateForm({ terminationDate: '', reason: '' }); setFormError(null); }} className="btn-ghost text-xs py-1.5 text-red-600 flex items-center gap-1"><UserX size={12} /> Terminate</button>
-                    )}
-                  </td>
+          <div className="max-h-[min(68vh,46rem)] overflow-auto">
+            <table className="w-full min-w-[900px]">
+              <thead className="sticky top-0 z-10">
+                <tr className="border-b border-gray-200 bg-gray-50">
+                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-4 py-3">Name</th>
+                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-4 py-3">Email</th>
+                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-4 py-3">Position / qualifications</th>
+                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-4 py-3">Type</th>
+                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-4 py-3">Status</th>
+                  <th className="text-left text-xs font-medium text-gray-500 uppercase tracking-wider px-4 py-3">Hire date</th>
+                  <th className="px-4 py-3"><span className="sr-only">Details</span></th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {filtered.slice((page - 1) * pageSize, page * pageSize).map(s => (
+                  <tr key={s.id} onClick={() => setDetailId(s.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setDetailId(s.id); } }} tabIndex={0} role="button" aria-label={`View details and operations for ${s.firstName} ${s.lastName}`} className="cursor-pointer hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 shrink-0 bg-brand-100 rounded-full flex items-center justify-center text-xs font-medium text-brand-700">{s.firstName[0]}{s.lastName[0]}</div>
+                        <span className="font-medium text-sm text-gray-900">{s.firstName} {s.lastName}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-gray-500">{s.email || 'No email'}</td>
+                    <td className="px-4 py-3 text-sm text-gray-700">
+                      <div className="font-medium">{s.positionTitle || '—'}</div>
+                      <div className="mt-0.5 max-w-xs truncate text-xs text-gray-500" title={s.operationalRoles.map(role => role.name).join(', ')}>{s.operationalRoles.map(role => role.name).join(', ') || 'No operational roles'}</div>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-gray-700">{s.employmentType}</td>
+                    <td className="px-4 py-3"><span className={`badge ${statusBadge[s.employmentStatus] ?? 'bg-gray-100 text-gray-700'}`}>{s.employmentStatus}</span></td>
+                    <td className="px-4 py-3 text-sm text-gray-500 whitespace-nowrap">{s.hireDate ? new Date(`${s.hireDate}T00:00:00`).toLocaleDateString() : '—'}</td>
+                    <td className="px-4 py-3 text-right"><span className="inline-flex items-center gap-1 text-sm font-medium text-brand-700"><Eye size={15} /> Details</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <PaginationControls page={page} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1); }} />
         </div>
       )}
@@ -410,6 +403,7 @@ export function StaffPage() {
                 <option>FullTime</option><option>PartTime</option><option>Seasonal</option><option>Contractor</option>
               </select></label>
             </div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Hire Date<input type="date" value={newStaff.hireDate} onChange={e => setNewStaff({ ...newStaff, hireDate: e.target.value })} className="input-field" /></label></div>
             <fieldset className="space-y-3">
               <legend className="mb-1.5 text-sm font-medium text-gray-700">Login setup</legend>
               <p className="text-xs text-gray-500">Application permissions are configured separately from staff position and qualifications.</p>
@@ -474,6 +468,7 @@ export function StaffPage() {
                 <option>FullTime</option><option>PartTime</option><option>Seasonal</option><option>Contractor</option>
               </select></label>
             </div>
+            <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Hire Date<input type="date" value={editForm.hireDate} onChange={e => setEditForm({ ...editForm, hireDate: e.target.value })} className="input-field" /></label></div>
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-gray-700">Operational qualifications</legend>
               {operationalRolesError && <p role="alert" className="text-sm text-red-700">{operationalRolesError}</p>}
@@ -511,10 +506,28 @@ export function StaffPage() {
       )}
 
       {detailId && (
-        <Modal onClose={() => setDetailId(null)} title={detail ? `${detail.firstName} ${detail.lastName} — Staff Details` : 'Staff Details'}>
-          <div className="space-y-5">
+        <Modal wide onClose={() => setDetailId(null)} title={detail ? `${detail.firstName} ${detail.lastName} — Staff Details` : 'Staff Details'}>
+          <div className="space-y-4">
             {detailLoading ? <LoadingSpinner message="Loading staff details..." /> : detailError ? <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{detailError}</div> : !detail ? null : (
               <>
+                <div className="flex flex-wrap justify-end gap-2 border-b border-gray-100 pb-3">
+                  <button onClick={() => {
+                    const member = staff?.find(item => item.id === detail.id);
+                    if (!member) return;
+                    setEditMember(member);
+                    setEditForm({ firstName: member.firstName, lastName: member.lastName, email: member.email ?? '', employmentType: member.employmentType, hireDate: member.hireDate ?? '', positionTitle: member.positionTitle ?? '', operationalRoleIds: member.operationalRoles.map(role => role.id) });
+                    setFormError(null);
+                    setDetailId(null);
+                  }} className="btn-secondary text-sm"><Edit2 size={14} className="mr-1.5 inline" /> Edit staff</button>
+                  {detail.employmentStatus === 'Active' && <button onClick={() => {
+                    const member = staff?.find(item => item.id === detail.id);
+                    if (!member) return;
+                    setTerminateMember(member);
+                    setTerminateForm({ terminationDate: '', reason: '' });
+                    setFormError(null);
+                    setDetailId(null);
+                  }} className="btn-secondary text-sm text-red-600"><UserX size={14} className="mr-1.5 inline" /> Terminate</button>}
+                </div>
                 <div className="flex items-start gap-4">
                   <div className="w-16 h-16 rounded-full bg-brand-100 flex items-center justify-center overflow-hidden text-brand-700 font-semibold">
                     {detail.photoUrl ? <img src={detail.photoUrl} alt="Staff photo" className="w-full h-full object-cover" /> : <>{detail.firstName[0]}{detail.lastName[0]}</>}
@@ -526,7 +539,7 @@ export function StaffPage() {
                     <div><span className="text-gray-500">Phone:</span> {detail.phone || '—'}</div>
                     <div><span className="text-gray-500">Position:</span> {detail.positionTitle || '—'}</div>
                     <div className="col-span-2"><span className="text-gray-500">Operational qualifications:</span> {detail.operationalRoles.map(role => role.name).join(', ') || 'None assigned'}</div>
-                    <div><span className="text-gray-500">Hire Date:</span> {detail.hireDate || '—'}</div>
+                    <div><span className="text-gray-500">Hire Date:</span> {detail.hireDate ? new Date(`${detail.hireDate}T00:00:00`).toLocaleDateString() : '—'}</div>
                     <div><span className="text-gray-500">Venue:</span> <span className="font-mono text-xs">{detail.venueId}</span></div>
                     {detail.terminationDate && <div className="col-span-2"><span className="text-gray-500">Termination:</span> {detail.terminationDate}{detail.terminationReason ? ` — ${detail.terminationReason}` : ''}</div>}
                     {(detail.addressLine1 || detail.city || detail.region) && <div className="col-span-2"><span className="text-gray-500">Address:</span> {[detail.addressLine1, detail.addressLine2, detail.city, detail.region, detail.postalCode].filter(Boolean).join(', ')}</div>}
