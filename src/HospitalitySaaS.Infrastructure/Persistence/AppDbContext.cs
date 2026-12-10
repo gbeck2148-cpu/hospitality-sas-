@@ -300,6 +300,7 @@ public class AppDbContext : DbContext
     public DbSet<PlatformSubscriptionInvoice> PlatformSubscriptionInvoices => Set<PlatformSubscriptionInvoice>();
     public DbSet<PlatformBillingConfig> PlatformBillingConfigs => Set<PlatformBillingConfig>();
     public DbSet<PlatformSettlementConfig> PlatformSettlementConfigs => Set<PlatformSettlementConfig>();
+    public DbSet<PlatformStorefrontProviderSettings> PlatformStorefrontProviderSettings => Set<PlatformStorefrontProviderSettings>();
     public DbSet<PlatformModule> PlatformModules => Set<PlatformModule>();
     public DbSet<PlatformBundle> PlatformBundles => Set<PlatformBundle>();
     public DbSet<PlatformBundleModule> PlatformBundleModules => Set<PlatformBundleModule>();
@@ -695,6 +696,9 @@ public class AppDbContext : DbContext
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<BookingPaymentAttempt>()
             .HasOne<HotelReservation>().WithMany().HasForeignKey(attempt => attempt.HotelReservationId)
+            .OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<BookingPaymentAttempt>()
+            .HasOne<TourismBooking>().WithMany().HasForeignKey(attempt => attempt.TourismBookingId)
             .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<WaitlistEntry>().ToTable("waitlist_entries");
         modelBuilder.Entity<InventoryItem>().ToTable("inventory_items")
@@ -1403,6 +1407,9 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<TourismPartner>().Property(partner => partner.CommissionPercentage).HasPrecision(5, 2);
         modelBuilder.Entity<TourismPartnerUser>().ToTable("tourism_partner_users");
         modelBuilder.Entity<TourismBooking>().ToTable("tourism_bookings");
+        modelBuilder.Entity<TourismBooking>()
+            .HasOne<CustomerAccount>().WithMany().HasForeignKey(booking => booking.CustomerAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TourismBooking>().Property(booking => booking.TotalAmount).HasPrecision(12, 2);
         modelBuilder.Entity<TourismBooking>().Property(booking => booking.DepositRequiredAmount).HasPrecision(12, 2);
         modelBuilder.Entity<TourismBooking>().Property(booking => booking.AmountPaid).HasPrecision(12, 2);
@@ -1669,6 +1676,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<PlatformSettlementConfig>().Property(e => e.SettlementMode).HasColumnName("settlement_mode");
         modelBuilder.Entity<PlatformSettlementConfig>().Property(e => e.CreatedAt).HasColumnName("created_at");
         modelBuilder.Entity<PlatformSettlementConfig>().Property(e => e.UpdatedAt).HasColumnName("updated_at");
+
+        modelBuilder.Entity<PlatformStorefrontProviderSettings>().ToTable("platform_storefront_provider_settings");
+        modelBuilder.Entity<PlatformStorefrontProviderSettings>().HasKey(e => e.SettingsKey);
+        modelBuilder.Entity<PlatformStorefrontProviderSettings>().Property(e => e.SettingsKey).HasColumnName("settings_key");
+        modelBuilder.Entity<PlatformStorefrontProviderSettings>().Property(e => e.ProtectedSettingsJson).HasColumnName("protected_settings_json");
+        modelBuilder.Entity<PlatformStorefrontProviderSettings>().Property(e => e.UpdatedAt).HasColumnName("updated_at");
 
         // Tenant payment accounts (collection + payout)
         modelBuilder.Entity<TenantPaymentAccount>().ToTable("tenant_payment_accounts");

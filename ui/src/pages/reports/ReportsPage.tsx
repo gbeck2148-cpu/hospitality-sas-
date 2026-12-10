@@ -1,6 +1,6 @@
 import { confirmAction } from '../../components/shared';
 import { useMemo, useState } from 'react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { BarChart, Bar, ComposedChart, Legend, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Download, Save, Trash2 } from 'lucide-react';
 import { reportsApi, venuesApi } from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
@@ -8,13 +8,14 @@ import { LoadingSpinner, ErrorBanner, VenueSelector } from '../../components/sha
 
 function getDefaultDates() {
   const to = new Date();
-  const from = new Date();
-  from.setDate(from.getDate() - 30);
-  return { from: from.toISOString().split('T')[0]!, to: to.toISOString().split('T')[0]! };
+  const from = new Date(to);
+  from.setUTCDate(from.getUTCDate() - 29);
+  return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
 }
 
 const REPORT_OPTIONS = [
   { key: 'sales', savedType: 'SalesSummary', label: 'Sales Summary', requiresVenue: true, requiresDates: true, exportable: 'sales-summary' },
+  { key: 'trend', savedType: 'SalesTrend', label: 'Sales Trend', requiresVenue: true, requiresDates: true, exportable: 'sales-trend' },
   { key: 'items', savedType: 'SalesByItem', label: 'Sales by Item', requiresVenue: true, requiresDates: true, exportable: 'sales-by-item' },
   { key: 'labor', savedType: 'LaborCost', label: 'Labor Cost', requiresVenue: true, requiresDates: true, exportable: 'labor-cost' },
   { key: 'pnl', savedType: 'Pnl', label: 'P&L (Operating)', requiresVenue: true, requiresDates: true, exportable: 'pnl' },
@@ -59,6 +60,7 @@ export function ReportsPage() {
   const labor = useApi(() => reportsApi.laborCost(venueId, dates.from, dates.to), [venueId, dates.from, dates.to], ready && reportType === 'labor');
   const pnl = useApi(() => reportsApi.pnl(venueId, dates.from, dates.to), [venueId, dates.from, dates.to], ready && reportType === 'pnl');
   const hourly = useApi(() => reportsApi.salesHourly(venueId, dates.from, dates.to), [venueId, dates.from, dates.to], ready && reportType === 'hourly');
+  const salesTrend = useApi(() => reportsApi.salesTrend(venueId, dates.from, dates.to), [venueId, dates.from, dates.to], ready && reportType === 'trend');
   const staffPerf = useApi(() => reportsApi.staffPerformance(venueId, dates.from, dates.to), [venueId, dates.from, dates.to], ready && reportType === 'staff');
   const kitchen = useApi(() => reportsApi.kitchen(venueId, dates.from, dates.to, Number(slaMinutes) || 15), [venueId, dates.from, dates.to, slaMinutes], ready && reportType === 'kitchen');
   const comparison = useApi(() => reportsApi.comparison(venueId, dates.from, dates.to), [venueId, dates.from, dates.to], ready && reportType === 'comparison');
@@ -68,7 +70,7 @@ export function ReportsPage() {
   const valuation = useApi(() => reportsApi.inventoryValuation(venueId), [venueId], ready && reportType === 'valuation');
   const saved = useApi(() => reportsApi.listSavedReports(), [], true);
 
-  const active = { sales, items, labor, pnl, hourly, staff: staffPerf, kitchen, comparison, customers, ltv, stock: lowStock, valuation }[reportType];
+  const active = { sales, trend: salesTrend, items, labor, pnl, hourly, staff: staffPerf, kitchen, comparison, customers, ltv, stock: lowStock, valuation }[reportType];
   const exportable = REPORT_OPTIONS.find(r => r.key === reportType)?.exportable;
 
   const downloadBlob = (blob: Blob, fileName: string) => {
@@ -234,6 +236,43 @@ export function ReportsPage() {
             {reportType === 'hourly' && hourly.data && (
               <div className="card p-6"><h3 className="text-lg font-semibold mb-4">Hourly Sales</h3>
                 {hourly.data.length === 0 ? <p className="text-sm text-gray-500">No hourly sales data for this period.</p> : <ResponsiveContainer width="100%" height={320}><BarChart data={hourly.data}><CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" /><XAxis dataKey="hour" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} tickFormatter={h => `${h}:00`} /><YAxis yAxisId="left" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} tickFormatter={v => formatMoney(Number(v))} /><YAxis yAxisId="right" orientation="right" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} /><Tooltip contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', borderRadius: '0.75rem' }} labelStyle={{ color: 'var(--text-primary)' }} itemStyle={{ color: 'var(--text-secondary)' }} formatter={(value, name) => [name === 'revenue' && typeof value === 'number' ? formatMoney(value) : value ?? '', name === 'revenue' ? 'Revenue' : 'Orders']} /><Bar yAxisId="left" dataKey="revenue" fill="var(--chart-blue)" radius={[6,6,0,0]} /><Bar yAxisId="right" dataKey="orderCount" fill="var(--chart-green)" radius={[6,6,0,0]} /></BarChart></ResponsiveContainer>}
+              </div>
+            )}
+
+            {reportType === 'trend' && salesTrend.data && (
+              <div className="card p-6">
+                <h3 className="text-lg font-semibold">Daily sales and order trend</h3>
+                <p className="mt-1 text-sm text-gray-500">Completed, non-refunded orders · UTC dates</p>
+                {salesTrend.data.dailySales.every(point => point.orderCount === 0) ? (
+                  <p className="py-12 text-center text-sm text-gray-500">No completed sales in this period.</p>
+                ) : (
+                  <>
+                    <ResponsiveContainer width="100%" height={340}>
+                      <ComposedChart data={salesTrend.data.dailySales} margin={{ top: 16, right: 12, left: 8, bottom: 8 }}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" />
+                        <XAxis dataKey="date" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} minTickGap={22} tickFormatter={value => String(value).slice(5)} />
+                        <YAxis yAxisId="revenue" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} tickFormatter={value => formatMoney(Number(value))} />
+                        <YAxis yAxisId="orders" orientation="right" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} allowDecimals={false} />
+                        <Tooltip
+                          contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', borderRadius: '0.75rem' }}
+                          labelStyle={{ color: 'var(--text-primary)' }}
+                          formatter={(value, name) => [String(name).toLowerCase().includes('revenue') && typeof value === 'number' ? formatMoney(value) : value ?? '', String(name).toLowerCase().includes('revenue') ? 'Revenue' : 'Orders']}
+                        />
+                        <Legend />
+                        <Line yAxisId="revenue" type="monotone" dataKey="revenue" name="Revenue" stroke="var(--chart-blue)" strokeWidth={2.5} dot={false} />
+                        <Line yAxisId="orders" type="monotone" dataKey="orderCount" name="Orders" stroke="var(--chart-green)" strokeWidth={2} dot={false} />
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                    <div className="mt-5 grid gap-3 border-t border-gray-100 pt-4 sm:grid-cols-3">
+                      {salesTrend.data.fulfillmentMix.map(item => (
+                        <div key={item.fulfillmentType} className="flex items-center justify-between gap-3 text-sm">
+                          <span className="text-gray-600">{item.fulfillmentType === 'DineIn' ? 'Dine-in' : item.fulfillmentType}</span>
+                          <strong className="text-gray-900">{item.orderCount.toLocaleString()} orders</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
 

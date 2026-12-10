@@ -4,7 +4,7 @@ import {
   Clock, CalendarOff, Package, UtensilsCrossed, ChefHat, ShoppingCart,
   CreditCard, Wallet, CalendarCheck, UsersRound, Armchair, BarChart3,
   Settings, ClipboardList, LogOut, ChevronDown, X, Menu, Timer, ShieldCheck,
-  UserCircle, Award, Gift, Truck, Percent, Soup, Bell, BookOpen, UserCheck, Store, BedDouble, Plug, Receipt, Tag, Layers, BadgePercent, ShoppingBag, Upload, Bot
+  UserCircle, Award, Gift, Truck, Percent, Soup, Bell, BookOpen, UserCheck, Store, BedDouble, Plug, Receipt, Tag, Layers, BadgePercent, ShoppingBag, Upload, Bot, Compass, Handshake
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
@@ -25,60 +25,94 @@ interface NavItem {
   children?: { to: string; label: string; moduleKey?: string; permissionControllers?: string[] }[];
 }
 
-const navItems: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: <LayoutDashboard size={20} />, permissionControllers: ['Reporting'] },
-  { to: '/venues', label: 'Venues', icon: <Building2 size={20} />, permissionControllers: ['Venues'] },
-  { to: '/staff', label: 'Staff', icon: <Users size={20} />, permissionControllers: ['StaffMembers'], moduleKey: 'staff_hr_access' },
-  { to: '/settings/users', label: 'User Access', icon: <UserCheck size={20} />, permissionActions: [{ controller: 'TenantJobRolePermissions', action: 'ListRoles' }, { controller: 'Auth', action: 'ListUsers' }, { controller: 'Auth', action: 'InviteUser', httpMethod: 'POST' }], moduleKey: 'staff_hr_access' },
+const navGroups: { label: string; items: NavItem[] }[] = [
   {
-    to: '/scheduling', label: 'Scheduling', icon: <CalendarClock size={20} />,
-    moduleKey: 'time_scheduling_attendance',
-    permissionControllers: ['OperationalShifts', 'ShiftAssignments', 'ShiftSwaps'],
-    children: [
-      { to: '/scheduling/shifts', label: 'Shift Assignments', permissionControllers: ['ShiftAssignments'] },
-      { to: '/scheduling/templates', label: 'Shift Templates', permissionControllers: ['OperationalShifts'] },
-      { to: '/scheduling/swaps', label: 'Shift Swaps', permissionControllers: ['ShiftSwaps'] },
+    label: 'Workspace',
+    items: [
+      { to: '/', label: 'Dashboard', icon: <LayoutDashboard size={20} />, permissionControllers: ['Reporting'] },
+      { to: '/venues', label: 'Venues', icon: <Building2 size={20} />, permissionControllers: ['Venues'] },
     ],
   },
-  { to: '/time-clock', label: 'Time Clock', icon: <Clock size={20} />, permissionControllers: ['TimeClock'], moduleKey: 'time_scheduling_attendance' },
-  { to: '/time-off', label: 'Time Off', icon: <CalendarOff size={20} />, permissionControllers: ['TimeOff'], moduleKey: 'time_scheduling_attendance' },
-  { to: '/inventory', label: 'Inventory', icon: <Package size={20} />, permissionControllers: ['Inventory', 'InventoryCounts'], moduleKey: 'inventory_stock' },
-  { to: '/automations', label: 'Automations', icon: <Bot size={20} />, permissionControllers: ['Automations'] },
-  { to: '/inventory/categories', label: 'Inventory Categories', icon: <Layers size={20} />, permissionControllers: ['InventoryCategories'], moduleKey: 'inventory_stock' },
-  { to: '/catalog/imports', label: 'Catalog Imports', icon: <Upload size={20} />, permissionControllers: ['Inventory', 'InventoryCategories', 'MenuItems', 'MenuCategories', 'ContractMealPlans'] },
-  { to: '/menu', label: 'Menu Items', icon: <UtensilsCrossed size={20} />, permissionControllers: ['MenuItems'], moduleKey: 'menu_catalog' },
-  { to: '/menu/categories', label: 'Menu Categories', icon: <Tag size={20} />, permissionControllers: ['MenuCategories'], moduleKey: 'menu_catalog' },
-  { to: '/kitchen', label: 'Kitchen', icon: <ChefHat size={20} />, permissionControllers: ['Kitchen'], moduleKey: 'kitchen_kds' },
-  { to: '/orders', label: 'Orders', icon: <ShoppingCart size={20} />, permissionControllers: ['Orders'], moduleKey: 'pos_orders' },
-  { to: '/promotions', label: 'Promotions', icon: <BadgePercent size={20} />, permissionControllers: ['Promotions'], moduleKey: 'crm_loyalty_giftcards' },
-  { to: '/payments', label: 'Payments', icon: <CreditCard size={20} />, permissionControllers: ['Payments'], moduleKey: 'pos_orders' },
-  { to: '/transactions', label: 'Transactions', icon: <Receipt size={20} />, permissionControllers: ['TenantPaymentAccounts'], moduleKey: 'finance_accounting' },
-  { to: '/payroll', label: 'Payroll', icon: <Wallet size={20} />, permissionControllers: ['Payroll'], moduleKey: 'payroll_compliance' },
-  { to: '/tables', label: 'Dining Tables', icon: <Armchair size={20} />, permissionControllers: ['DiningTables', 'DiningSections'], moduleKey: 'tables_reservations' },
-  { to: '/reservations', label: 'Reservations', icon: <CalendarCheck size={20} />, permissionControllers: ['Reservations'], moduleKey: 'tables_reservations' },
-  { to: '/waitlist', label: 'Waitlist', icon: <UsersRound size={20} />, permissionControllers: ['Waitlist'], moduleKey: 'tables_reservations' },
-  { to: '/customers', label: 'Customers', icon: <UserCircle size={20} />, permissionControllers: ['Customers'], moduleKey: 'crm_loyalty_giftcards' },
-  { to: '/customer-communications', label: 'Customer Communications', icon: <Bell size={20} />, permissionControllers: ['Customers'], moduleKey: 'crm_loyalty_giftcards' },
-  { to: '/loyalty', label: 'Loyalty', icon: <Award size={20} />, permissionControllers: ['Loyalty'], moduleKey: 'crm_loyalty_giftcards' },
-  { to: '/gift-cards', label: 'Gift Cards', icon: <Gift size={20} />, permissionControllers: ['GiftCards'], moduleKey: 'crm_loyalty_giftcards' },
-  { to: '/deliveries', label: 'Deliveries', icon: <Truck size={20} />, permissionControllers: ['Deliveries'], moduleKey: 'delivery_fulfillment' },
-  { to: '/suppliers', label: 'Suppliers', icon: <Package size={20} />, permissionControllers: ['Suppliers'], moduleKey: 'procurement_suppliers' },
-  { to: '/hotel', label: 'Hotel PMS', icon: <BedDouble size={20} />, permissionControllers: ['HotelPms'], moduleKey: 'hotel_pms' },
-  { to: '/finance', label: 'Finance', icon: <BookOpen size={20} />, permissionControllers: ['Finance'], moduleKey: 'finance_accounting' },
-  { to: '/audit-log', label: 'Audit Log', icon: <ClipboardList size={20} />, permissionControllers: ['AuditLogs'], moduleKey: 'audit_compliance_logs' },
-  { to: '/tax-rates', label: 'Tax Rates', icon: <Percent size={20} />, permissionControllers: ['TaxRates'], moduleKey: 'finance_accounting' },
-  { to: '/meal-booking', label: 'Meal Booking', icon: <Soup size={20} />, permissionControllers: ['ContractEntities', 'MealPortal', 'ContractMealPlans', 'MealTypeOptions'], moduleKey: 'corporate_meal_portal' },
-  { to: '/storefront/registrations', label: 'Storefront Signups', icon: <UserCheck size={20} />, permissionControllers: ['StorefrontRegistrationFiles', 'StorefrontAdmin'], moduleKey: 'storefront_online_ordering' },
-  { to: '/storefront', label: 'Storefront Dashboard', icon: <Store size={20} />, permissionControllers: ['StorefrontAdmin'], moduleKey: 'storefront_online_ordering' },
-  { to: '/storefront/operations', label: 'Storefront Operations', icon: <ShoppingBag size={20} />, permissionControllers: ['StorefrontAdmin', 'StorefrontOrders'], moduleKey: 'storefront_online_ordering' },
-  { to: '/storefront/operations?tab=setup', label: 'Storefront Setup', icon: <Store size={20} />, permissionActions: [{ controller: 'StorefrontSettings', action: 'Put', httpMethod: 'PUT' }], moduleKey: 'storefront_online_ordering' },
-  { to: '/reports', label: 'Reports', icon: <BarChart3 size={20} />, permissionControllers: ['Reporting'], moduleKey: 'reporting_analytics' },
-  { to: '/settings/integrations', label: 'Integrations', icon: <Plug size={20} />, permissionControllers: ['WebhookSubscriptions', 'StorefrontChannels'] },
-  { to: '/settings/billing', label: 'Subscription & Billing', icon: <Receipt size={20} /> },
-  { to: '/settings', label: 'Settings', icon: <Settings size={20} />, permissionActions: [{ controller: 'TaxRates', action: 'List' }] },
-  { to: '/settings/security', label: 'Security', icon: <ShieldCheck size={20} />, permissionControllers: ['Mfa', 'OAuth'] },
-  { to: '/settings/notifications', label: 'Notifications', icon: <Bell size={20} />, permissionControllers: ['Notifications'] },
+  {
+    label: 'Team',
+    items: [
+      { to: '/staff', label: 'Staff', icon: <Users size={20} />, permissionControllers: ['StaffMembers'], moduleKey: 'staff_hr_access' },
+      { to: '/settings/users', label: 'User Access', icon: <UserCheck size={20} />, permissionActions: [{ controller: 'TenantJobRolePermissions', action: 'ListRoles' }, { controller: 'Auth', action: 'ListUsers' }, { controller: 'Auth', action: 'InviteUser', httpMethod: 'POST' }], moduleKey: 'staff_hr_access' },
+      {
+        to: '/scheduling', label: 'Scheduling', icon: <CalendarClock size={20} />,
+        moduleKey: 'time_scheduling_attendance',
+        permissionControllers: ['OperationalShifts', 'ShiftAssignments', 'ShiftSwaps'],
+        children: [
+          { to: '/scheduling/shifts', label: 'Shift Assignments', permissionControllers: ['ShiftAssignments'] },
+          { to: '/scheduling/templates', label: 'Shift Templates', permissionControllers: ['OperationalShifts'] },
+          { to: '/scheduling/swaps', label: 'Shift Swaps', permissionControllers: ['ShiftSwaps'] },
+        ],
+      },
+      { to: '/time-clock', label: 'Time Clock', icon: <Clock size={20} />, permissionControllers: ['TimeClock'], moduleKey: 'time_scheduling_attendance' },
+      { to: '/time-off', label: 'Time Off', icon: <CalendarOff size={20} />, permissionControllers: ['TimeOff'], moduleKey: 'time_scheduling_attendance' },
+    ],
+  },
+  {
+    label: 'Operations',
+    items: [
+      { to: '/inventory', label: 'Inventory', icon: <Package size={20} />, permissionControllers: ['Inventory', 'InventoryCounts'], moduleKey: 'inventory_stock' },
+      { to: '/inventory/categories', label: 'Inventory Categories', icon: <Layers size={20} />, permissionControllers: ['InventoryCategories'], moduleKey: 'inventory_stock' },
+      { to: '/catalog/imports', label: 'Catalog Imports', icon: <Upload size={20} />, permissionControllers: ['Inventory', 'InventoryCategories', 'MenuItems', 'MenuCategories', 'ContractMealPlans'] },
+      { to: '/menu', label: 'Menu Items', icon: <UtensilsCrossed size={20} />, permissionControllers: ['MenuItems'], moduleKey: 'menu_catalog' },
+      { to: '/menu/categories', label: 'Menu Categories', icon: <Tag size={20} />, permissionControllers: ['MenuCategories'], moduleKey: 'menu_catalog' },
+      { to: '/kitchen', label: 'Kitchen', icon: <ChefHat size={20} />, permissionControllers: ['Kitchen'], moduleKey: 'kitchen_kds' },
+      { to: '/orders', label: 'Orders', icon: <ShoppingCart size={20} />, permissionControllers: ['Orders'], moduleKey: 'pos_orders' },
+      { to: '/automations', label: 'Automations', icon: <Bot size={20} />, permissionControllers: ['Automations'] },
+      { to: '/tables', label: 'Dining Tables', icon: <Armchair size={20} />, permissionControllers: ['DiningTables', 'DiningSections'], moduleKey: 'tables_reservations' },
+      { to: '/reservations', label: 'Reservations', icon: <CalendarCheck size={20} />, permissionControllers: ['Reservations'], moduleKey: 'tables_reservations' },
+      { to: '/waitlist', label: 'Waitlist', icon: <UsersRound size={20} />, permissionControllers: ['Waitlist'], moduleKey: 'tables_reservations' },
+      { to: '/suppliers', label: 'Suppliers', icon: <Package size={20} />, permissionControllers: ['Suppliers'], moduleKey: 'procurement_suppliers' },
+      { to: '/hotel', label: 'Hotel PMS', icon: <BedDouble size={20} />, permissionControllers: ['HotelPms'], moduleKey: 'hotel_pms' },
+      { to: '/tourism', label: 'Tourism', icon: <Compass size={20} />, permissionActions: [{ controller: 'Tourism', action: 'Dashboard', httpMethod: 'GET' }], moduleKey: 'tourism_erp' },
+      { to: '/tourism-partner', label: 'Tourism Partners', icon: <Handshake size={20} />, permissionControllers: ['TourismPartner'], moduleKey: 'tourism_erp' },
+      { to: '/deliveries', label: 'Deliveries', icon: <Truck size={20} />, permissionControllers: ['Deliveries'], moduleKey: 'delivery_fulfillment' },
+    ],
+  },
+  {
+    label: 'Guests & commerce',
+    items: [
+      { to: '/customers', label: 'Customers', icon: <UserCircle size={20} />, permissionControllers: ['Customers'], moduleKey: 'crm_loyalty_giftcards' },
+      { to: '/customer-communications', label: 'Customer Communications', icon: <Bell size={20} />, permissionControllers: ['Customers'], moduleKey: 'crm_loyalty_giftcards' },
+      { to: '/loyalty', label: 'Loyalty', icon: <Award size={20} />, permissionControllers: ['Loyalty'], moduleKey: 'crm_loyalty_giftcards' },
+      { to: '/gift-cards', label: 'Gift Cards', icon: <Gift size={20} />, permissionControllers: ['GiftCards'], moduleKey: 'crm_loyalty_giftcards' },
+      { to: '/promotions', label: 'Promotions', icon: <BadgePercent size={20} />, permissionControllers: ['Promotions'], moduleKey: 'crm_loyalty_giftcards' },
+      { to: '/payments', label: 'Payments', icon: <CreditCard size={20} />, permissionControllers: ['Payments'], moduleKey: 'pos_orders' },
+      { to: '/meal-booking', label: 'Meal Booking', icon: <Soup size={20} />, permissionControllers: ['ContractEntities', 'MealPortal', 'ContractMealPlans', 'MealTypeOptions'], moduleKey: 'corporate_meal_portal' },
+      { to: '/storefront/registrations', label: 'Storefront Signups', icon: <UserCheck size={20} />, permissionControllers: ['StorefrontRegistrationFiles', 'StorefrontAdmin'], moduleKey: 'storefront_online_ordering' },
+      { to: '/storefront', label: 'Storefront Dashboard', icon: <Store size={20} />, permissionControllers: ['StorefrontAdmin'], moduleKey: 'storefront_online_ordering' },
+      { to: '/storefront/operations', label: 'Storefront Operations', icon: <ShoppingBag size={20} />, permissionControllers: ['StorefrontAdmin', 'StorefrontOrders'], moduleKey: 'storefront_online_ordering' },
+      { to: '/storefront/operations?tab=setup', label: 'Storefront Setup', icon: <Store size={20} />, permissionActions: [{ controller: 'StorefrontSettings', action: 'Put', httpMethod: 'PUT' }], moduleKey: 'storefront_online_ordering' },
+    ],
+  },
+  {
+    label: 'Finance & reporting',
+    items: [
+      { to: '/transactions', label: 'Transactions', icon: <Receipt size={20} />, permissionControllers: ['TenantPaymentAccounts'], moduleKey: 'finance_accounting' },
+      { to: '/payroll', label: 'Payroll', icon: <Wallet size={20} />, permissionControllers: ['Payroll'], moduleKey: 'payroll_compliance' },
+      { to: '/finance', label: 'Finance', icon: <BookOpen size={20} />, permissionControllers: ['Finance'], moduleKey: 'finance_accounting' },
+      { to: '/tax-rates', label: 'Tax Rates', icon: <Percent size={20} />, permissionControllers: ['TaxRates'], moduleKey: 'finance_accounting' },
+      { to: '/reports', label: 'Reports', icon: <BarChart3 size={20} />, permissionControllers: ['Reporting'], moduleKey: 'reporting_analytics' },
+    ],
+  },
+  {
+    label: 'Administration',
+    items: [
+      { to: '/audit-log', label: 'Audit Log', icon: <ClipboardList size={20} />, permissionControllers: ['AuditLogs'], moduleKey: 'audit_compliance_logs' },
+      { to: '/settings/integrations', label: 'Integrations', icon: <Plug size={20} />, permissionControllers: ['WebhookSubscriptions', 'StorefrontChannels'] },
+      { to: '/settings/billing', label: 'Subscription & Billing', icon: <Receipt size={20} /> },
+      { to: '/settings', label: 'Settings', icon: <Settings size={20} />, permissionActions: [{ controller: 'TaxRates', action: 'List' }] },
+      { to: '/settings/security', label: 'Security', icon: <ShieldCheck size={20} />, permissionControllers: ['Mfa', 'OAuth'] },
+      { to: '/settings/notifications', label: 'Notifications', icon: <Bell size={20} />, permissionControllers: ['Notifications'] },
+    ],
+  },
 ];
+
+const navItems = navGroups.flatMap(group => group.items);
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { user, logout } = useAuth();
@@ -138,17 +172,22 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
     return isActive(item.to);
   };
 
-  const filteredItems = navItems.filter(item => {
-    if (item.to === '/settings/billing') {
-      return user?.role === 'Owner' || user?.role === 'Manager';
-    }
-    if (item.moduleKey && (entitlementsLoading || !hasModule(item.moduleKey))) return false;
-    if (!user || permissionsLoading || permissionsError) return false;
-    if (item.permissionActions) {
-      return item.permissionActions.some(action => canAccessAction(action.controller, action.action, action.httpMethod));
-    }
-    return !!item.permissionControllers && canAccessController(item.permissionControllers);
-  });
+  const filteredGroups = navGroups
+    .map(group => ({
+      ...group,
+      items: group.items.filter(item => {
+        if (item.to === '/settings/billing') {
+          return user?.role === 'Owner' || user?.role === 'Manager';
+        }
+        if (item.moduleKey && (entitlementsLoading || !hasModule(item.moduleKey))) return false;
+        if (!user || permissionsLoading || permissionsError) return false;
+        if (item.permissionActions) {
+          return item.permissionActions.some(action => canAccessAction(action.controller, action.action, action.httpMethod));
+        }
+        return !!item.permissionControllers && canAccessController(item.permissionControllers);
+      }),
+    }))
+    .filter(group => group.items.length > 0);
 
   return (
     <>
@@ -165,85 +204,92 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
         aria-label="Workspace navigation"
         aria-hidden={isCompactNavigation && !open}
         inert={isCompactNavigation && !open}
-        className={`fixed top-0 left-0 z-50 flex h-full w-64 shrink-0 flex-col bg-gray-900 text-white transition-transform duration-200 ease-in-out lg:translate-x-0 lg:static lg:z-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed left-0 top-0 z-50 flex h-dvh w-64 shrink-0 flex-col bg-brand-950 text-white transition-transform duration-200 ease-in-out lg:static lg:z-0 lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className="flex items-center justify-between h-16 px-4 border-b border-gray-800">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-4">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-brand-500 rounded-lg flex items-center justify-center">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600">
               <ClipboardList size={18} className="text-white" />
             </div>
             <span className="text-lg font-bold tracking-tight">HospitalityOS</span>
           </div>
-          <button ref={closeButtonRef} type="button" onClick={closeNavigation} aria-label="Close navigation" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-800 hover:text-white lg:hidden">
+          <button ref={closeButtonRef} type="button" onClick={closeNavigation} aria-label="Close navigation" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300 lg:hidden">
             <X size={20} />
           </button>
         </div>
 
-        <nav aria-label="Main" className="h-[calc(100%-8rem)] flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {filteredItems.map(item => {
-            const groupId = `nav-group-${item.to.replace(/[^a-z0-9]+/gi, '-')}`;
-            const isExpanded = expandedGroups.includes(item.label);
+        <nav aria-label="Main" className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-3 py-4">
+          {filteredGroups.map(group => (
+            <section key={group.label} aria-label={group.label} className="space-y-1">
+              <h2 className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-300">
+                {group.label}
+              </h2>
+              {group.items.map(item => {
+                const groupId = `nav-group-${item.to.replace(/[^a-z0-9]+/gi, '-')}`;
+                const isExpanded = expandedGroups.includes(item.label);
 
-            return (
-              <div key={item.label}>
-                {item.children ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => toggleGroup(item.label)}
-                      aria-expanded={isExpanded}
-                      aria-controls={groupId}
-                      className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                        isGroupActive(item) ? 'bg-gray-800 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'
-                      }`}
-                    >
-                      <span className="flex items-center gap-3">
+                return (
+                  <div key={item.label}>
+                    {item.children ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(item.label)}
+                          aria-expanded={isExpanded}
+                          aria-controls={groupId}
+                          className={`flex min-h-11 w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300 ${
+                            isGroupActive(item) ? 'bg-brand-600 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-3">
+                            {item.icon}
+                            {item.label}
+                          </span>
+                          <ChevronDown size={16} className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                        </button>
+                        <div id={groupId} hidden={!isExpanded} className="ml-11 mt-1 space-y-1">
+                          {item.children
+                            .filter(child => !child.moduleKey || (!entitlementsLoading && hasModule(child.moduleKey)))
+                            .filter(child => !!child.permissionControllers && canAccessController(child.permissionControllers))
+                            .map(child => (
+                              <NavLink
+                                key={child.to}
+                                to={child.to}
+                                onClick={closeNavigation}
+                                className={`flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300 ${
+                                  isActive(child.to) ? 'bg-white/15 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                                }`}
+                              >
+                                <span>{child.label}</span>
+                              </NavLink>
+                            ))}
+                        </div>
+                      </>
+                    ) : (
+                      <NavLink
+                        to={item.to}
+                        onClick={closeNavigation}
+                        className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300 ${
+                          isActive(item.to) ? 'bg-brand-600 text-white' : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
                         {item.icon}
-                        {item.label}
-                      </span>
-                      <ChevronDown size={16} className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                    </button>
-                    <div id={groupId} hidden={!isExpanded} className="ml-11 mt-1 space-y-1">
-                      {item.children
-                        .filter(child => !child.moduleKey || (!entitlementsLoading && hasModule(child.moduleKey)))
-                        .filter(child => !!child.permissionControllers && canAccessController(child.permissionControllers))
-                        .map(child => (
-                          <NavLink
-                            key={child.to}
-                            to={child.to}
-                            onClick={closeNavigation}
-                            className={`flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${
-                              isActive(child.to) ? 'bg-brand-600/20 text-brand-400' : 'text-gray-400 hover:text-white hover:bg-gray-800'
-                            }`}
-                          >
-                            <span>{child.label}</span>
-                          </NavLink>
-                        ))}
-                    </div>
-                  </>
-                ) : (
-                  <NavLink
-                    to={item.to}
-                    onClick={closeNavigation}
-                    className={`flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
-                      isActive(item.to) ? 'bg-brand-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-white'
-                    }`}
-                  >
-                    {item.icon}
-                    <span className="flex-1">{item.label}</span>
-                  </NavLink>
-                )}
-              </div>
-            );
-          })}
+                        <span className="flex-1">{item.label}</span>
+                      </NavLink>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          ))}
         </nav>
 
-        <div className="absolute bottom-0 left-0 right-0 p-3 border-t border-gray-800">
+        <div className="shrink-0 border-t border-white/10 p-3">
           <div className="flex items-center justify-between px-3 py-2">
             <div className="min-w-0">
               <p className="text-sm font-medium text-white truncate">{user?.email}</p>
             </div>
-            <button type="button" onClick={logout} aria-label="Sign out" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-800 hover:text-red-400">
+            <button type="button" onClick={logout} aria-label="Sign out" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-white/10 hover:text-red-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-300">
               <LogOut size={18} />
             </button>
           </div>

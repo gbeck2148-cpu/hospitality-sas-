@@ -2,15 +2,30 @@ import { confirmAction, Modal as SharedModal, showError } from '../../components
 import { useState, useEffect, useCallback, useRef, useId, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
-import type { TenantSummary, TenantDetail, TenantUsage, FeatureFlag, IntegrationConfig, PlatformAdminRole } from '../../lib/platformAdminTypes';
+import type { PlatformAnalyticsOverview, TenantSummary, TenantDetail, TenantUsage, FeatureFlag, IntegrationConfig, PlatformAdminRole } from '../../lib/platformAdminTypes';
 import { usePlatformAdminAuth } from '../../hooks/usePlatformAdminAuth';
 import { Building2, Plus, Eye, AlertCircle, Activity, Shield, ArrowRight, RefreshCw } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { PlatformStorefrontChannelsPanel } from './PlatformStorefrontChannelsPanel';
 import '../dashboard/overview.css';
+
+function getUtcRange(days: number) {
+  const to = new Date();
+  const from = new Date(to);
+  from.setUTCDate(from.getUTCDate() - (days - 1));
+  return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
+}
 
 export function PlatformAdminDashboardPage() {
   const [tenants, setTenants] = useState<TenantSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [analytics, setAnalytics] = useState<PlatformAnalyticsOverview | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
+  const [rangeDays, setRangeDays] = useState(30);
+  const [currency, setCurrency] = useState('');
+  const dates = getUtcRange(rangeDays);
 
   const loadTenants = useCallback(async () => {
     setLoading(true);
@@ -26,8 +41,30 @@ export function PlatformAdminDashboardPage() {
 
   useEffect(() => { void loadTenants(); }, [loadTenants]);
 
-  const totalVenues = tenants.reduce((s, t) => s + t.venueCount, 0);
-  const totalStaff = tenants.reduce((s, t) => s + t.staffCount, 0);
+  const loadAnalytics = useCallback(async () => {
+    setAnalyticsLoading(true);
+    setAnalyticsError(null);
+    try {
+      setAnalytics(await api.get<PlatformAnalyticsOverview>('/platform-admin/tenants/analytics', dates));
+    } catch (loadError) {
+      setAnalytics(null);
+      setAnalyticsError(loadError instanceof Error ? loadError.message : 'Could not load platform analytics.');
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, [dates.from, dates.to]);
+
+  useEffect(() => { void loadAnalytics(); }, [loadAnalytics]);
+
+  const currencies = [...new Set((analytics?.subscriptionSales ?? []).map(point => point.currencyCode))].sort();
+  const selectedCurrency = currencies.includes(currency) ? currency : (currencies[0] ?? '');
+  const currencySales = (analytics?.subscriptionSales ?? []).filter(point => point.currencyCode === selectedCurrency);
+  const paidSalesByDate = new Map(currencySales.map(point => [point.date, point]));
+  const subscriptionSalesChart = (analytics?.growth ?? []).map(point => ({
+    date: point.date,
+    paidAmount: paidSalesByDate.get(point.date)?.paidAmount ?? 0,
+    invoiceCount: paidSalesByDate.get(point.date)?.invoiceCount ?? 0,
+  }));
   const activeTenants = tenants.filter(t => t.status === 'active').length;
   const statusCounts = [
     { key: 'active', label: 'Active', count: activeTenants },
@@ -46,9 +83,17 @@ export function PlatformAdminDashboardPage() {
       <header className="platform-overview__header">
         <div>
           <h2>Platform health</h2>
-          <p>Tenant portfolio and account footprint.</p>
+          <p>Tenant growth, active login accounts, enabled features, and platform subscription sales.</p>
         </div>
         <div className="platform-overview__actions">
+          <label className="platform-overview__range">
+            <span>Analytics period</span>
+            <select aria-label="Platform analytics period" value={rangeDays} onChange={event => setRangeDays(Number(event.target.value))}>
+              <option value={30}>30 days</option>
+              <option value={90}>90 days</option>
+              <option value={365}>365 days</option>
+            </select>
+          </label>
           <a href="/admin/tenants" className="platform-overview__button">View tenant directory <ArrowRight size={15} aria-hidden="true" /></a>
           <Link to="/admin/tenants" state={{ openOnboard: true }} className="platform-overview__button platform-overview__button--primary"><Plus size={15} aria-hidden="true" /> Onboard tenant</Link>
         </div>
@@ -73,22 +118,109 @@ export function PlatformAdminDashboardPage() {
             <div className="platform-overview__readouts">
               <div className="platform-overview__readout platform-overview__readout--lead">
                 <span>Total tenants</span>
-                <strong>{tenants.length}</strong>
+                <strong>{analyticsLoading ? '…' : analyticsError ? '—' : analytics?.tenantCount}</strong>
               </div>
               <div className="platform-overview__readout">
                 <span>Active</span>
-                <strong>{activeTenants}</strong>
+                <strong>{analyticsLoading ? '…' : analyticsError ? '—' : analytics?.activeTenantCount}</strong>
               </div>
               <div className="platform-overview__readout">
                 <span>Venues</span>
-                <strong>{totalVenues}</strong>
+                <strong>{analyticsLoading ? '…' : analyticsError ? '—' : analytics?.venueCount}</strong>
               </div>
               <div className="platform-overview__readout">
-                <span>Staff accounts</span>
-                <strong>{totalStaff}</strong>
+                <span>Active login accounts</span>
+                <strong>{analyticsLoading ? '…' : analyticsError ? '—' : analytics?.activeLoginAccountCount}</strong>
+                <small>Tenant accounts marked active</small>
               </div>
             </div>
           </section>
+
+          {analyticsError && (
+            <section className="platform-overview__error" role="alert">
+              <AlertCircle size={20} aria-hidden="true" />
+              <div><strong>Platform analytics unavailable</strong><p>{analyticsError}</p></div>
+              <button type="button" onClick={() => void loadAnalytics()}><RefreshCw size={15} aria-hidden="true" /> Retry</button>
+            </section>
+          )}
+
+          <div className="platform-overview__analytics">
+            <section className="platform-overview__chart">
+              <div className="platform-overview__section-heading">
+                <div><h3>Platform growth</h3><p>New tenants, venues, and active login accounts · UTC</p></div>
+              </div>
+              {analyticsLoading ? <div className="platform-overview__chart-state" role="status">Loading growth data…</div>
+                : analyticsError ? <div className="platform-overview__chart-state">Growth data is unavailable.</div>
+                  : !analytics?.growth.some(point => point.newTenants || point.newVenues || point.activeLoginAccountsCreated)
+                    ? <div className="platform-overview__chart-state">No new tenant, venue, or active account records in this period.</div>
+                    : <div className="platform-overview__chart-body">
+                      <ResponsiveContainer width="100%" height={280}>
+                        <LineChart data={analytics?.growth ?? []} margin={{ top: 12, right: 12, left: 0, bottom: 4 }}>
+                          <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+                          <XAxis dataKey="date" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} minTickGap={24} tickFormatter={value => String(value).slice(5)} />
+                          <YAxis allowDecimals={false} stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} width={36} />
+                          <Tooltip labelFormatter={value => `UTC ${value}`} />
+                          <Legend />
+                          <Line type="monotone" dataKey="newTenants" name="Tenants" stroke="var(--chart-blue)" strokeWidth={2} dot={false} />
+                          <Line type="monotone" dataKey="newVenues" name="Venues" stroke="var(--chart-green)" strokeWidth={2} dot={false} />
+                          <Line type="monotone" dataKey="activeLoginAccountsCreated" name="Active login accounts" stroke="#cf9140" strokeWidth={2} dot={false} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>}
+            </section>
+
+            <section className="platform-overview__chart">
+              <div className="platform-overview__section-heading">
+                <div><h3>Feature enablement</h3><p>Enabled flags across active tenants</p></div>
+              </div>
+              {analyticsLoading ? <div className="platform-overview__chart-state" role="status">Loading feature data…</div>
+                : analyticsError ? <div className="platform-overview__chart-state">Feature data is unavailable.</div>
+                  : !analytics?.featureAdoption.length
+                    ? <div className="platform-overview__chart-state">No enabled feature flags are recorded for active tenants.</div>
+                    : <div className="platform-overview__chart-body">
+                      <ResponsiveContainer width="100%" height={280}>
+                        <BarChart data={analytics.featureAdoption.slice(0, 10)} margin={{ top: 12, right: 12, left: 0, bottom: 36 }}>
+                          <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+                          <XAxis dataKey="featureKey" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} interval={0} angle={-24} textAnchor="end" height={58} tickFormatter={value => String(value).replace(/_/g, ' ')} />
+                          <YAxis allowDecimals={false} stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} width={36} />
+                          <Tooltip formatter={value => [value ?? 0, 'Active tenants']} />
+                          <Bar dataKey="enabledTenantCount" name="Enabled tenants" fill="var(--chart-green)" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>}
+            </section>
+
+            <section className="platform-overview__chart platform-overview__chart--wide">
+              <div className="platform-overview__section-heading">
+                <div><h3>Platform subscription sales</h3><p>Paid platform invoices only · no tenant order revenue · {dates.from} to {dates.to} UTC</p></div>
+                <label className="platform-overview__currency">
+                  <span>Invoice currency</span>
+                  <select aria-label="Subscription sales currency" value={selectedCurrency} onChange={event => setCurrency(event.target.value)} disabled={!currencies.length}>
+                    {currencies.map(code => <option key={code} value={code}>{code}</option>)}
+                    {!currencies.length && <option value="">No paid invoices</option>}
+                  </select>
+                </label>
+              </div>
+              {analyticsLoading ? <div className="platform-overview__chart-state" role="status">Loading subscription sales…</div>
+                : analyticsError ? <div className="platform-overview__chart-state">Subscription sales are unavailable.</div>
+                  : !currencySales.length
+                    ? <div className="platform-overview__chart-state">No paid subscription invoices in this period.</div>
+                    : <div className="platform-overview__chart-body">
+                      <ResponsiveContainer width="100%" height={280}>
+                        <LineChart data={subscriptionSalesChart} margin={{ top: 12, right: 12, left: 12, bottom: 4 }}>
+                          <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+                          <XAxis dataKey="date" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} minTickGap={24} tickFormatter={value => String(value).slice(5)} />
+                          <YAxis stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} tickFormatter={value => Number(value).toLocaleString()} />
+                          <Tooltip
+                            labelFormatter={value => `UTC ${value}`}
+                            formatter={(value, name) => [String(name).toLowerCase().includes('sales') ? `${Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${selectedCurrency}` : value ?? 0, String(name).toLowerCase().includes('sales') ? 'Paid sales' : 'Invoices']}
+                          />
+                          <Line type="monotone" dataKey="paidAmount" name="Paid sales" stroke="var(--chart-blue)" strokeWidth={2.5} dot={false} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </div>}
+            </section>
+          </div>
 
           <section className="platform-overview__status" aria-label="Tenant status distribution">
             <div className="platform-overview__section-heading">
@@ -127,7 +259,7 @@ export function PlatformAdminDashboardPage() {
             ) : (
               <div className="platform-overview__table-scroll">
                 <table className="platform-overview__table">
-                  <thead><tr><th>Organization</th><th>Plan</th><th>Status</th><th>Venues</th><th>Staff</th><th>Created</th></tr></thead>
+                  <thead><tr><th>Organization</th><th>Plan</th><th>Status</th><th>Venues</th><th>Staff profiles</th><th>Created</th></tr></thead>
                   <tbody>
                     {tenants.slice(0, 8).map(tenant => (
                       <tr key={tenant.id}>
@@ -144,7 +276,7 @@ export function PlatformAdminDashboardPage() {
               </div>
             )}
           </section>
-          <p className="platform-overview__footnote">Counts reflect the directory snapshot returned for this view; they are not a live service monitor.</p>
+          <p className="platform-overview__footnote">Portfolio totals are current database snapshots. Growth uses UTC creation dates; active login counts use tenant accounts marked active. Subscription sales are paid platform invoices grouped by currency, with no exchange-rate conversion.</p>
         </>
       )}
     </div>
@@ -1377,6 +1509,7 @@ export function PlatformAdminIntegrationsPage() {
 
   return (
     <div className="space-y-5">
+      <PlatformStorefrontChannelsPanel />
       <div>
         <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-2">Select Tenant
         <select

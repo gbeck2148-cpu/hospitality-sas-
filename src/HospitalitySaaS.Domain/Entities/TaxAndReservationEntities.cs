@@ -88,6 +88,7 @@ public enum ReportType
     Custom,
     Pnl,
     SalesHourly,
+    SalesTrend,
     StaffPerformance,
     Kitchen,
     Comparison,

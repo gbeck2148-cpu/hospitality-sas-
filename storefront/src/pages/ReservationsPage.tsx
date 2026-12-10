@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../lib/api';
+import { useStorefrontSettings } from '../hooks/useStorefrontSettings';
+import { StorefrontCategoryNavigation } from '../components/StorefrontCategoryNavigation';
 
 interface Venue {
   id: string;
@@ -121,6 +123,10 @@ function localDateValue(date: Date) {
 }
 
 export function ReservationsPage() {
+  const { services, servicesError } = useStorefrontSettings();
+  const diningEnabled = services?.diningReservations === true;
+  const foodOrderingEnabled = services?.foodAndDrink === true;
+  const hotelEnabled = services?.hotelReservations === true;
   const [venues, setVenues] = useState<Venue[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [hotelReservations, setHotelReservations] = useState<HotelReservation[]>([]);
@@ -175,6 +181,11 @@ export function ReservationsPage() {
       : Math.min(paymentSettings.tableDepositValue, selectedPackageTotal)
     : 0;
   const selectedRoom = availableRooms.find(item => item.roomId === selectedRoomId);
+  const paymentOptionsPath = diningEnabled && paymentSettings?.tableDepositEnabled
+    ? '/reservations/payment-options'
+    : hotelEnabled && (selectedRoom?.depositRequiredAmount ?? 0) > 0
+      ? '/hotel-reservations/payment-options'
+      : null;
   const matchingPartners = useMemo(() => paymentOptions?.partners.filter(partner => {
     const type = partner.accountType.toLowerCase();
     return paymentForm.channel === 'card' ? type.includes('card') : type.includes('momo') || type.includes('mobile');
@@ -187,19 +198,25 @@ export function ReservationsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [venueResult, reservationResult] = await Promise.all([
-        api.get<Venue[]>('/venues'),
-        api.get<Reservation[]>('/reservations'),
-      ]);
+      const venueResult = await api.get<Venue[]>('/venues');
       setVenues(venueResult);
-      setReservations(reservationResult);
       setVenueId(current => current || venueResult[0]?.id || '');
-      setHotelReservationsError(null);
-      try {
-        setHotelReservations(await api.get<HotelReservation[]>('/hotel-reservations'));
-      } catch (err) {
+      if (diningEnabled) {
+        setReservations(await api.get<Reservation[]>('/reservations'));
+      } else {
+        setReservations([]);
+      }
+      if (hotelEnabled) {
+        setHotelReservationsError(null);
+        try {
+          setHotelReservations(await api.get<HotelReservation[]>('/hotel-reservations'));
+        } catch (err) {
+          setHotelReservations([]);
+          setHotelReservationsError(err instanceof Error ? err.message : 'Could not load room reservations.');
+        }
+      } else {
         setHotelReservations([]);
-        setHotelReservationsError(err instanceof Error ? err.message : 'Could not load room reservations.');
+        setHotelReservationsError(null);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load reservations.');
@@ -209,8 +226,9 @@ export function ReservationsPage() {
   }
 
   useEffect(() => {
+    if (!services) return;
     void load();
-  }, []);
+  }, [services]);
 
   useEffect(() => {
     setSelectedPackageId('');
@@ -218,8 +236,9 @@ export function ReservationsPage() {
 
   useEffect(() => {
     let active = true;
-    if (!venueId) {
+    if (!diningEnabled || !venueId) {
       setReservationPackages([]);
+      setPaymentSettings(null);
       return () => { active = false; };
     }
 
@@ -237,7 +256,7 @@ export function ReservationsPage() {
       });
 
     return () => { active = false; };
-  }, [venueId]);
+  }, [venueId, diningEnabled]);
 
   useEffect(() => {
     if (paymentForm.partnerCode === '__hosted__' && paymentForm.channel === 'card' && paymentOptions?.supportsHostedCardCheckout)
@@ -271,19 +290,24 @@ export function ReservationsPage() {
   }, [bookingPayment?.paymentAttemptId, bookingPayment?.status, bookingPayment?.bookingType]);
 
   useEffect(() => {
-    const needsCollection = paymentSettings?.tableDepositEnabled || (selectedRoom?.depositRequiredAmount ?? 0) > 0;
-    if (!needsCollection || paymentOptions) return;
+    if (!paymentOptionsPath) {
+      setPaymentOptions(null);
+      setPaymentOptionsError(null);
+      setLoadingPaymentOptions(false);
+      return;
+    }
+    if (paymentOptions) return;
     let active = true;
     setLoadingPaymentOptions(true);
     setPaymentOptionsError(null);
-    api.get<PaymentOptions>('/reservations/payment-options')
+    api.get<PaymentOptions>(paymentOptionsPath)
       .then(options => { if (active) setPaymentOptions(options); })
       .catch(err => {
         if (active) setPaymentOptionsError(err instanceof Error ? err.message : 'Could not load payment providers.');
       })
       .finally(() => { if (active) setLoadingPaymentOptions(false); });
     return () => { active = false; };
-  }, [paymentSettings?.tableDepositEnabled, selectedRoom?.depositRequiredAmount, paymentOptions]);
+  }, [paymentOptionsPath, paymentOptions]);
 
   function collectionDetails() {
     return {
@@ -395,7 +419,7 @@ export function ReservationsPage() {
 
   useEffect(() => {
     let active = true;
-    if (!venueId) {
+    if (!foodOrderingEnabled || !venueId) {
       setMenuItems([]);
       return () => { active = false; };
     }
@@ -414,11 +438,11 @@ export function ReservationsPage() {
       });
 
     return () => { active = false; };
-  }, [venueId]);
+  }, [venueId, foodOrderingEnabled]);
 
   useEffect(() => {
     let active = true;
-    if (!venueId || !reservationTime || partySize < 1 || partySize > 20) {
+    if (!diningEnabled || !venueId || !reservationTime || partySize < 1 || partySize > 20) {
       setAvailableTables([]);
       setSelectedTableId('');
       setAvailabilityError(null);
@@ -450,11 +474,11 @@ export function ReservationsPage() {
       });
 
     return () => { active = false; };
-  }, [venueId, reservationTime, partySize]);
+  }, [venueId, reservationTime, partySize, diningEnabled]);
 
   useEffect(() => {
     let active = true;
-    if (!venueId || !checkIn || !checkOut || checkOut <= checkIn || adults < 1) {
+    if (!hotelEnabled || !venueId || !checkIn || !checkOut || checkOut <= checkIn || adults < 1) {
       setAvailableRooms([]);
       setSelectedRoomId('');
       setRoomAvailabilityError(null);
@@ -482,7 +506,7 @@ export function ReservationsPage() {
       });
 
     return () => { active = false; };
-  }, [venueId, checkIn, checkOut, adults, children]);
+  }, [venueId, checkIn, checkOut, adults, children, hotelEnabled]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -626,6 +650,12 @@ export function ReservationsPage() {
         </nav>
       </header>
 
+      <StorefrontCategoryNavigation />
+      {!services && (
+        <p role={servicesError ? 'alert' : 'status'} className="my-5 text-sm text-gray-600">
+          {servicesError ? `Service categories could not be loaded: ${servicesError}` : 'Loading service categories…'}
+        </p>
+      )}
       {error && <p role="alert" className="mb-5">{error}</p>}
       {message && <p role="status" className="shop-message mb-5">{message}</p>}
       {bookingPayment?.paymentAttemptId && (
@@ -645,7 +675,9 @@ export function ReservationsPage() {
       )}
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        {diningEnabled && (
         <section>
+          <div id="dining-category" />
           <h2 className="text-lg font-semibold mb-4">Request a reservation</h2>
           <form onSubmit={handleSubmit} className="border rounded-xl bg-white p-5 space-y-4">
             <label className="block text-sm font-medium">
@@ -772,8 +804,11 @@ export function ReservationsPage() {
             <p className="text-xs text-gray-500">Your booking is secured when the provider confirms payment; the venue may then confirm the reservation.</p>
           </form>
         </section>
+        )}
 
+        {hotelEnabled && (
         <section>
+          <div id="hotel-category" />
           <h2 className="text-lg font-semibold mb-4">Book a room</h2>
           <form onSubmit={handleRoomBooking} className="border rounded-xl bg-white p-5 space-y-4">
             <label className="block text-sm font-medium">
@@ -858,7 +893,9 @@ export function ReservationsPage() {
             <p className="text-xs text-gray-500">Room requests are recorded separately from table reservations and meal orders.</p>
           </form>
         </section>
+        )}
 
+        {foodOrderingEnabled && (
         <section className="lg:col-span-2" aria-busy={loadingMenu}>
           <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
             <div>
@@ -913,7 +950,9 @@ export function ReservationsPage() {
             </form>
           )}
         </section>
+        )}
 
+        {diningEnabled && (
         <section aria-busy={loading}>
           <h2 className="text-lg font-semibold mb-4">My reservations</h2>
           {loading ? (
@@ -963,7 +1002,9 @@ export function ReservationsPage() {
             </ul>
           )}
         </section>
+        )}
 
+        {hotelEnabled && (
         <section className="lg:col-span-2" aria-busy={loading}>
           <h2 className="text-lg font-semibold mb-4">My room reservations</h2>
           {hotelReservationsError && (
@@ -997,6 +1038,7 @@ export function ReservationsPage() {
             </ul>
           )}
         </section>
+        )}
       </div>
     </div>
   );

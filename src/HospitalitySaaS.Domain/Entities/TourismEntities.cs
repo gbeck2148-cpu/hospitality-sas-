@@ -155,6 +155,7 @@ public sealed class TourismBooking : IMustHaveTenant
     public Guid? QuoteId { get; set; }
     public Guid DepartureId { get; set; }
     public Guid OwnerUserId { get; set; }
+    public Guid? CustomerAccountId { get; set; }
     public Guid? PartnerId { get; set; }
     public string BookingReference { get; set; } = string.Empty;
     public string Status { get; set; } = "Pending";

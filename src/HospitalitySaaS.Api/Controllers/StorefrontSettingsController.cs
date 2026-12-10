@@ -17,7 +17,6 @@ namespace HospitalitySaaS.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/v1/storefront/settings")]
-[RequireModuleEntitlement("storefront_online_ordering")]
 public class StorefrontSettingsController : ControllerBase
 {
     private readonly StorefrontSettingsService _service;
@@ -46,6 +45,7 @@ public class StorefrontSettingsController : ControllerBase
 
     [HttpPut]
     [Authorize(Roles = "Owner,Manager")]
+    [RequireModuleEntitlement("storefront_online_ordering")]
     public async Task<IActionResult> Put(StorefrontSettingsDto dto, CancellationToken ct)
     {
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);
@@ -60,6 +60,7 @@ public class StorefrontSettingsController : ControllerBase
 
     [HttpPost("logo")]
     [Authorize(Roles = "Owner,Manager")]
+    [RequireModuleEntitlement("storefront_online_ordering")]
     [RequestSizeLimit(10 * 1024 * 1024)]
     public async Task<IActionResult> UploadLogo(IFormFile file, CancellationToken ct)
     {
@@ -92,6 +93,7 @@ public class StorefrontSettingsController : ControllerBase
 
     [HttpPost("wallpaper")]
     [Authorize(Roles = "Owner,Manager")]
+    [RequireModuleEntitlement("storefront_online_ordering")]
     [RequestSizeLimit(10 * 1024 * 1024)]
     public async Task<IActionResult> UploadWallpaper(IFormFile file, CancellationToken ct)
     {
@@ -124,6 +126,7 @@ public class StorefrontSettingsController : ControllerBase
 
     [HttpPost("banner")]
     [Authorize(Roles = "Owner,Manager")]
+    [RequireModuleEntitlement("storefront_online_ordering")]
     [RequestSizeLimit(10 * 1024 * 1024)]
     public async Task<IActionResult> UploadBanner(IFormFile file, CancellationToken ct)
     {

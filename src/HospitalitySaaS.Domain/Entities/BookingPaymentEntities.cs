@@ -37,7 +37,7 @@ public sealed class ReservationServicePackageItem : IMustHaveTenant
     public string QuantityBasis { get; set; } = "PerGuest";
 }
 
-public enum BookingPaymentType { TableReservation, HotelReservation }
+public enum BookingPaymentType { TableReservation, HotelReservation, TourismBooking }
 public enum BookingPaymentAttemptStatus { Pending, Succeeded, Failed, Expired, RefundPending, Refunded, ManualRefundDue }
 
 public sealed class BookingPaymentAttempt : IMustHaveTenant
@@ -48,6 +48,7 @@ public sealed class BookingPaymentAttempt : IMustHaveTenant
     public BookingPaymentType BookingType { get; set; }
     public Guid? ReservationId { get; set; }
     public Guid? HotelReservationId { get; set; }
+    public Guid? TourismBookingId { get; set; }
     public string Provider { get; set; } = string.Empty;
     public string? ProviderPaymentIntentId { get; set; }
     public string Channel { get; set; } = string.Empty;

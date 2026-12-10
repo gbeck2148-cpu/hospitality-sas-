@@ -21,10 +21,10 @@ public sealed class TourismAccessService
             return false;
 
         var featureEnabled = await _db.TenantFeatureFlags.AsNoTracking()
-            .AnyAsync(flag => flag.TenantId == tenantId
-                && flag.FeatureKey == "tourism_erp"
-                && flag.Enabled, ct);
-        return featureEnabled
+            .Where(flag => flag.TenantId == tenantId && flag.FeatureKey == "tourism_erp")
+            .Select(flag => (bool?)flag.Enabled)
+            .FirstOrDefaultAsync(ct);
+        return featureEnabled != false
             && await _billing.HasModuleAccessAsync(tenantId, "tourism_erp", ct);
     }
 }

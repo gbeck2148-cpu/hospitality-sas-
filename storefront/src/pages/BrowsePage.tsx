@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { useTheme } from '../hooks/useTheme';
 import { Heart, MessageCircle, Monitor, Moon, Search, Share2, Star, Sun, X } from 'lucide-react';
 import { CustomerPaymentPanel } from '../components/CustomerPaymentPanel';
+import { StorefrontCategoryNavigation } from '../components/StorefrontCategoryNavigation';
 import { usesQueryTenantRouting } from '../lib/tenant';
 
 const DeliveryTrackingMap = lazy(() => import('../components/DeliveryTrackingMap')
@@ -152,7 +153,7 @@ export function BrowsePage() {
   const { session, logout, registerForCheckout } = useCustomerAuth();
   const { preference, setPreference } = useTheme();
   const location = useLocation();
-  const { settings, error: settingsError } = useStorefrontSettings();
+  const { settings, error: settingsError, services, servicesError } = useStorefrontSettings();
   const [initialCheckoutDraft] = useState(() => readCheckoutDraft(location.state));
   const [tenant, setTenant] = useState<TenantInfo | null>(null);
   const [venues, setVenues] = useState<Venue[]>([]);
@@ -249,6 +250,17 @@ export function BrowsePage() {
 
   useEffect(() => {
     let cancelled = false;
+    if (!services) {
+      setLoading(false);
+      if (servicesError) setError(`Storefront categories could not be loaded: ${servicesError}`);
+      return () => { cancelled = true; };
+    }
+    if (!services.foodAndDrink) {
+      setMenu([]);
+      setMenuPageInfo(null);
+      setLoading(false);
+      return () => { cancelled = true; };
+    }
     async function loadMenu() {
       setLoading(true);
       try {
@@ -269,7 +281,7 @@ export function BrowsePage() {
     loadMenu();
     setOrderConfirmation(null);
     return () => { cancelled = true; };
-  }, [selectedVenueId, menuSearch, menuPageNumber]);
+  }, [selectedVenueId, menuSearch, menuPageNumber, services, servicesError]);
 
   useEffect(() => {
     if (!reviewMenuItem) return;
@@ -812,7 +824,9 @@ export function BrowsePage() {
         </div>
       )}
 
-      {venues.length > 1 && (
+      <StorefrontCategoryNavigation active="food" />
+
+      {services?.foodAndDrink && venues.length > 1 && (
         <div className="flex gap-2 overflow-x-auto px-4 sm:px-6 py-3 border-b">
           {venues.map((v) => (
             <button
@@ -830,7 +844,7 @@ export function BrowsePage() {
         </div>
       )}
 
-      {settings?.orderingPaused && (
+      {services?.foodAndDrink && settings?.orderingPaused && (
         <div className="mx-4 sm:mx-6 mt-4 rounded-lg bg-amber-50 text-amber-800 text-sm px-4 py-3">
           {settings.pausedMessage ?? 'Online ordering is paused right now. You can still browse the menu.'}
         </div>
@@ -877,7 +891,7 @@ export function BrowsePage() {
       )}
 
       <main className="px-4 sm:px-6 py-6">
-        <label className="mb-6 flex max-w-md items-center gap-2 rounded-lg border bg-white px-3 py-2">
+        {services?.foodAndDrink && <label className="mb-6 flex max-w-md items-center gap-2 rounded-lg border bg-white px-3 py-2">
           <Search size={16} className="text-gray-400" aria-hidden="true" />
           <span className="sr-only">Search menu</span>
           <input
@@ -889,8 +903,24 @@ export function BrowsePage() {
             placeholder="Search menu items"
             className="min-w-0 flex-1 bg-transparent text-sm"
           />
-        </label>
-        {pageBuilder?.version === 1 ? (
+        </label>}
+        {!services ? (
+          <p role={servicesError ? 'alert' : 'status'} className="text-sm text-gray-600">
+            {servicesError ? `Service categories could not be loaded: ${servicesError}` : 'Loading storefront categories…'}
+          </p>
+        ) : !services.foodAndDrink ? (
+          <section className="mx-auto max-w-3xl py-10 text-center">
+            <h1 className="text-2xl font-semibold text-gray-900">Explore this storefront</h1>
+            <p className="mx-auto mt-3 max-w-prose text-sm leading-6 text-gray-600">
+              Choose a service category above to browse the experiences and services offered here.
+            </p>
+            {services.diningReservations && (
+              <Link to="/reservations#dining-category" className="mt-5 inline-flex rounded-lg bg-brand-600 px-5 py-3 text-sm font-medium text-white hover:bg-brand-700">
+                Reserve a table
+              </Link>
+            )}
+          </section>
+        ) : pageBuilder?.version === 1 ? (
           pageBuilder.sections.filter(section => section.visible).map(section => (
             <section key={section.id} className="storefront-builder-section mb-10">
               <h2 className="mb-4 text-lg font-semibold text-gray-900">{section.name}</h2>

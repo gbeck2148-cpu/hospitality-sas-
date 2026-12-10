@@ -2,16 +2,18 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Primitives;
 
 namespace HospitalitySaaS.Api.Storefront;
 
-public sealed class UberEatsApiClient
+public sealed class UberEatsApiClient : IDisposable
 {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
     private readonly IMemoryCache _cache;
     private readonly SemaphoreSlim _tokenLock = new(1, 1);
     private readonly string _cacheKey = $"uber-eats-app-token:{Guid.NewGuid():N}";
+    private readonly IDisposable _configurationChangeSubscription;
 
     public UberEatsApiClient(
         IHttpClientFactory httpClientFactory,
@@ -21,6 +23,9 @@ public sealed class UberEatsApiClient
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
         _cache = cache;
+        _configurationChangeSubscription = ChangeToken.OnChange(
+            _configuration.GetReloadToken,
+            () => _cache.Remove(_cacheKey));
     }
 
     private Uri BuildAuthUri(string path)
@@ -115,4 +120,10 @@ public sealed class UberEatsApiClient
     private sealed record UberAppToken(
         [property: JsonPropertyName("access_token")] string AccessToken,
         [property: JsonPropertyName("expires_in")] int ExpiresIn);
+
+    public void Dispose()
+    {
+        _configurationChangeSubscription.Dispose();
+        _tokenLock.Dispose();
+    }
 }

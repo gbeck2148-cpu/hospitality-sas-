@@ -1,0 +1,1 @@
+DROP TABLE platform_storefront_provider_settings;

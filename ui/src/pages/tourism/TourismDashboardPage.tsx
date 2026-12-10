@@ -3,6 +3,7 @@ import { ErrorBanner, LoadingSpinner } from '../../components/shared';
 import { useAuth } from '../../hooks/useAuth';
 import { useApi } from '../../hooks/useApi';
 import { tourismApi } from '../../lib/services';
+import { TourismPackagesPanel } from './TourismPackagesPanel';
 
 const roleTitles: Record<string, string> = {
   TourismReservationsAgent: 'Reservations workspace',
@@ -71,6 +72,8 @@ export function TourismDashboardPage() {
           ))}
         </section>
       )}
+
+      <TourismPackagesPanel />
     </main>
   );
 }

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using HospitalitySaaS.Application.Finance;
 using HospitalitySaaS.Application.Hotel;
+using HospitalitySaaS.Application.Tourism;
 using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Application.Payments;
 using HospitalitySaaS.Infrastructure.Payments;
@@ -87,6 +88,7 @@ public sealed class BookingPaymentService
     private readonly HotelDepositAccountingService _hotelDepositAccounting;
     private readonly HotelFolioService _hotelFolioService;
     private readonly PaymentAccountingService? _paymentAccountingService;
+    private readonly TourismFinanceService? _tourismFinanceService;
     private readonly IDataProtector _accountNumberProtector;
 
     public BookingPaymentService(
@@ -96,7 +98,8 @@ public sealed class BookingPaymentService
         HotelDepositAccountingService hotelDepositAccounting,
         HotelFolioService hotelFolioService,
         IDataProtectionProvider dataProtectionProvider,
-        PaymentAccountingService? paymentAccountingService = null)
+        PaymentAccountingService? paymentAccountingService = null,
+        TourismFinanceService? tourismFinanceService = null)
     {
         _db = db;
         _tenantContext = tenantContext;
@@ -104,6 +107,7 @@ public sealed class BookingPaymentService
         _hotelDepositAccounting = hotelDepositAccounting;
         _hotelFolioService = hotelFolioService;
         _paymentAccountingService = paymentAccountingService;
+        _tourismFinanceService = tourismFinanceService;
         _accountNumberProtector = dataProtectionProvider.CreateProtector("HospitalitySaaS.BookingPayments.AccountNumber.v1");
     }
 
@@ -506,6 +510,91 @@ public sealed class BookingPaymentService
         return await InitiateCollectionAsync(attempt, collectionDetails, venue, tenant, ct);
     }
 
+    public async Task<BookingPaymentStartResult> StartTourismDepositPaymentAsync(
+        Guid bookingId,
+        BookingCollectionDetails? collectionDetails,
+        CancellationToken ct)
+    {
+        var tenantId = RequireTenantId();
+        var booking = await _db.TourismBookings
+            .FirstOrDefaultAsync(item => item.Id == bookingId && item.TenantId == tenantId, ct);
+        if (booking is null)
+            return new(false, "Tour booking not found.", bookingId);
+
+        var existingAttempt = await _db.BookingPaymentAttempts
+            .Where(item => item.TenantId == tenantId && item.TourismBookingId == bookingId)
+            .OrderByDescending(item => item.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+        if (existingAttempt is not null
+            && existingAttempt.Status is BookingPaymentAttemptStatus.Pending
+                or BookingPaymentAttemptStatus.Succeeded
+                or BookingPaymentAttemptStatus.ManualRefundDue)
+        {
+            return new(true, null, bookingId, existingAttempt.Id, existingAttempt.Amount,
+                existingAttempt.CurrencyCode, Status: existingAttempt.Status.ToString());
+        }
+
+        var amount = decimal.Round(booking.DepositRequiredAmount - booking.AmountPaid, 2);
+        if (amount <= 0)
+            return new(true, null, bookingId, Amount: 0, Currency: booking.CurrencyCode, Status: booking.Status);
+        if (booking.Status != "Pending")
+            return new(false, $"Cannot collect a deposit for a tour booking in status {booking.Status}.", bookingId);
+
+        var venue = await _db.Venues.AsNoTracking()
+            .Where(item => item.TenantId == tenantId && item.IsActive)
+            .OrderBy(item => item.Name)
+            .FirstOrDefaultAsync(ct);
+        var tenant = await _db.Tenants.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == tenantId, ct);
+        if (venue is null || tenant is null
+            || !await _db.IsoCurrencies.AsNoTracking()
+                .AnyAsync(item => item.Code == booking.CurrencyCode, ct))
+        {
+            await CancelTourismBookingHoldAsync(booking, ct);
+            return new(false, "An active venue and supported booking currency are required to collect a tour deposit.",
+                bookingId, Currency: booking.CurrencyCode, Status: booking.Status);
+        }
+        if (collectionDetails is null)
+        {
+            await CancelTourismBookingHoldAsync(booking, ct);
+            return new(false, "A payment method is required to secure this tour booking deposit.",
+                bookingId, Currency: booking.CurrencyCode, Status: booking.Status);
+        }
+        if (_tourismFinanceService is null)
+        {
+            await CancelTourismBookingHoldAsync(booking, ct);
+            return new(false, "Tourism payment reconciliation is unavailable; the booking was not charged.",
+                bookingId, Currency: booking.CurrencyCode, Status: booking.Status);
+        }
+
+        var settings = await LoadSettingsAsync(tenantId, ct);
+        var holdExpiresAt = DateTimeOffset.UtcNow.AddMinutes(settings.PaymentHoldMinutes);
+        var attempt = new BookingPaymentAttempt
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            VenueId = venue.Id,
+            BookingType = BookingPaymentType.TourismBooking,
+            TourismBookingId = booking.Id,
+            Channel = collectionDetails.Channel,
+            PartnerCode = collectionDetails.PartnerCode,
+            AccountNumberProtected = IsMobileMoney(collectionDetails.Channel)
+                && !string.IsNullOrWhiteSpace(collectionDetails.AccountNumber)
+                    ? _accountNumberProtector.Protect(collectionDetails.AccountNumber.Trim())
+                    : null,
+            AccountName = collectionDetails.AccountName?.Trim(),
+            Amount = amount,
+            CurrencyCode = booking.CurrencyCode,
+            Status = BookingPaymentAttemptStatus.Pending,
+            HoldExpiresAt = holdExpiresAt,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
+        _db.BookingPaymentAttempts.Add(attempt);
+        await _db.SaveChangesAsync(ct);
+        return await InitiateCollectionAsync(attempt, collectionDetails, venue, tenant, ct);
+    }
+
     public async Task<BookingPaymentStartResult> HandlePaymentEventAsync(
         PaymentWebhookEvent paymentEvent,
         CancellationToken ct)
@@ -518,16 +607,23 @@ public sealed class BookingPaymentService
         if (attempt.Status is not (BookingPaymentAttemptStatus.Pending or BookingPaymentAttemptStatus.Expired
             or BookingPaymentAttemptStatus.Failed))
         {
+            if (attempt.BookingType == BookingPaymentType.TourismBooking
+                && attempt.Status is BookingPaymentAttemptStatus.Succeeded or BookingPaymentAttemptStatus.ManualRefundDue)
+            {
+                var finance = await RecordTourismPaymentAsync(attempt, ct);
+                return new(true, finance?.Message, attempt.TourismBookingId,
+                    attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
+            }
             if (attempt.BookingType == BookingPaymentType.TableReservation
                 && attempt.Status is BookingPaymentAttemptStatus.Succeeded or BookingPaymentAttemptStatus.ManualRefundDue
                 && attempt.JournalEntryId is null
                 && _paymentAccountingService is not null)
                 await _paymentAccountingService.CreateTableReservationDepositJournalAsync(attempt.Id, ct);
-            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId,
+            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId ?? attempt.TourismBookingId,
                 attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
         }
         if (paymentEvent.Type == WebhookEventType.Unknown)
-            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId,
+            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId ?? attempt.TourismBookingId,
                 attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
 
         attempt.UpdatedAt = DateTimeOffset.UtcNow;
@@ -537,7 +633,7 @@ public sealed class BookingPaymentService
             attempt.FailureReason = paymentEvent.FailureReason;
             await ReleaseBookingHoldAsync(attempt, ct);
             await _db.SaveChangesAsync(ct);
-            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId,
+            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId ?? attempt.TourismBookingId,
                 attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
         }
 
@@ -553,6 +649,11 @@ public sealed class BookingPaymentService
                     && item.TenantId == attempt.TenantId
                     && item.Status == "PaymentPending"
                     && item.PaymentHoldExpiresAt > DateTimeOffset.UtcNow, ct),
+            BookingPaymentType.TourismBooking when attempt.TourismBookingId is Guid tourismBookingId =>
+                attempt.HoldExpiresAt > DateTimeOffset.UtcNow
+                && await _db.TourismBookings.AnyAsync(item => item.Id == tourismBookingId
+                    && item.TenantId == attempt.TenantId
+                    && item.Status == "Pending", ct),
             _ => false
         };
         if (attempt.Status is BookingPaymentAttemptStatus.Expired or BookingPaymentAttemptStatus.Failed
@@ -566,7 +667,13 @@ public sealed class BookingPaymentService
             if (attempt.BookingType == BookingPaymentType.TableReservation
                 && _paymentAccountingService is not null)
                 await _paymentAccountingService.CreateTableReservationDepositJournalAsync(attempt.Id, ct);
-            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId,
+            if (attempt.BookingType == BookingPaymentType.TourismBooking)
+            {
+                var finance = await RecordTourismPaymentAsync(attempt, ct);
+                return new(true, finance?.Message, attempt.TourismBookingId,
+                    attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
+            }
+            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId ?? attempt.TourismBookingId,
                 attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
         }
 
@@ -594,11 +701,17 @@ public sealed class BookingPaymentService
         attempt.Status = BookingPaymentAttemptStatus.Succeeded;
         attempt.SucceededAt = DateTimeOffset.UtcNow;
         await _db.SaveChangesAsync(ct);
+        if (attempt.BookingType == BookingPaymentType.TourismBooking)
+        {
+            var finance = await RecordTourismPaymentAsync(attempt, ct);
+            return new(true, finance?.Message, attempt.TourismBookingId,
+                attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
+        }
         var accountingError = attempt.BookingType == BookingPaymentType.TableReservation
             && _paymentAccountingService is not null
                 ? (await _paymentAccountingService.CreateTableReservationDepositJournalAsync(attempt.Id, ct)).Error
                 : null;
-        return new(true, accountingError, attempt.ReservationId ?? attempt.HotelReservationId,
+        return new(true, accountingError, attempt.ReservationId ?? attempt.HotelReservationId ?? attempt.TourismBookingId,
             attempt.Id, attempt.Amount, attempt.CurrencyCode,
             Status: attempt.Status.ToString());
     }
@@ -802,7 +915,7 @@ public sealed class BookingPaymentService
         if (attempt is null)
             return new(false, "Booking payment attempt not found.");
         if (attempt.Status != BookingPaymentAttemptStatus.Pending)
-            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId,
+            return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId ?? attempt.TourismBookingId,
                 attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
 
         if (!string.IsNullOrWhiteSpace(attempt.ProviderPaymentIntentId))
@@ -829,7 +942,7 @@ public sealed class BookingPaymentService
             await ReleaseBookingHoldAsync(attempt, ct);
             await _db.SaveChangesAsync(ct);
         }
-        return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId,
+        return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId ?? attempt.TourismBookingId,
             attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
     }
 
@@ -907,7 +1020,7 @@ public sealed class BookingPaymentService
                 null,
                 result.Status), ct);
 
-        return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId, attempt.Id,
+        return new(true, null, attempt.ReservationId ?? attempt.HotelReservationId ?? attempt.TourismBookingId, attempt.Id,
             attempt.Amount, attempt.CurrencyCode, result.ClientSecret, result.RedirectHtml, result.Status ?? "pending");
     }
 
@@ -921,7 +1034,7 @@ public sealed class BookingPaymentService
         attempt.UpdatedAt = DateTimeOffset.UtcNow;
         await ReleaseBookingHoldAsync(attempt, ct);
         await _db.SaveChangesAsync(ct);
-        return new(false, error, attempt.ReservationId ?? attempt.HotelReservationId,
+        return new(false, error, attempt.ReservationId ?? attempt.HotelReservationId ?? attempt.TourismBookingId,
             attempt.Id, attempt.Amount, attempt.CurrencyCode, Status: attempt.Status.ToString());
     }
 
@@ -950,6 +1063,60 @@ public sealed class BookingPaymentService
                 reservation.UpdatedAt = DateTimeOffset.UtcNow;
             }
         }
+        if (attempt.TourismBookingId is Guid tourismBookingId)
+        {
+            var booking = await _db.TourismBookings.AsNoTracking()
+                .FirstOrDefaultAsync(item => item.Id == tourismBookingId
+                    && item.TenantId == attempt.TenantId
+                    && item.Status == "Pending", ct);
+            if (booking is not null)
+                await CancelTourismBookingHoldAsync(booking, ct);
+        }
+    }
+
+    private async Task CancelTourismBookingHoldAsync(TourismBooking booking, CancellationToken ct)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(ct);
+        var lockedBooking = await _db.TourismBookings
+            .FromSqlInterpolated($"SELECT * FROM tourism_bookings WHERE tenant_id = {booking.TenantId} AND id = {booking.Id} FOR UPDATE")
+            .FirstOrDefaultAsync(ct);
+        if (lockedBooking is not null && lockedBooking.Status == "Pending")
+        {
+            var departure = await _db.TourismDepartures
+                .FromSqlInterpolated($"SELECT * FROM tourism_departures WHERE tenant_id = {booking.TenantId} AND id = {booking.DepartureId} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            lockedBooking.Status = "Cancelled";
+            lockedBooking.UpdatedAt = DateTimeOffset.UtcNow;
+            if (departure is not null)
+            {
+                departure.ReservedTravelers = Math.Max(0, departure.ReservedTravelers - lockedBooking.TravelerCount);
+                departure.UpdatedAt = DateTimeOffset.UtcNow;
+            }
+            await _db.SaveChangesAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task<TourismFinanceOperationResult?> RecordTourismPaymentAsync(
+        BookingPaymentAttempt attempt,
+        CancellationToken ct)
+    {
+        if (_tourismFinanceService is null || attempt.TourismBookingId is not Guid bookingId)
+            return null;
+        var ownerUserId = await _db.TourismBookings.AsNoTracking()
+            .Where(booking => booking.Id == bookingId && booking.TenantId == attempt.TenantId)
+            .Select(booking => (Guid?)booking.OwnerUserId)
+            .FirstOrDefaultAsync(ct);
+        if (ownerUserId is not Guid actorUserId)
+            return null;
+        return await _tourismFinanceService.RecordGatewayPaymentAsync(
+            bookingId,
+            attempt.Id,
+            attempt.Amount,
+            attempt.Channel,
+            attempt.ProviderPaymentIntentId ?? attempt.Id.ToString("N"),
+            actorUserId,
+            ct);
     }
 
     private async Task<TenantBookingPaymentSettings> LoadSettingsAsync(Guid tenantId, CancellationToken ct) =>

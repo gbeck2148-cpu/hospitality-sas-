@@ -61,6 +61,9 @@ Log.Logger = new LoggerConfiguration()
 try
 {
     var builder = WebApplication.CreateBuilder(args);
+    var platformStorefrontConfigurationProvider = new PlatformStorefrontConfigurationProvider();
+    builder.Configuration.Sources.Add(new PlatformStorefrontConfigurationSource(platformStorefrontConfigurationProvider));
+    builder.Services.AddSingleton(platformStorefrontConfigurationProvider);
     var dataProtection = builder.Services.AddDataProtection();
     var dataProtectionApplicationName = builder.Configuration["DataProtection:ApplicationName"];
     if (string.IsNullOrWhiteSpace(dataProtectionApplicationName))
@@ -264,6 +267,7 @@ try
         builder.Services.AddSingleton<HospitalitySaaS.Infrastructure.Storage.IFileStorage, HospitalitySaaS.Infrastructure.Storage.LocalFileStorage>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Files.FileUploadService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Files.TenantStorageQuotaService>();
+    builder.Services.AddHostedService<PlatformStorefrontProviderSettingsReloadService>();
     builder.Services.AddHostedService<OutboxDispatcherService>();
     builder.Services.AddHostedService<AccountingPostingRecoveryService>();
     builder.Services.AddHostedService<LedgerHealthBackgroundService>();
@@ -438,6 +442,7 @@ try
     builder.Services.AddScoped<HospitalitySaaS.Application.Storefront.TeamOrderService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismAccessService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.StorefrontTourismService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismFinanceService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismBookingLifecycleService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.Tourism.TourismOperationsService>();
@@ -448,6 +453,7 @@ try
     builder.Services.AddScoped<StorefrontChannelWebhookService>();
     builder.Services.AddScoped<UberEatsOAuthService>();
     builder.Services.AddSingleton<UberEatsApiClient>();
+    builder.Services.AddScoped<PlatformStorefrontProviderSettingsService>();
     builder.Services.AddScoped<ShiftSchedulingRules>();
     builder.Services.AddScoped<ShiftAssignmentService>();
     builder.Services.AddScoped<ShiftSwapPolicy>();
@@ -509,6 +515,7 @@ try
     builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminAuditLogger>();
     builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminAuthService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminTenantService>();
+    builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminAnalyticsService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminManagementService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminPaymentGatewayService>();
     builder.Services.AddScoped<HospitalitySaaS.Application.PlatformAdmin.PlatformAdminIntegrationService>();

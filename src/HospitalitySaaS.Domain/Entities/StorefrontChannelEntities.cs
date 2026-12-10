@@ -8,6 +8,7 @@ public class StorefrontChannelConnection : IMustHaveTenant
     public string Provider { get; set; } = string.Empty;
     public string ExternalAccountId { get; set; } = string.Empty;
     public string ProtectedAccessToken { get; set; } = string.Empty;
+    public string? ProtectedProviderCredentialsJson { get; set; }
     public string ExternalMetadataJson { get; set; } = "{}";
     public string? WebhookSecretHash { get; set; }
     public bool IsActive { get; set; } = true;

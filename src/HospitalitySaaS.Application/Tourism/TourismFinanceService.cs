@@ -71,21 +71,60 @@ public sealed class TourismFinanceService
         ArgumentNullException.ThrowIfNull(request);
         ValidateRequest(request.IdempotencyKey, request.Amount, request.PaymentMethod, request.Reference);
         var method = NormalizeMethod(request.PaymentMethod);
-        Guid paymentId;
+        return await RecordCollectionAsync(
+            bookingId, request.IdempotencyKey, request.Amount, method, request.Reference,
+            actorUserId, canMarkFullyPaid, allowClosedBooking: false, ct);
+    }
 
+    public async Task<TourismFinanceOperationResult> RecordGatewayPaymentAsync(
+        Guid bookingId,
+        Guid idempotencyKey,
+        decimal amount,
+        string paymentMethod,
+        string reference,
+        Guid actorUserId,
+        CancellationToken ct)
+    {
+        await EnsureEnabledAsync(ct);
+        if (idempotencyKey == Guid.Empty || amount <= 0 || decimal.Round(amount, 2) != amount)
+            throw new ArgumentException("A verified payment requires an idempotency key and positive, two-decimal amount.");
+        var method = paymentMethod.Trim().ToLowerInvariant();
+        if (method is not ("card" or "mobile_money"))
+            throw new ArgumentException("Verified gateway payment method is invalid.", nameof(paymentMethod));
+        if (string.IsNullOrWhiteSpace(reference) || reference.Trim().Length > 120)
+            throw new ArgumentException("A valid gateway payment reference is required.", nameof(reference));
+
+        return await RecordCollectionAsync(
+            bookingId, idempotencyKey, amount, method, reference,
+            actorUserId, canMarkFullyPaid: true, allowClosedBooking: true, ct);
+    }
+
+    private async Task<TourismFinanceOperationResult> RecordCollectionAsync(
+        Guid bookingId,
+        Guid idempotencyKey,
+        decimal amount,
+        string method,
+        string? reference,
+        Guid actorUserId,
+        bool canMarkFullyPaid,
+        bool allowClosedBooking,
+        CancellationToken ct)
+    {
+        Guid paymentId;
         await using (var transaction = await _db.Database.BeginTransactionAsync(ct))
         {
             var booking = await LockBookingAsync(bookingId, ct);
             var existing = await _db.TourismPayments.FirstOrDefaultAsync(
-                payment => payment.IdempotencyKey == request.IdempotencyKey, ct);
+                payment => payment.IdempotencyKey == idempotencyKey, ct);
             if (existing is not null)
             {
-                EnsureSameRequest(existing, bookingId, null, null, "Collection", request.Amount, method, request.Reference);
+                EnsureSameRequest(existing, bookingId, null, null, "Collection", amount, method, reference);
                 paymentId = existing.Id;
             }
             else
             {
-                if (booking.Status is "Cancelled" or "CancellationRequested" or "Completed" or "NoShow")
+                if (!allowClosedBooking
+                    && booking.Status is ("Cancelled" or "CancellationRequested" or "Completed" or "NoShow"))
                     throw new InvalidOperationException("Payments cannot be recorded for a closed or cancelling booking.");
                 var pendingCollections = await _db.TourismPayments
                     .Where(payment => payment.BookingId == bookingId
@@ -93,7 +132,7 @@ public sealed class TourismFinanceService
                         && payment.Status == "PendingAccounting")
                     .SumAsync(payment => (decimal?)payment.Amount, ct) ?? 0m;
                 var outstanding = booking.TotalAmount - booking.AmountPaid - pendingCollections;
-                if (request.Amount > outstanding)
+                if (amount > outstanding)
                     throw new InvalidOperationException("Payment exceeds the booking's outstanding balance.");
 
                 var payment = new TourismPayment
@@ -101,12 +140,12 @@ public sealed class TourismFinanceService
                     Id = Guid.NewGuid(),
                     TenantId = _db.CurrentTenantId,
                     BookingId = bookingId,
-                    IdempotencyKey = request.IdempotencyKey,
-                    Amount = request.Amount,
+                    IdempotencyKey = idempotencyKey,
+                    Amount = amount,
                     CurrencyCode = booking.CurrencyCode,
                     PaymentType = "Collection",
                     PaymentMethod = method,
-                    Reference = request.Reference?.Trim(),
+                    Reference = reference?.Trim(),
                     Status = "PendingAccounting",
                     CreatedAt = DateTimeOffset.UtcNow
                 };
@@ -114,10 +153,8 @@ public sealed class TourismFinanceService
                 await _db.SaveChangesAsync(ct);
                 paymentId = payment.Id;
             }
-
             await transaction.CommitAsync(ct);
         }
-
         return await ReconcilePaymentAsync(paymentId, actorUserId, canMarkFullyPaid, ct);
     }
 
@@ -291,7 +328,9 @@ public sealed class TourismFinanceService
                 booking.AmountPaid += lockedPayment.Amount;
                 if (booking.AmountPaid > booking.TotalAmount)
                     throw new InvalidOperationException("Recorded payments exceed the booking total.");
-                if (canMarkFullyPaid && booking.AmountPaid == booking.TotalAmount)
+                if (booking.Status == "Pending" && booking.AmountPaid >= booking.DepositRequiredAmount)
+                    booking.Status = booking.AmountPaid == booking.TotalAmount ? "FullyPaid" : "Confirmed";
+                else if (canMarkFullyPaid && booking.AmountPaid == booking.TotalAmount)
                     booking.Status = "FullyPaid";
             }
             if (lockedPayment.PaymentType != "Refund")

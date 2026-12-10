@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation, useNavi
 import { StorefrontSettingsProvider, useStorefrontSettings } from './hooks/useStorefrontSettings';
 import { CustomerAuthProvider } from './hooks/useCustomerAuth';
 import { BrowsePage } from './pages/BrowsePage';
+import { StorefrontToursPage } from './pages/StorefrontToursPage';
 import { StorefrontLegalPage } from './pages/StorefrontLegalPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { ReservationsPage } from './pages/ReservationsPage';
@@ -66,6 +67,7 @@ function TenantStorefrontRoutes() {
   return (
     <Routes>
       <Route path="/" element={<BrowsePage />} />
+      <Route path="/tours" element={<StorefrontToursPage />} />
       <Route path="/terms" element={<StorefrontLegalPage type="terms" />} />
       <Route path="/privacy" element={<StorefrontLegalPage type="privacy" />} />
       <Route path="/register" element={<RegisterPage />} />

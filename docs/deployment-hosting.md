@@ -158,6 +158,40 @@ account flows will not complete normally.
 platform-admin setup. Use a one-time random value, then remove it after
 bootstrap.
 
+## Storefront channel providers
+
+Shared provider endpoints and the Uber OAuth app are managed in **Platform
+Admin → Integrations → Shared storefront endpoints**. These settings apply to
+all tenants and take effect without a redeploy. Stored Uber secrets are
+encrypted at rest and write-only; existing server environment values remain
+available as fallbacks for installations that already use them.
+
+- WhatsApp requires a shared Graph API version. Tenant Owners enter their own
+  access token, account/catalog IDs, webhook verify token, and Meta app secret
+  in **Settings → Storefront Channels**. Webhook secrets are encrypted per
+  tenant connection.
+- Jumia Eats requires a verified HTTPS base URL and shared product/token paths.
+  Tenant Owners supply their own vendor client ID, refresh token, and merchant
+  brand/category/client-code details.
+- Bolt Food requires enabling the provider and entering its HTTPS base URL and
+  shared product paths. Each tenant supplies its own Integrator ID, Stores
+  Region ID, and signing token.
+- Uber Eats uses one shared OAuth app registration and HTTPS callback/frontend
+  URLs. Each tenant Owner authorizes their own merchant account and selects
+  which store belongs to each venue.
+
+Apply `204_storefront_channel_provider_credentials.sql` to add protected
+tenant-specific WhatsApp webhook credentials before deploying the updated API.
+
+Use the provider's approved endpoint values. Jumia and Bolt Food are disabled
+by default; enable them in the dashboard only after their endpoint settings
+are verified.
+
+Apply migration `203_platform_storefront_provider_settings.sql` before
+deploying this dashboard/API update. Keep the Data Protection key ring
+persistent and shared across API instances so saved provider secrets remain
+decryptable. Other API instances refresh dashboard changes within 20 seconds.
+
 Platform-admin browser authentication uses a server-validated opaque session
 cookie (`Secure`, `HttpOnly`, and `SameSite=Strict`) rather than a browser-held
 JWT. Sessions expire after eight hours and require signing in again.

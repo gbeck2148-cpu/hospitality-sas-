@@ -102,7 +102,6 @@ public record StorefrontMenuItemDto(
 [ApiController]
 [Route("api/v1/storefront")]
 [AllowAnonymous]
-[RequireModuleEntitlement("storefront_online_ordering")]
 public class StorefrontBrowseController : ControllerBase
 {
     private readonly AppDbContext _db;
@@ -155,6 +154,7 @@ public class StorefrontBrowseController : ControllerBase
     /// projection to storefront-safe fields only.
     /// </summary>
     [HttpGet("menu")]
+    [RequireModuleEntitlement("storefront_online_ordering")]
     public async Task<IActionResult> ListMenu(
         [FromQuery] Guid? venueId,
         [FromQuery] string? search,

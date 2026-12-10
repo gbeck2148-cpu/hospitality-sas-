@@ -54,17 +54,33 @@ export interface StorefrontSettings {
   pageBuilder: StorefrontPageBuilder | null;
 }
 
+export interface StorefrontServiceCategories {
+  foodAndDrink: boolean;
+  diningReservations: boolean;
+  hotelReservations: boolean;
+  tourPackages: boolean;
+}
+
 interface StorefrontSettingsState {
   settings: StorefrontSettings | null;
   error: string | null;
+  services: StorefrontServiceCategories | null;
+  servicesError: string | null;
 }
 
-const SettingsCtx = createContext<StorefrontSettingsState>({ settings: null, error: null });
+const SettingsCtx = createContext<StorefrontSettingsState>({
+  settings: null,
+  error: null,
+  services: null,
+  servicesError: null,
+});
 
 /** Loads the tenant's public branding once and applies its colour. */
 export function StorefrontSettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<StorefrontSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [services, setServices] = useState<StorefrontServiceCategories | null>(null);
+  const [servicesError, setServicesError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,7 +92,17 @@ export function StorefrontSettingsProvider({ children }: { children: ReactNode }
     return () => { cancelled = true; };
   }, []);
 
-  return <SettingsCtx.Provider value={{ settings, error }}>{children}</SettingsCtx.Provider>;
+  useEffect(() => {
+    let cancelled = false;
+    api.get<StorefrontServiceCategories>('/services')
+      .then(result => { if (!cancelled) setServices(result); })
+      .catch((err: unknown) => {
+        if (!cancelled) setServicesError(err instanceof Error ? err.message : 'Could not load storefront categories.');
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  return <SettingsCtx.Provider value={{ settings, error, services, servicesError }}>{children}</SettingsCtx.Provider>;
 }
 
 export const useStorefrontSettings = () => useContext(SettingsCtx);

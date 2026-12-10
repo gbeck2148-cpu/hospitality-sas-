@@ -42,10 +42,14 @@ public record SetFeatureFlagDto(bool Enabled);
 public class PlatformAdminTenantsController : ControllerBase
 {
     private readonly PlatformAdminTenantService _service;
+    private readonly PlatformAdminAnalyticsService _analyticsService;
 
-    public PlatformAdminTenantsController(PlatformAdminTenantService service)
+    public PlatformAdminTenantsController(
+        PlatformAdminTenantService service,
+        PlatformAdminAnalyticsService analyticsService)
     {
         _service = service;
+        _analyticsService = analyticsService;
     }
 
     private Guid CurrentAdminId =>
@@ -55,6 +59,22 @@ public class PlatformAdminTenantsController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<IEnumerable<TenantSummaryDto>>> List(CancellationToken ct)
         => Ok(await _service.ListAsync(ct));
+
+    [HttpGet("analytics")]
+    public async Task<IActionResult> Analytics(
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        CancellationToken ct)
+    {
+        if (!from.HasValue || !to.HasValue)
+            return BadRequest("'from' and 'to' are required.");
+        if (to.Value < from.Value)
+            return BadRequest("'to' must be on or after 'from'.");
+        if (to.Value.DayNumber - from.Value.DayNumber >= 366)
+            return BadRequest("The analytics range cannot exceed 366 days.");
+
+        return Ok(await _analyticsService.GetOverviewAsync(from.Value, to.Value, ct));
+    }
 
     [HttpGet("onboarding-options")]
     public async Task<IActionResult> OnboardingOptions(

@@ -6,6 +6,7 @@ using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Outbox;
 using HospitalitySaaS.Infrastructure.Persistence;
 using HospitalitySaaS.Infrastructure.Tenancy;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 namespace HospitalitySaaS.Api.Storefront;
@@ -25,19 +26,72 @@ public sealed class StorefrontChannelWebhookService
     private readonly ITenantContext _tenantContext;
     private readonly UberEatsApiClient _uberEatsApiClient;
     private readonly IConfiguration _configuration;
+    private readonly IDataProtectionProvider _dataProtection;
 
     public StorefrontChannelWebhookService(
         OutboxDbContext workerDb,
         AppDbContext db,
         ITenantContext tenantContext,
         UberEatsApiClient uberEatsApiClient,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IDataProtectionProvider dataProtection)
     {
         _workerDb = workerDb;
         _db = db;
         _tenantContext = tenantContext;
         _uberEatsApiClient = uberEatsApiClient;
         _configuration = configuration;
+        _dataProtection = dataProtection;
+    }
+
+    public async Task<bool> IsWhatsAppVerifyTokenValidAsync(
+        Guid connectionId, string? verifyToken, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(verifyToken)) return false;
+        var credentials = await GetWhatsAppCredentialsAsync(connectionId, ct);
+        return credentials is not null
+            && !string.IsNullOrWhiteSpace(credentials.VerifyToken)
+            && CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(verifyToken),
+                Encoding.UTF8.GetBytes(credentials.VerifyToken!));
+    }
+
+    public async Task<bool> IsWhatsAppSignatureValidAsync(
+        Guid connectionId, string? signature, string body, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(signature)
+            || !signature.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase))
+            return false;
+        var credentials = await GetWhatsAppCredentialsAsync(connectionId, ct);
+        if (credentials is null || string.IsNullOrWhiteSpace(credentials.AppSecret)) return false;
+        var provided = signature["sha256=".Length..];
+        var actual = Convert.ToHexString(
+            HMACSHA256.HashData(Encoding.UTF8.GetBytes(credentials.AppSecret!), Encoding.UTF8.GetBytes(body)))
+            .ToLowerInvariant();
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(provided),
+            Encoding.ASCII.GetBytes(actual));
+    }
+
+    private async Task<WhatsAppWebhookCredentials?> GetWhatsAppCredentialsAsync(
+        Guid connectionId, CancellationToken ct)
+    {
+        var connection = await _workerDb.StorefrontChannelConnections.AsNoTracking()
+            .Where(item => item.Id == connectionId
+                && item.Provider == "whatsapp"
+                && item.IsActive
+                && item.ProtectedProviderCredentialsJson != null)
+            .Select(item => new { item.TenantId, item.ProtectedProviderCredentialsJson })
+            .FirstOrDefaultAsync(ct);
+        if (connection is null) return null;
+
+        var protector = _dataProtection.CreateProtector(
+            "StorefrontChannelProviderCredentials.v1",
+            connection.TenantId.ToString("N"),
+            "whatsapp");
+        var json = protector.Unprotect(connection.ProtectedProviderCredentialsJson!);
+        return JsonSerializer.Deserialize<WhatsAppWebhookCredentials>(json)
+            ?? throw new JsonException("Saved WhatsApp webhook credentials are invalid.");
     }
 
     public async Task<StorefrontChannelWebhookReceiptResult> ReceiveOrderAsync(
@@ -152,6 +206,7 @@ public sealed class StorefrontChannelWebhookService
                 JsonSerializer.Serialize(new UberEatsOrderReference(resourceHref)),
                 ct);
         }
+
     }
 
     private async Task<StorefrontChannelWebhookReceiptResult> SaveOrderReceiptAsync(
@@ -733,4 +788,6 @@ public sealed class StorefrontChannelWebhookService
         var actual = SHA256.HashData(Encoding.UTF8.GetBytes(providedSecret));
         return expected.Length == actual.Length && CryptographicOperations.FixedTimeEquals(expected, actual);
     }
+
+    private sealed record WhatsAppWebhookCredentials(string? VerifyToken, string? AppSecret);
 }

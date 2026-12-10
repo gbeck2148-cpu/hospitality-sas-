@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Security.Cryptography;
 using System.Text;
 using HospitalitySaaS.Api.Storefront;
 using Microsoft.AspNetCore.Authorization;
@@ -75,16 +74,15 @@ public sealed class StorefrontChannelWebhooksController : ControllerBase
 
     [HttpGet("{connectionId:guid}/whatsapp")]
     [RequestSizeLimit(256_000)]
-    public IActionResult VerifyWhatsApp(
+    public async Task<IActionResult> VerifyWhatsApp(
         Guid connectionId,
         [FromQuery(Name = "hub.mode")] string? mode,
         [FromQuery(Name = "hub.verify_token")] string? verifyToken,
         [FromQuery(Name = "hub.challenge")] string? challenge,
-        [FromServices] IConfiguration configuration)
+        CancellationToken ct)
     {
-        var expected = configuration["WhatsApp:VerifyToken"];
-        return mode == "subscribe" && !string.IsNullOrWhiteSpace(expected)
-            && string.Equals(verifyToken, expected, StringComparison.Ordinal)
+        return mode == "subscribe"
+            && await _service.IsWhatsAppVerifyTokenValidAsync(connectionId, verifyToken, ct)
             ? Ok(challenge)
             : Unauthorized(new { error = "WhatsApp webhook verification failed." });
     }
@@ -94,10 +92,8 @@ public sealed class StorefrontChannelWebhooksController : ControllerBase
     public async Task<IActionResult> ReceiveWhatsApp(
         Guid connectionId,
         [FromHeader(Name = "X-Hub-Signature-256")] string? signature,
-        CancellationToken ct,
-        [FromServices] IConfiguration configuration)
+        CancellationToken ct)
     {
-        var appSecret = configuration["WhatsApp:AppSecret"];
         HttpContext.Request.EnableBuffering();
         HttpContext.Request.Body.Position = 0;
         using var reader = new StreamReader(
@@ -108,16 +104,7 @@ public sealed class StorefrontChannelWebhooksController : ControllerBase
         var body = await reader.ReadToEndAsync(ct);
         HttpContext.Request.Body.Position = 0;
 
-        if (string.IsNullOrWhiteSpace(appSecret)
-            || string.IsNullOrWhiteSpace(signature)
-            || !signature.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase))
-            return Unauthorized(new { error = "Invalid WhatsApp webhook signature." });
-        var provided = signature["sha256=".Length..];
-        var actual = Convert.ToHexString(
-            HMACSHA256.HashData(Encoding.UTF8.GetBytes(appSecret), Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
-        if (!CryptographicOperations.FixedTimeEquals(
-                Encoding.ASCII.GetBytes(provided),
-                Encoding.ASCII.GetBytes(actual)))
+        if (!await _service.IsWhatsAppSignatureValidAsync(connectionId, signature, body, ct))
             return Unauthorized(new { error = "Invalid WhatsApp webhook signature." });
 
         using var document = JsonDocument.Parse(body);

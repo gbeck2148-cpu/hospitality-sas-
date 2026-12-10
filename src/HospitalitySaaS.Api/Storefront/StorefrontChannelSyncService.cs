@@ -34,7 +34,11 @@ public sealed record StorefrontChannelInboundOrderDto(
 public sealed record ConfigureStorefrontChannelRequest(
     Guid VenueId, string Provider, string ExternalAccountId, string AccessToken,
     string? WhatsAppBusinessAccountId = null, string? CatalogId = null,
-    string? JumiaClientId = null, string? BoltIntegratorId = null, long? BoltRegionId = null);
+    string? WhatsAppVerifyToken = null, string? WhatsAppAppSecret = null,
+    string? JumiaClientId = null, long? JumiaBrandCode = null, string? JumiaBrandName = null,
+    long? JumiaCategoryCode = null, string? JumiaCategoryName = null,
+    string? JumiaBusinessClientCodes = null,
+    string? BoltIntegratorId = null, long? BoltRegionId = null);
 
 public sealed record StorefrontMenuItemSnapshot(
     Guid Id, Guid VenueId, string Name, string? Description, string? Category,
@@ -139,14 +143,6 @@ public sealed class StorefrontChannelSyncService
         if (provider.Key is null)
             return (null, "Unsupported sales channel.");
         var isUberEats = provider.Key == "uber_eats";
-        string? configurationMessage;
-        var providerConfigured = provider.Key == "uber_eats"
-            ? IsUberEatsOAuthConfigured(out configurationMessage)
-            : provider.Key == "whatsapp"
-                ? IsWhatsAppConfigured(out configurationMessage)
-                : TryGetProviderOptions(provider.Key, out _, out configurationMessage);
-        if (!providerConfigured)
-            return (null, configurationMessage);
         if (string.IsNullOrWhiteSpace(request.ExternalAccountId) || request.ExternalAccountId.Length > 200)
             return (null, "A valid external account or shop ID is required.");
         var accessToken = request.AccessToken?.Trim() ?? "";
@@ -155,27 +151,10 @@ public sealed class StorefrontChannelSyncService
         if (!await _db.Venues.AnyAsync(venue => venue.Id == request.VenueId, ct))
             return (null, "The selected venue was not found.");
 
-        if (provider.Key == "whatsapp")
-        {
-            if (string.IsNullOrWhiteSpace(request.WhatsAppBusinessAccountId)
-                || string.IsNullOrWhiteSpace(request.CatalogId))
-                return (null, "WhatsApp Business Account ID and Meta Catalog ID are required.");
-        }
-        if (provider.Key == "jumia"
-            && string.IsNullOrWhiteSpace(request.JumiaClientId))
-            return (null, "The Jumia Vendor application Client ID is required.");
         var normalizedAccountId = request.ExternalAccountId.Trim();
         var normalizedProvider = provider.Key;
         var connection = await _db.StorefrontChannelConnections.FirstOrDefaultAsync(
             item => item.VenueId == request.VenueId && item.Provider == normalizedProvider, ct);
-        if (provider.Key == "bolt_food"
-            && connection is null
-            && string.IsNullOrWhiteSpace(request.BoltIntegratorId))
-            return (null, "The Bolt Food Integrator ID is required.");
-        if (provider.Key == "bolt_food"
-            && connection is null
-            && request.BoltRegionId is null or <= 0)
-            return (null, "The Bolt Stores Region ID is required.");
         var needsInitialReview = connection is null || !connection.IsActive;
         if (!isUberEats
             && (connection is null || string.IsNullOrEmpty(connection.ProtectedAccessToken))
@@ -207,40 +186,79 @@ public sealed class StorefrontChannelSyncService
             _db.StorefrontChannelConnections.Add(connection);
         }
 
+        var metadata = ParseExternalMetadata(connection.ExternalMetadataJson);
         connection.ExternalAccountId = normalizedAccountId;
         if (provider.Key == "whatsapp")
         {
-            connection.ExternalMetadataJson = JsonSerializer.Serialize(new
+            SetMetadataString(metadata, "whatsappBusinessAccountId", request.WhatsAppBusinessAccountId);
+            SetMetadataString(metadata, "catalogId", request.CatalogId);
+            if (string.IsNullOrWhiteSpace(ReadMetadataString(metadata, "whatsappBusinessAccountId"))
+                || string.IsNullOrWhiteSpace(ReadMetadataString(metadata, "catalogId")))
+                return (null, "WhatsApp Business Account ID and Meta Catalog ID are required.");
+
+            var currentCredentials = ReadProviderCredentials(connection);
+            var verifyToken = string.IsNullOrWhiteSpace(request.WhatsAppVerifyToken)
+                ? currentCredentials?.VerifyToken
+                : request.WhatsAppVerifyToken!.Trim();
+            var appSecret = string.IsNullOrWhiteSpace(request.WhatsAppAppSecret)
+                ? currentCredentials?.AppSecret
+                : request.WhatsAppAppSecret!.Trim();
+            if (string.IsNullOrWhiteSpace(verifyToken) || string.IsNullOrWhiteSpace(appSecret))
+                return (null, "WhatsApp webhook verify token and Meta app secret are required.");
+            if (currentCredentials is null
+                || !string.IsNullOrWhiteSpace(request.WhatsAppVerifyToken)
+                || !string.IsNullOrWhiteSpace(request.WhatsAppAppSecret))
             {
-                whatsappBusinessAccountId = request.WhatsAppBusinessAccountId!.Trim(),
-                catalogId = request.CatalogId!.Trim()
-            });
+                connection.ProtectedProviderCredentialsJson = ProtectProviderCredentials(
+                    connection.TenantId,
+                    connection.Provider,
+                    JsonSerializer.Serialize(new ProviderSecretCredentials(verifyToken, appSecret)));
+            }
         }
         if (provider.Key == "jumia")
         {
-            connection.ExternalMetadataJson = JsonSerializer.Serialize(new
-            {
-                jumiaClientId = request.JumiaClientId!.Trim()
-            });
+            var existingClientId = ReadProviderCredentials(connection)?.JumiaClientId
+                ?? ReadLegacyJumiaClientId(connection);
+            var jumiaClientId = string.IsNullOrWhiteSpace(request.JumiaClientId)
+                ? existingClientId
+                : request.JumiaClientId.Trim();
+            SetMetadataString(metadata, "brandName", request.JumiaBrandName);
+            SetMetadataString(metadata, "categoryName", request.JumiaCategoryName);
+            SetMetadataString(metadata, "businessClientCodes", request.JumiaBusinessClientCodes);
+            if (request.JumiaBrandCode is > 0) metadata["brandCode"] = request.JumiaBrandCode.Value;
+            if (request.JumiaCategoryCode is > 0) metadata["categoryCode"] = request.JumiaCategoryCode.Value;
+            if (request.JumiaBrandCode is <= 0 || request.JumiaCategoryCode is <= 0)
+                return (null, "Jumia brand and category codes must be positive whole numbers.");
+            if (string.IsNullOrWhiteSpace(jumiaClientId)
+                || ReadMetadataLong(metadata, "brandCode") is null
+                || string.IsNullOrWhiteSpace(ReadMetadataString(metadata, "brandName"))
+                || ReadMetadataLong(metadata, "categoryCode") is null
+                || string.IsNullOrWhiteSpace(ReadMetadataString(metadata, "categoryName")))
+                return (null, "Enter the Jumia client ID, brand, and category details for this tenant.");
+            connection.ProtectedProviderCredentialsJson = ProtectProviderCredentials(
+                connection.TenantId,
+                connection.Provider,
+                JsonSerializer.Serialize(new ProviderSecretCredentials(JumiaClientId: jumiaClientId)));
+            metadata.Remove("jumiaClientId");
         }
         if (provider.Key == "bolt_food")
         {
-            if (!string.IsNullOrWhiteSpace(request.BoltIntegratorId)
-                && request.BoltRegionId is > 0)
-            {
-                connection.ExternalMetadataJson = JsonSerializer.Serialize(new
-                {
-                    boltIntegratorId = request.BoltIntegratorId.Trim(),
-                    boltRegionId = request.BoltRegionId.Value
-                });
-            }
+            SetMetadataString(metadata, "boltIntegratorId", request.BoltIntegratorId);
+            if (request.BoltRegionId is > 0) metadata["boltRegionId"] = request.BoltRegionId.Value;
+            if (request.BoltRegionId is <= 0)
+                return (null, "The Bolt Stores Region ID must be a positive whole number.");
+            if (string.IsNullOrWhiteSpace(ReadMetadataString(metadata, "boltIntegratorId"))
+                || ReadMetadataLong(metadata, "boltRegionId") is null)
+                return (null, "The Bolt Food Integrator ID and Stores Region ID are required.");
         }
+        connection.ExternalMetadataJson = metadata.ToJsonString();
         if (accessToken.Length > 0)
             connection.ProtectedAccessToken = ProtectToken(tenantId.Value, normalizedProvider, accessToken);
         connection.IsActive = true;
         connection.UpdatedAt = now;
         await _db.SaveChangesAsync(ct);
-        if (provider.Key == "whatsapp")
+        if (provider.Key == "whatsapp"
+            && !string.IsNullOrWhiteSpace(_configuration["WhatsApp:ApiVersion"]))
         {
             var attachError = await AttachWhatsAppCatalogAsync(connection, ct);
             if (attachError is not null)
@@ -267,6 +285,7 @@ public sealed class StorefrontChannelSyncService
         if (connection is null) return false;
         connection.IsActive = false;
         connection.ProtectedAccessToken = "";
+        connection.ProtectedProviderCredentialsJson = null;
         connection.WebhookSecretHash = null;
         connection.UpdatedAt = DateTimeOffset.UtcNow;
         var pendingReviews = await _db.StorefrontChannelChangeReviews
@@ -279,11 +298,9 @@ public sealed class StorefrontChannelSyncService
 
     private bool IsWhatsAppConfigured(out string? error)
     {
-        if (string.IsNullOrWhiteSpace(_configuration["WhatsApp:ApiVersion"])
-            || string.IsNullOrWhiteSpace(_configuration["WhatsApp:VerifyToken"])
-            || string.IsNullOrWhiteSpace(_configuration["WhatsApp:AppSecret"]))
+        if (string.IsNullOrWhiteSpace(_configuration["WhatsApp:ApiVersion"]))
         {
-            error = "Configure WhatsApp ApiVersion, VerifyToken, and AppSecret before connecting WhatsApp Business.";
+            error = "Configure the shared WhatsApp Graph API version in Platform Admin before syncing WhatsApp Business.";
             return false;
         }
 
@@ -909,6 +926,8 @@ public sealed class StorefrontChannelSyncService
 
             if (isWhatsApp)
             {
+                if (string.IsNullOrWhiteSpace(_configuration["WhatsApp:ApiVersion"]))
+                    return await FailAsync(review, "The shared WhatsApp Graph API version is not configured.", ct);
                 using var metadata = JsonDocument.Parse(connection.ExternalMetadataJson);
                 if (!metadata.RootElement.TryGetProperty("catalogId", out var catalogIdElement)
                     || catalogIdElement.ValueKind != JsonValueKind.String
@@ -1249,9 +1268,11 @@ public sealed class StorefrontChannelSyncService
         object payload;
         if (review.Operation == "delete")
         {
-            var businessClientCodes = section.GetSection("BusinessClientCodes").Get<string[]>() ?? [];
+            var metadata = ParseExternalMetadata(connection.ExternalMetadataJson);
+            var businessClientCodes = ReadMetadataString(metadata, "businessClientCodes")?
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
             if (businessClientCodes.Length == 0)
-                return await FailAsync(review, "Jumia BusinessClientCodes must be configured before product status changes.", ct);
+                return await FailAsync(review, "Add this tenant's Jumia business client codes before changing product status.", ct);
             payload = new
             {
                 products = new[]
@@ -1271,13 +1292,14 @@ public sealed class StorefrontChannelSyncService
         }
         else
         {
-            var brandCode = section.GetValue<long?>("BrandCode");
-            var brandName = section["BrandName"]?.Trim();
-            var categoryCode = section.GetValue<long?>("CategoryCode");
-            var categoryName = section["CategoryName"]?.Trim();
+            var metadata = ParseExternalMetadata(connection.ExternalMetadataJson);
+            var brandCode = ReadMetadataLong(metadata, "brandCode");
+            var brandName = ReadMetadataString(metadata, "brandName");
+            var categoryCode = ReadMetadataLong(metadata, "categoryCode");
+            var categoryName = ReadMetadataString(metadata, "categoryName");
             if (brandCode is null || string.IsNullOrWhiteSpace(brandName)
                 || categoryCode is null || string.IsNullOrWhiteSpace(categoryName))
-                return await FailAsync(review, "Jumia BrandCode, BrandName, CategoryCode, and CategoryName must be configured.", ct);
+                return await FailAsync(review, "Complete this tenant's Jumia brand and category details before syncing products.", ct);
             if (string.IsNullOrWhiteSpace(snapshot.CurrencyCode))
                 return await FailAsync(review, "The venue currency is required for Jumia product data.", ct);
 
@@ -1363,12 +1385,8 @@ public sealed class StorefrontChannelSyncService
         string refreshToken,
         CancellationToken ct)
     {
-        using var metadata = JsonDocument.Parse(connection.ExternalMetadataJson);
-        var root = metadata.RootElement;
-        if (!root.TryGetProperty("jumiaClientId", out var clientElement)
-            || clientElement.ValueKind != JsonValueKind.String)
-            return null;
-        var clientId = clientElement.GetString();
+        var clientId = ReadProviderCredentials(connection)?.JumiaClientId
+            ?? ReadLegacyJumiaClientId(connection);
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(refreshToken))
             return null;
 
@@ -2118,6 +2136,48 @@ public sealed class StorefrontChannelSyncService
     private IDataProtector Protector(Guid tenantId, string provider) =>
         _dataProtection.CreateProtector("StorefrontChannelAccessToken", tenantId.ToString("N"), provider);
 
+    private IDataProtector ProviderCredentialsProtector(Guid tenantId, string provider) =>
+        _dataProtection.CreateProtector("StorefrontChannelProviderCredentials.v1", tenantId.ToString("N"), provider);
+
+    private string ProtectProviderCredentials(Guid tenantId, string provider, string credentialsJson) =>
+        ProviderCredentialsProtector(tenantId, provider).Protect(credentialsJson);
+
+    private ProviderSecretCredentials? ReadProviderCredentials(StorefrontChannelConnection connection)
+    {
+        if (string.IsNullOrWhiteSpace(connection.ProtectedProviderCredentialsJson))
+            return null;
+
+        var json = ProviderCredentialsProtector(connection.TenantId, connection.Provider)
+            .Unprotect(connection.ProtectedProviderCredentialsJson);
+        return JsonSerializer.Deserialize<ProviderSecretCredentials>(json)
+            ?? throw new JsonException("Saved provider credentials are invalid.");
+    }
+
+    private static string? ReadLegacyJumiaClientId(StorefrontChannelConnection connection)
+    {
+        var metadata = ParseExternalMetadata(connection.ExternalMetadataJson);
+        return ReadMetadataString(metadata, "jumiaClientId");
+    }
+
+    private static JsonObject ParseExternalMetadata(string json) =>
+        JsonNode.Parse(json) as JsonObject ?? new JsonObject();
+
+    private static void SetMetadataString(JsonObject metadata, string key, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            metadata[key] = value.Trim();
+    }
+
+    private static string? ReadMetadataString(JsonObject metadata, string key) =>
+        metadata[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static long? ReadMetadataLong(JsonObject metadata, string key)
+    {
+        if (metadata[key] is not JsonValue value) return null;
+        if (value.TryGetValue<long>(out var number)) return number;
+        return value.TryGetValue<int>(out var integer) ? integer : null;
+    }
+
     private static string ReplacePathToken(string path, string name, string value) =>
         path.Replace($"{{{name}}}", Uri.EscapeDataString(value), StringComparison.Ordinal);
 
@@ -2133,6 +2193,11 @@ public sealed class StorefrontChannelSyncService
         string CreateMethod, string UpdateMethod, string DeleteMethod,
         string AuthHeaderName, string AuthScheme, string RemoteProductIdJsonPath,
         IReadOnlyDictionary<string, string> FieldNames);
+
+    private sealed record ProviderSecretCredentials(
+        string? VerifyToken = null,
+        string? AppSecret = null,
+        string? JumiaClientId = null);
 
     private enum HttpMethodName { Post, Put, Patch, Delete }
 }

@@ -53,6 +53,17 @@ public class ReportingController : ControllerBase
         return Ok(summary);
     }
 
+    [HttpGet("sales-trend")]
+    public async Task<IActionResult> SalesTrend([FromQuery] Guid venueId, [FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)
+    {
+        if (to < from)
+            return BadRequest("'to' must be on or after 'from'.");
+        if (to.DayNumber - from.DayNumber >= 366)
+            return BadRequest("The sales trend range cannot exceed 366 days.");
+
+        return Ok(await _service.GetSalesTrendAsync(venueId, from, to, ct));
+    }
+
     [HttpGet("sales-by-item")]
     public async Task<IActionResult> SalesByItem([FromQuery] Guid venueId, [FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct)
     {
@@ -323,11 +334,14 @@ public class ReportingController : ControllerBase
             case "labor-cost":
             case "pnl":
             case "sales-hourly":
+            case "sales-trend":
             case "staff-performance":
             case "kitchen":
             case "comparison":
                 if (!NeedsVenue(venueId, out var reqVenueErr)) return BadRequest(new { error = reqVenueErr });
                 if (!NeedsRange(from, to, out var reqRangeErr)) return BadRequest(new { error = reqRangeErr });
+                if (key == "sales-trend" && to!.Value.DayNumber - from!.Value.DayNumber >= 366)
+                    return BadRequest(new { error = "The sales trend range cannot exceed 366 days." });
                 break;
             case "low-stock":
             case "inventory-valuation":
@@ -375,6 +389,13 @@ public class ReportingController : ControllerBase
                 csv = "Hour,Revenue,OrderCount\n" +
                       string.Join("\n", hourly.Select(h => $"{h.Hour},{h.Revenue},{h.OrderCount}"));
                 fileName = "sales-hourly.csv";
+                break;
+
+            case "sales-trend":
+                var trend = await _service.GetSalesTrendAsync(venueId!.Value, from!.Value, to!.Value, ct);
+                csv = "DateUtc,Revenue,OrderCount\n" +
+                      string.Join("\n", trend.DailySales.Select(point => $"{point.Date:yyyy-MM-dd},{point.Revenue},{point.OrderCount}"));
+                fileName = "sales-trend.csv";
                 break;
 
             case "staff-performance":

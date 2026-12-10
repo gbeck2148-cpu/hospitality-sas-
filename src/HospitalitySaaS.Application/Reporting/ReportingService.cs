@@ -18,6 +18,10 @@ public record OperatingPnLReport(
 
 public record HourlySalesBucket(int Hour, decimal Revenue, int OrderCount);
 
+public record DailySalesTrendPoint(DateOnly Date, decimal Revenue, int OrderCount);
+public record FulfillmentSalesMix(string FulfillmentType, int OrderCount);
+public record SalesTrendReport(IReadOnlyList<DailySalesTrendPoint> DailySales, IReadOnlyList<FulfillmentSalesMix> FulfillmentMix);
+
 public record StaffPerformanceLine(Guid StaffMemberId, string StaffName, int OrdersServed, decimal TipsEarned, decimal RevenueServed);
 
 public record KitchenPerformanceReport(int TicketCount, double AverageTicketMinutes, double LatePercent, int SlaMinutes);
@@ -78,6 +82,57 @@ public class ReportingService
             TipsCollected: orders.Sum(o => o.TipAmount),
             OrderCount: orders.Count,
             AverageOrderValue: Math.Round(revenue / orders.Count, 2));
+    }
+
+    public async Task<SalesTrendReport> GetSalesTrendAsync(Guid venueId, DateOnly dateFrom, DateOnly dateTo, CancellationToken ct)
+    {
+        var fromUtc = new DateTimeOffset(dateFrom.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var toUtc = new DateTimeOffset(dateTo.ToDateTime(TimeOnly.MaxValue), TimeSpan.Zero);
+        var aggregates = await _db.Database.SqlQuery<SalesTrendAggregate>($"""
+            SELECT (placed_at AT TIME ZONE 'UTC')::date AS "Date",
+                   fulfillment_type AS "FulfillmentType",
+                   SUM(subtotal + tax - discount_amount) AS "Revenue",
+                   COUNT(*)::int AS "OrderCount"
+            FROM orders
+            WHERE venue_id = {venueId}
+              AND status = 'Completed'
+              AND payment_status <> 'Refunded'
+              AND placed_at >= {fromUtc}
+              AND placed_at <= {toUtc}
+            GROUP BY 1, 2
+            """).ToListAsync(ct);
+
+        var dailySales = aggregates
+            .GroupBy(row => row.Date)
+            .ToDictionary(
+                group => group.Key,
+                group => new DailySalesTrendPoint(
+                    group.Key,
+                    group.Sum(row => row.Revenue),
+                    group.Sum(row => row.OrderCount)));
+        var dayCount = dateTo.DayNumber - dateFrom.DayNumber + 1;
+        var daily = new List<DailySalesTrendPoint>(dayCount);
+        for (var dayOffset = 0; dayOffset < dayCount; dayOffset++)
+        {
+            var date = dateFrom.AddDays(dayOffset);
+            daily.Add(dailySales.GetValueOrDefault(date) ?? new DailySalesTrendPoint(date, 0, 0));
+        }
+
+        var fulfillmentMix = aggregates
+            .GroupBy(row => row.FulfillmentType)
+            .Select(group => new FulfillmentSalesMix(group.Key, group.Sum(row => row.OrderCount)))
+            .OrderByDescending(item => item.OrderCount)
+            .ToList();
+
+        return new SalesTrendReport(daily, fulfillmentMix);
+    }
+
+    private sealed class SalesTrendAggregate
+    {
+        public DateOnly Date { get; set; }
+        public string FulfillmentType { get; set; } = string.Empty;
+        public decimal Revenue { get; set; }
+        public int OrderCount { get; set; }
     }
 
     public async Task<List<ItemSalesLine>> GetSalesByItemAsync(Guid venueId, DateOnly dateFrom, DateOnly dateTo, CancellationToken ct)

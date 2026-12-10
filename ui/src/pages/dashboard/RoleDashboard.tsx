@@ -3,6 +3,7 @@ import {
   ArrowUpRight, BedDouble, BookOpen, ChefHat, CircleDollarSign, ClipboardList, Clock3,
   Coffee, ConciergeBell, PackageSearch, ReceiptText, Sparkles, Users,
 } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Link } from 'react-router-dom';
 import { useApi } from '../../hooks/useApi';
 import { useEntitlements } from '../../hooks/useEntitlements';
@@ -159,6 +160,15 @@ export function RoleDashboard({ workspaceLinks }: { workspaceLinks: WorkspaceLin
   const outstandingAp = (financeSnapshot?.apInvoices ?? []).filter(invoice => invoice.balance > 0);
   const hostReservations = diningReservations ?? [];
   const activeWaitlist = waitlistEntries ?? [];
+  const orderFlow = [...activeOrderStatuses].map(status => ({
+    status: status.replace(/([a-z])([A-Z])/g, '$1 $2'),
+    count: liveOrders.filter(order => order.status === status).length,
+  }));
+  const kitchenFlow = [...new Set(liveTickets.map(ticket => ticket.status))]
+    .map(status => ({
+      status: status.replace(/([a-z])([A-Z])/g, '$1 $2'),
+      count: liveTickets.filter(ticket => ticket.status === status).length,
+    }));
   const dashboardLoading = ordersLoading || ticketsLoading || reservationsLoading || housekeepingLoading
     || roomsLoading || inventoryLoading || financeLoading || diningReservationsLoading || waitlistLoading || diningTablesLoading;
   const dashboardErrors = [
@@ -285,6 +295,48 @@ export function RoleDashboard({ workspaceLinks }: { workspaceLinks: WorkspaceLin
           </>
         )}
       </div>
+
+      {venueId && ['RestaurantOperations', 'Server', 'Bartender', 'Cashier'].includes(activeRole) && canReadOrders && (
+        <section className="card overflow-hidden">
+          <div className="border-b border-gray-100 p-5 sm:p-6">
+            <h2 className="text-lg font-semibold text-gray-900">Live order flow</h2>
+            <p className="mt-1 text-sm text-gray-500">Active orders by status for this venue.</p>
+          </div>
+          {ordersLoading ? <div className="p-6"><LoadingSpinner message="Loading live order flow..." /></div>
+            : ordersError ? <div className="p-6 text-sm text-red-700" role="alert">Order flow is unavailable: {ordersError}</div>
+              : liveOrders.length === 0 ? <div className="p-8 text-center text-sm text-gray-500">No active orders right now.</div>
+                : <div className="p-5 sm:p-6"><ResponsiveContainer width="100%" height={230}>
+                  <BarChart data={orderFlow} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                    <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+                    <XAxis dataKey="status" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} fontSize={11} />
+                    <YAxis allowDecimals={false} stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} fontSize={11} width={34} />
+                    <Tooltip formatter={value => [value ?? 0, 'Orders']} />
+                    <Bar dataKey="count" name="Orders" fill="var(--chart-blue)" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer></div>}
+        </section>
+      )}
+
+      {venueId && ['KitchenManager', 'KitchenStaff'].includes(activeRole) && canReadKitchen && (
+        <section className="card overflow-hidden">
+          <div className="border-b border-gray-100 p-5 sm:p-6">
+            <h2 className="text-lg font-semibold text-gray-900">Kitchen ticket flow</h2>
+            <p className="mt-1 text-sm text-gray-500">Active tickets grouped by preparation status.</p>
+          </div>
+          {ticketsLoading ? <div className="p-6"><LoadingSpinner message="Loading kitchen ticket flow..." /></div>
+            : ticketsError ? <div className="p-6 text-sm text-red-700" role="alert">Kitchen flow is unavailable: {ticketsError}</div>
+              : liveTickets.length === 0 ? <div className="p-8 text-center text-sm text-gray-500">No active kitchen tickets right now.</div>
+                : <div className="p-5 sm:p-6"><ResponsiveContainer width="100%" height={230}>
+                  <BarChart data={kitchenFlow} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+                    <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+                    <XAxis dataKey="status" stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} fontSize={11} />
+                    <YAxis allowDecimals={false} stroke="var(--chart-axis)" tick={{ fill: 'var(--chart-axis)' }} fontSize={11} width={34} />
+                    <Tooltip formatter={value => [value ?? 0, 'Tickets']} />
+                    <Bar dataKey="count" name="Tickets" fill="var(--chart-green)" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer></div>}
+        </section>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-3">
         <section className="card overflow-hidden xl:col-span-2">

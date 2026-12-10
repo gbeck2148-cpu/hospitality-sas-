@@ -106,8 +106,42 @@ export interface TourismDashboardDto {
   lowFillDepartures: number;
 }
 
+export interface TourismDestinationDto {
+  id: string;
+  name: string;
+  countryCode: string | null;
+  description: string | null;
+  isActive: boolean;
+}
+
+export interface TourismPackageDto {
+  id: string;
+  destinationId: string;
+  code: string;
+  name: string;
+  description: string | null;
+  status: string;
+  durationDays: number;
+  currencyCode: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export const tourismApi = {
   dashboard: () => api.get<TourismDashboardDto>('/tourism/dashboard'),
+  destinations: () => api.get<TourismDestinationDto[]>('/tourism/destinations'),
+  createDestination: (data: { name: string; countryCode?: string | null; description?: string | null }) =>
+    api.post<{ id: string }>('/tourism/destinations', data),
+  packages: () => api.get<TourismPackageDto[]>('/tourism/packages'),
+  savePackage: (data: {
+    id?: string | null;
+    destinationId: string;
+    code: string;
+    name: string;
+    description?: string | null;
+    durationDays: number;
+    currencyCode: string;
+  }) => api.post<{ id: string }>('/tourism/packages', data),
 };
 
 export interface TourismPartnerAvailabilityDto {
@@ -1527,6 +1561,12 @@ export interface PnlReport {
   periodStart: string; periodEnd: string;
 }
 export interface HourlySalesPoint { hour: number; revenue: number; orderCount: number; }
+export interface DailySalesTrendPoint { date: string; revenue: number; orderCount: number; }
+export interface FulfillmentSalesMix { fulfillmentType: string; orderCount: number; }
+export interface SalesTrendReport {
+  dailySales: DailySalesTrendPoint[];
+  fulfillmentMix: FulfillmentSalesMix[];
+}
 export interface StaffPerformanceLine { staffMemberId: string; staffName: string; ordersServed: number; tipsEarned: number; revenueServed: number; }
 export interface KitchenPerformanceReport { ticketCount: number; averageTicketMinutes: number; latePercent: number; slaMinutes: number; }
 export interface CustomerReport { totalCustomers: number; repeatCustomers: number; averageLifetimeValue: number; }
@@ -1553,6 +1593,9 @@ export const reportsApi = {
 
   salesHourly: (venueId: string, from: string, to: string) =>
     api.get<HourlySalesPoint[]>('/reports/sales-hourly', { venueId, from, to }),
+
+  salesTrend: (venueId: string, from: string, to: string) =>
+    api.get<SalesTrendReport>('/reports/sales-trend', { venueId, from, to }),
 
   staffPerformance: (venueId: string, from: string, to: string) =>
     api.get<StaffPerformanceLine[]>('/reports/staff-performance', { venueId, from, to }),
@@ -2389,7 +2432,14 @@ export const storefrontChannelSyncApi = {
     accessToken: string;
     whatsappBusinessAccountId?: string;
     catalogId?: string;
+    whatsappVerifyToken?: string;
+    whatsappAppSecret?: string;
     jumiaClientId?: string;
+    jumiaBrandCode?: number;
+    jumiaBrandName?: string;
+    jumiaCategoryCode?: number;
+    jumiaCategoryName?: string;
+    jumiaBusinessClientCodes?: string;
     boltIntegratorId?: string;
     boltRegionId?: number;
   }) =>

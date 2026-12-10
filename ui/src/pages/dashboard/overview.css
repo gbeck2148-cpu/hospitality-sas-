@@ -8,7 +8,7 @@
   --board-ground: #edf0ef;
   --board-line: #d7e0e1;
   --board-copy: #526575;
-  --board-muted: #71808b;
+  --board-muted: #5f6d75;
   color: var(--board-ink);
   font-variant-numeric: tabular-nums;
 }
@@ -170,6 +170,34 @@
   margin: 4px 0 0;
   color: #d1dce3;
   font-size: 13px;
+}
+
+.venue-board__trading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.venue-board__trading-actions label,
+.platform-overview__range,
+.platform-overview__currency {
+  display: grid;
+  gap: 4px;
+  color: #d1dce3;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.venue-board__trading-actions select {
+  min-height: var(--control-min-size);
+  padding: 6px 30px 6px 9px;
+  border: 1px solid #698093;
+  border-radius: 5px;
+  background: #20394f;
+  color: #fff;
+  font: inherit;
 }
 
 .venue-board__readouts {
@@ -435,7 +463,7 @@
   padding: 11px 15px;
   background: #f2f5f4;
   color: #526575;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -519,6 +547,10 @@
   grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.9fr);
   gap: 20px;
   align-items: start;
+}
+
+.venue-board__chart--wide {
+  grid-column: 1 / -1;
 }
 
 .venue-board__chart-empty,
@@ -650,6 +682,28 @@
   padding: clamp(20px, 3vw, 30px);
 }
 
+.platform-overview__range {
+  color: var(--board-copy);
+}
+
+.platform-overview__range select,
+.platform-overview__currency select {
+  min-height: var(--control-min-size);
+  padding: 7px 30px 7px 10px;
+  border: 1px solid #bac8cc;
+  border-radius: 5px;
+  background: #fff;
+  color: var(--board-ink);
+  font: inherit;
+}
+
+.platform-overview__range select:focus-visible,
+.platform-overview__currency select:focus-visible,
+.venue-board__trading-actions select:focus-visible {
+  outline: 3px solid #e6b642;
+  outline-offset: 2px;
+}
+
 .platform-overview__portfolio-heading {
   padding-bottom: 22px;
   border-bottom: 1px solid #506476;
@@ -661,7 +715,7 @@
 
 .platform-overview__readouts {
   display: grid;
-  grid-template-columns: 1.25fr repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0;
   padding-top: 20px;
 }
@@ -694,6 +748,47 @@
 
 .platform-overview__readout--lead strong {
   font-size: clamp(40px, 5vw, 58px);
+}
+
+.platform-overview__readout small {
+  color: #d1dce3;
+  font-size: 11px;
+}
+
+.platform-overview__analytics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.platform-overview__chart {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--board-line);
+  border-radius: 8px;
+  background: var(--board-paper);
+}
+
+.platform-overview__chart--wide {
+  grid-column: 1 / -1;
+}
+
+.platform-overview__chart-body {
+  padding: 12px 12px 8px;
+}
+
+.platform-overview__chart-state {
+  display: grid;
+  min-height: 300px;
+  place-items: center;
+  padding: 24px;
+  color: var(--board-copy);
+  font-size: 13px;
+  text-align: center;
+}
+
+.platform-overview__currency {
+  color: var(--board-copy);
 }
 
 .platform-overview__status,
@@ -814,9 +909,10 @@
 }
 
 .platform-overview__footnote {
+  max-width: 75ch;
   margin: -7px 0 0;
   color: var(--board-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .platform-overview__empty {
@@ -911,6 +1007,15 @@
     grid-template-columns: 1fr;
   }
 
+  .venue-board__chart--wide,
+  .platform-overview__chart--wide {
+    grid-column: auto;
+  }
+
+  .platform-overview__analytics {
+    grid-template-columns: 1fr;
+  }
+
   .platform-overview__readouts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px 0;
@@ -945,6 +1050,12 @@
 
   .venue-board__trading-heading {
     align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .venue-board__trading-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .venue-board__trading-heading h2 {

@@ -29,6 +29,18 @@ const onboardingOptions = {
   timeZones: ['Africa/Accra'],
 };
 
+const platformAnalytics = {
+  from: '2026-03-01',
+  to: '2026-03-30',
+  tenantCount: 1,
+  activeTenantCount: 1,
+  venueCount: 2,
+  activeLoginAccountCount: 13,
+  growth: [{ date: '2026-03-01', newTenants: 1, newVenues: 1, activeLoginAccountsCreated: 2 }],
+  featureAdoption: [{ featureKey: 'pos_orders', enabledTenantCount: 1 }],
+  subscriptionSales: [{ date: '2026-03-01', currencyCode: 'GHS', paidAmount: 125, invoiceCount: 1 }],
+};
+
 const getTenants = vi.mocked(api.get);
 
 function PlatformAdminRouteHarness() {
@@ -51,6 +63,11 @@ function PlatformAdminRouteHarness() {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  getTenants.mockImplementation((path: string) => {
+    if (path === '/platform-admin/tenants/analytics') return Promise.resolve(platformAnalytics) as never;
+    if (path === '/platform-admin/tenants/onboarding-options') return Promise.resolve(onboardingOptions) as never;
+    return Promise.resolve([tenant]) as never;
+  });
 });
 
 afterEach(() => {
@@ -99,6 +116,20 @@ describe('PlatformAdminTenantsPage', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('shows active tenant login accounts and paid platform sales separately from staff profiles', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin']}>
+        <PlatformAdminRouteHarness />
+      </MemoryRouter>,
+    );
+
+    const activeAccounts = await screen.findByText('Active login accounts');
+    expect(activeAccounts.parentElement?.textContent).toContain('13');
+    expect(screen.getByRole('heading', { name: 'Platform subscription sales' })).toBeTruthy();
+    expect(screen.getByText(/Paid platform invoices only/)).toBeTruthy();
+    expect(screen.getByText('Staff profiles')).toBeTruthy();
+  });
+
   it('ignores a response from a superseded request', async () => {
     let resolveStale!: (data: TenantSummary[]) => void;
     let resolveCurrent!: (data: TenantSummary[]) => void;
@@ -126,12 +157,6 @@ describe('PlatformAdminTenantsPage', () => {
   });
 
   it('opens onboarding from the dashboard, consumes its route intent, and does not reopen after refresh', async () => {
-    getTenants
-      .mockResolvedValueOnce([tenant])
-      .mockResolvedValueOnce([tenant])
-      .mockResolvedValueOnce(onboardingOptions)
-      .mockResolvedValueOnce([tenant]);
-
     const { unmount } = render(
       <MemoryRouter initialEntries={['/admin']}>
         <PlatformAdminRouteHarness />
@@ -197,10 +222,15 @@ describe('PlatformAdminTenantsPage', () => {
   });
 
   it('still opens dashboard onboarding when the tenant directory request fails', async () => {
-    getTenants
-      .mockResolvedValueOnce([tenant])
-      .mockRejectedValueOnce(new Error('Directory unavailable'))
-      .mockResolvedValueOnce(onboardingOptions);
+    let tenantListRequests = 0;
+    getTenants.mockImplementation((path: string) => {
+      if (path === '/platform-admin/tenants/analytics') return Promise.resolve(platformAnalytics) as never;
+      if (path === '/platform-admin/tenants/onboarding-options') return Promise.resolve(onboardingOptions) as never;
+      tenantListRequests++;
+      return tenantListRequests === 1
+        ? Promise.resolve([tenant]) as never
+        : Promise.reject(new Error('Directory unavailable')) as never;
+    });
 
     render(
       <MemoryRouter initialEntries={['/admin']}>

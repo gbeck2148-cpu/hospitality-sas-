@@ -10,6 +10,37 @@ export interface TenantSummary {
   createdAt: string;
 }
 
+export interface PlatformDailyGrowthPoint {
+  date: string;
+  newTenants: number;
+  newVenues: number;
+  activeLoginAccountsCreated: number;
+}
+
+export interface PlatformFeatureAdoptionPoint {
+  featureKey: string;
+  enabledTenantCount: number;
+}
+
+export interface PlatformSubscriptionSalesPoint {
+  date: string;
+  currencyCode: string;
+  paidAmount: number;
+  invoiceCount: number;
+}
+
+export interface PlatformAnalyticsOverview {
+  from: string;
+  to: string;
+  tenantCount: number;
+  activeTenantCount: number;
+  venueCount: number;
+  activeLoginAccountCount: number;
+  growth: PlatformDailyGrowthPoint[];
+  featureAdoption: PlatformFeatureAdoptionPoint[];
+  subscriptionSales: PlatformSubscriptionSalesPoint[];
+}
+
 export interface TenantDetail {
   id: string;
   name: string;

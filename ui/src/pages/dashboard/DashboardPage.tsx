@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Building2, ChefHat, CircleAlert, CircleCheck, Clock3, Package, Store } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { BarChart, Bar, ComposedChart, Legend, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 import { reportsApi, ordersApi, kitchenApi, storefrontAdminApi, venuesApi } from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
@@ -107,11 +107,11 @@ const availableWorkspaces: WorkspaceLink[] = [
   { title: 'Notifications', to: '/settings/notifications', description: 'Review notification preferences.', moduleKey: '', controllers: ['Notifications'] },
 ];
 
-function getDateRange(daysBack: number) {
+function getDateRange(days: number) {
   const to = new Date();
-  const from = new Date();
-  from.setDate(from.getDate() - daysBack);
-  return { from: from.toISOString().split('T')[0]!, to: to.toISOString().split('T')[0]! };
+  const from = new Date(to);
+  from.setUTCDate(from.getUTCDate() - (days - 1));
+  return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
 }
 
 export function DashboardPage() {
@@ -120,8 +120,9 @@ export function DashboardPage() {
   const { loading: permissionsLoading, error: permissionsError, canAccessController } = useMyPermissions();
   const isJobRoleUser = user?.role !== 'Owner';
   const [venueId, setVenueId] = useState('');
+  const [rangeDays, setRangeDays] = useState(7);
   const navigate = useNavigate();
-  const dates = getDateRange(7);
+  const dates = getDateRange(rangeDays);
   const showModuleLink = (moduleKey: string) => !entitlementsLoading && hasModule(moduleKey);
   const canSeeStorefront = !entitlementsLoading && !permissionsLoading
     && hasModule('storefront_online_ordering') && canAccessController('StorefrontAdmin');
@@ -134,13 +135,19 @@ export function DashboardPage() {
 
   const { data: salesSummary, loading: salesLoading, error: salesError, refresh } = useApi(
     () => reportsApi.salesSummary(venueId, dates.from, dates.to),
-    [venueId],
+    [venueId, dates.from, dates.to],
     !!venueId && !isJobRoleUser
   );
 
   const { data: salesByItem, loading: itemsLoading, error: itemsError, refresh: refreshItems } = useApi(
     () => reportsApi.salesByItem(venueId, dates.from, dates.to),
-    [venueId],
+    [venueId, dates.from, dates.to],
+    !!venueId && !isJobRoleUser
+  );
+
+  const { data: salesTrend, loading: trendLoading, error: trendError, refresh: refreshTrend } = useApi(
+    () => reportsApi.salesTrend(venueId, dates.from, dates.to),
+    [venueId, dates.from, dates.to],
     !!venueId && !isJobRoleUser
   );
 
@@ -231,21 +238,17 @@ export function DashboardPage() {
     .slice(0, 6);
   const stockItems = lowStock?.items ?? [];
 
-  // Build pie chart data from fulfillment types
-  const fulfillmentCounts: Record<string, number> = {};
-  (recentOrders ?? []).forEach(o => {
-    fulfillmentCounts[o.fulfillmentType] = (fulfillmentCounts[o.fulfillmentType] ?? 0) + 1;
-  });
   const pieColors: Record<string, string> = {
     DineIn: '#2d9a8d',
     Pickup: '#e6b642',
     Delivery: '#52708b',
   };
-  const pieData = Object.entries(fulfillmentCounts).map(([name, value]) => ({
-    name: name === 'DineIn' ? 'Dine-in' : name,
-    value,
-    color: pieColors[name] ?? '#82919d',
+  const pieData = (salesTrend?.fulfillmentMix ?? []).map(item => ({
+    name: item.fulfillmentType === 'DineIn' ? 'Dine-in' : item.fulfillmentType,
+    value: item.orderCount,
+    color: pieColors[item.fulfillmentType] ?? '#82919d',
   }));
+  const hasTrendSales = salesTrend?.dailySales.some(point => point.orderCount > 0) ?? false;
 
   // Top 5 items for bar chart
   const topItems = (salesByItem ?? []).slice(0, 5);
@@ -258,13 +261,23 @@ export function DashboardPage() {
         <div className="venue-board__trading-heading">
           <div>
             <h2>Trading overview</h2>
-            <p>{selectedVenue.name} <span aria-hidden="true">·</span> Last 7 days</p>
+            <p>{selectedVenue.name} <span aria-hidden="true">·</span> Last {rangeDays} days · UTC</p>
           </div>
-          {showModuleLink('pos_orders') && (
-            <button type="button" onClick={() => navigate('/orders')} className="venue-board__action venue-board__action--light">
-              New order <ArrowRight size={15} aria-hidden="true" />
-            </button>
-          )}
+          <div className="venue-board__trading-actions">
+            <label>
+              <span>Period</span>
+              <select aria-label="Trading period" value={rangeDays} onChange={event => setRangeDays(Number(event.target.value))}>
+                <option value={7}>7 days</option>
+                <option value={30}>30 days</option>
+                <option value={90}>90 days</option>
+              </select>
+            </label>
+            {showModuleLink('pos_orders') && (
+              <button type="button" onClick={() => navigate('/orders')} className="venue-board__action venue-board__action--light">
+                New order <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
         <div className="venue-board__readouts">
           <div className="venue-board__revenue">
@@ -420,11 +433,47 @@ export function DashboardPage() {
       </div>
 
       <div className="venue-board__charts">
+        <section className="venue-board__panel venue-board__chart--wide">
+          <div className="venue-board__panel-heading">
+            <div>
+              <h2>Sales and order trend</h2>
+              <p>Completed, non-refunded orders · daily UTC totals</p>
+            </div>
+          </div>
+          {trendError ? (
+            <div className="venue-board__data-state" role="alert">
+              <p>Sales trend could not be loaded: {trendError}</p>
+              <button type="button" onClick={() => void refreshTrend()}>Retry sales trend</button>
+            </div>
+          ) : trendLoading ? (
+            <div className="venue-board__chart-empty" role="status">Loading daily sales trend…</div>
+          ) : !hasTrendSales ? (
+            <div className="venue-board__chart-empty">No completed sales in this period.</div>
+          ) : (
+            <ResponsiveContainer width="100%" height={280}>
+              <ComposedChart data={salesTrend?.dailySales ?? []} margin={{ top: 8, right: 12, left: 8, bottom: 8 }}>
+                <CartesianGrid vertical={false} stroke="#dce4e5" />
+                <XAxis dataKey="date" stroke="#71808b" tick={{ fill: '#526575' }} fontSize={11} minTickGap={22} tickFormatter={value => String(value).slice(5)} />
+                <YAxis yAxisId="revenue" stroke="#71808b" tick={{ fill: '#526575' }} fontSize={11} tickFormatter={value => formatMoney(Number(value))} width={78} />
+                <YAxis yAxisId="orders" orientation="right" stroke="#71808b" tick={{ fill: '#526575' }} fontSize={11} allowDecimals={false} width={42} />
+                <Tooltip
+                  contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', borderRadius: '8px' }}
+                  labelStyle={{ color: 'var(--text-primary)' }}
+                  formatter={(value, name) => [String(name).toLowerCase().includes('revenue') && typeof value === 'number' ? formatMoney(value) : value ?? '', String(name).toLowerCase().includes('revenue') ? 'Revenue' : 'Orders']}
+                />
+                <Legend />
+                <Line yAxisId="revenue" type="monotone" dataKey="revenue" name="Revenue" stroke="#2d9a8d" strokeWidth={2.5} dot={false} />
+                <Line yAxisId="orders" type="monotone" dataKey="orderCount" name="Orders" stroke="#52708b" strokeWidth={2} dot={false} />
+              </ComposedChart>
+            </ResponsiveContainer>
+          )}
+        </section>
+
         <section className="venue-board__panel">
           <div className="venue-board__panel-heading">
             <div>
               <h2>Top selling items</h2>
-              <p>Revenue · last 7 days</p>
+              <p>Revenue · selected period</p>
             </div>
           </div>
           {itemsError ? (
@@ -455,16 +504,18 @@ export function DashboardPage() {
           <div className="venue-board__panel-heading">
             <div>
               <h2>Order mix</h2>
-              <p>Fulfilment type · recent orders</p>
+              <p>Fulfilment type · completed, non-refunded orders</p>
             </div>
           </div>
-          {ordersError ? (
+          {trendError ? (
             <div className="venue-board__data-state" role="alert">
-              <p>Order mix is unavailable because orders could not be loaded.</p>
-              <button type="button" onClick={() => void refreshOrders()}>Retry orders</button>
+              <p>Order mix is unavailable because the sales trend could not be loaded.</p>
+              <button type="button" onClick={() => void refreshTrend()}>Retry order mix</button>
             </div>
+          ) : trendLoading ? (
+            <div className="venue-board__chart-empty" role="status">Loading order mix…</div>
           ) : pieData.length === 0 ? (
-            <div className="venue-board__chart-empty">Order mix appears after the first order.</div>
+            <div className="venue-board__chart-empty">Order mix appears after completed sales.</div>
           ) : (
             <>
               <ResponsiveContainer width="100%" height={220}>
@@ -475,6 +526,7 @@ export function DashboardPage() {
                   <Tooltip
                     contentStyle={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)', color: 'var(--text-primary)', borderRadius: '8px' }}
                     labelStyle={{ color: 'var(--text-primary)' }}
+                    formatter={(value, _name, item) => [value ?? '', item.payload.name]}
                   />
                 </PieChart>
               </ResponsiveContainer>

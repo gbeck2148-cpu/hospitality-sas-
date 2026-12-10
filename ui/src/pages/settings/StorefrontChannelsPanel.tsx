@@ -37,7 +37,14 @@ export function StorefrontChannelsPanel() {
     accessToken: string;
     whatsappBusinessAccountId: string;
     catalogId: string;
+    whatsappVerifyToken: string;
+    whatsappAppSecret: string;
     jumiaClientId: string;
+    jumiaBrandCode: string;
+    jumiaBrandName: string;
+    jumiaCategoryCode: string;
+    jumiaCategoryName: string;
+    jumiaBusinessClientCodes: string;
     boltIntegratorId: string;
     boltRegionId: string;
   }>>({});
@@ -128,27 +135,51 @@ export function StorefrontChannelsPanel() {
   };
 
   const connect = async (provider: StorefrontChannelProviderDto) => {
-    const form = credentials[provider.provider];
-    const accountId = form?.accountId.trim() || provider.connection?.externalAccountId || '';
+    const form = credentials[provider.provider] ?? {
+      accountId: '',
+      accessToken: '',
+      whatsappBusinessAccountId: '',
+      catalogId: '',
+      whatsappVerifyToken: '',
+      whatsappAppSecret: '',
+      jumiaClientId: '',
+      jumiaBrandCode: '',
+      jumiaBrandName: '',
+      jumiaCategoryCode: '',
+      jumiaCategoryName: '',
+      jumiaBusinessClientCodes: '',
+      boltIntegratorId: '',
+      boltRegionId: '',
+    };
+    const accountId = form.accountId.trim() || provider.connection?.externalAccountId || '';
     if (provider.provider === 'jumia'
       && !provider.connection
-      && !form?.jumiaClientId?.trim()) {
-      setActionError('Enter the Jumia Vendor application Client ID.');
+      && (!form.jumiaClientId.trim()
+        || !form.jumiaBrandCode.trim()
+        || Number(form.jumiaBrandCode) <= 0
+        || !form.jumiaBrandName.trim()
+        || !form.jumiaCategoryCode.trim()
+        || Number(form.jumiaCategoryCode) <= 0
+        || !form.jumiaCategoryName.trim())) {
+      setActionError('Enter this tenant’s Jumia client ID, brand, and category details.');
       return;
     }
     if (provider.provider === 'bolt_food'
       && !provider.connection
-      && !provider.connection
-      && (!form?.boltIntegratorId?.trim() || !form?.boltRegionId?.trim())) {
+      && (!form.boltIntegratorId.trim() || !form.boltRegionId.trim())) {
       setActionError('Enter the Bolt Food Integrator ID and Bolt Stores Region ID.');
       return;
     }
     if (provider.provider === 'whatsapp'
-      && (!form?.whatsappBusinessAccountId?.trim() || !form?.catalogId?.trim())) {
-      setActionError('Enter the WhatsApp Phone Number ID, WhatsApp Business Account ID, and Meta Catalog ID.');
+      && !provider.connection
+      && (!form.whatsappBusinessAccountId.trim()
+        || !form.catalogId.trim()
+        || !form.whatsappVerifyToken.trim()
+        || !form.whatsappAppSecret.trim())) {
+      setActionError('Enter this tenant’s WhatsApp Business Account ID, catalog ID, verify token, and Meta app secret.');
       return;
     }
-    if (!venueId || !accountId || (!provider.connection && !form?.accessToken.trim())) {
+    if (!venueId || !accountId || (!provider.connection && !form.accessToken.trim())) {
       setActionError('Choose a venue and enter the channel account ID and access token.');
       return;
     }
@@ -161,20 +192,42 @@ export function StorefrontChannelsPanel() {
         venueId,
         provider: provider.provider,
         externalAccountId: accountId,
-        accessToken: form?.accessToken.trim() ?? '',
-        whatsappBusinessAccountId: form?.whatsappBusinessAccountId?.trim(),
-        catalogId: form?.catalogId?.trim(),
-        jumiaClientId: form?.jumiaClientId?.trim(),
-        boltIntegratorId: form?.boltIntegratorId?.trim(),
-        boltRegionId: form?.boltRegionId?.trim() ? Number(form.boltRegionId) : undefined,
+        accessToken: form.accessToken.trim(),
+        whatsappBusinessAccountId: form.whatsappBusinessAccountId.trim(),
+        catalogId: form.catalogId.trim(),
+        whatsappVerifyToken: form.whatsappVerifyToken.trim(),
+        whatsappAppSecret: form.whatsappAppSecret.trim(),
+        jumiaClientId: form.jumiaClientId.trim(),
+        jumiaBrandCode: form.jumiaBrandCode.trim() ? Number(form.jumiaBrandCode) : undefined,
+        jumiaBrandName: form.jumiaBrandName.trim(),
+        jumiaCategoryCode: form.jumiaCategoryCode.trim() ? Number(form.jumiaCategoryCode) : undefined,
+        jumiaCategoryName: form.jumiaCategoryName.trim(),
+        jumiaBusinessClientCodes: form.jumiaBusinessClientCodes.trim(),
+        boltIntegratorId: form.boltIntegratorId.trim(),
+        boltRegionId: form.boltRegionId.trim() ? Number(form.boltRegionId) : undefined,
       });
       setCredentials(current => ({
         ...current,
-        [provider.provider]: { accountId: '', accessToken: '', whatsappBusinessAccountId: '', catalogId: '', jumiaClientId: '', boltIntegratorId: '', boltRegionId: '' },
+        [provider.provider]: {
+          accountId: '',
+          accessToken: '',
+          whatsappBusinessAccountId: '',
+          catalogId: '',
+          whatsappVerifyToken: '',
+          whatsappAppSecret: '',
+          jumiaClientId: '',
+          jumiaBrandCode: '',
+          jumiaBrandName: '',
+          jumiaCategoryCode: '',
+          jumiaCategoryName: '',
+          jumiaBusinessClientCodes: '',
+          boltIntegratorId: '',
+          boltRegionId: '',
+        },
       }));
       setMessage(provider.connection
-        ? `${provider.name} credentials updated. The endpoint will be verified on the next approved sync.`
-        : `${provider.name} configuration saved. Existing active menu items are now awaiting review; the endpoint will be verified on first approval.`);
+        ? `${provider.name} credentials updated for this venue.`
+        : `${provider.name} credentials saved for this venue. Existing active menu items are now awaiting review.`);
       await refreshAll();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : `Could not connect ${provider.name}.`);
@@ -324,7 +377,14 @@ export function StorefrontChannelsPanel() {
             accessToken: '',
             whatsappBusinessAccountId: '',
             catalogId: '',
+            whatsappVerifyToken: '',
+            whatsappAppSecret: '',
             jumiaClientId: '',
+            jumiaBrandCode: '',
+            jumiaBrandName: '',
+            jumiaCategoryCode: '',
+            jumiaCategoryName: '',
+            jumiaBusinessClientCodes: '',
             boltIntegratorId: '',
             boltRegionId: '',
           };
@@ -336,23 +396,30 @@ export function StorefrontChannelsPanel() {
                   <h4 className="font-semibold text-gray-900">{provider.name}</h4>
                   <p className="mt-1 text-xs text-gray-500">
                     {provider.connection
-                      ? `Configured for account ${provider.connection.externalAccountId}`
-                      : provider.endpointConfigured ? 'Ready to configure' : 'Provider endpoint setup required'}
+                      ? `Credentials saved for account ${provider.connection.externalAccountId}`
+                      : 'Configure this venue’s provider account'}
                   </p>
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${provider.connection ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600'}`}>
-                  {provider.connection ? 'Configured' : provider.endpointConfigured ? 'Not configured' : 'Setup required'}
+                  {provider.connection ? 'Configured' : 'Not configured'}
                 </span>
               </div>
 
               {!provider.endpointConfigured && (
                 <p className="rounded-md bg-amber-50 p-3 text-xs text-amber-900">
-                  {provider.configurationMessage} Configure the provider endpoint in server configuration before connecting a tenant account.
+                  {provider.configurationMessage} This venue’s credentials can still be saved here; channel syncing will be available after shared platform setup is complete.
                 </p>
               )}
 
               {provider.connection && (
                 <>
+                  {provider.provider === 'whatsapp' && (
+                    <p className="rounded-md bg-gray-50 p-3 text-xs text-gray-600">
+                      Set this tenant’s Meta webhook callback URL to{' '}
+                      <code>/api/v1/webhooks/storefront-channels/{provider.connection.id}/whatsapp</code>{' '}
+                      and use the verify token saved above. Incoming webhook signatures are checked with this tenant’s Meta app secret.
+                    </p>
+                  )}
                   <div className="flex items-center justify-between gap-3 rounded-md bg-gray-50 p-3 text-xs text-gray-600">
                     <span>{provider.provider === 'uber_eats' ? 'Connected through secure Uber OAuth authorization.' : 'Access token is encrypted and never displayed.'}</span>
                     {isOwner && (
@@ -376,25 +443,29 @@ export function StorefrontChannelsPanel() {
                 </>
               )}
 
-              {provider.provider === 'uber_eats' && isOwner && !provider.connection && provider.endpointConfigured && (
+              {provider.provider === 'uber_eats' && isOwner && provider.endpointConfigured && (
                 <div className="space-y-3">
-                  <p className="text-sm text-gray-600">Authorize with Uber Eats, then choose which provisioned store belongs to this venue.</p>
+                  <p className="text-sm text-gray-600">
+                    {provider.connection
+                      ? 'Reauthorize your Uber account or select its provisioned store for this venue.'
+                      : 'Authorize your Uber account, then choose which provisioned store belongs to this venue.'}
+                  </p>
                   <button type="button" className="btn-primary" disabled={busyKey === provider.provider} onClick={() => void startUberEatsOAuth()}>
-                    {busyKey === provider.provider ? 'Redirecting…' : 'Connect with Uber Eats'}
+                    {busyKey === provider.provider ? 'Redirecting…' : provider.connection ? 'Reconnect with Uber Eats' : 'Connect with Uber Eats'}
                   </button>
                 </div>
               )}
 
-              {provider.provider !== 'uber_eats' && provider.endpointConfigured && isOwner && (
+              {provider.provider !== 'uber_eats' && isOwner && (
                 <div className="space-y-3">
                   {provider.provider === 'jumia' && (
                     <label className="block text-sm font-medium text-gray-700">
                       Jumia Vendor Client ID
                       <input
                         className="input-field mt-1"
-                        disabled={!!provider.connection}
                         maxLength={200}
-                        value={form.jumiaClientId ?? ''}
+                        value={form.jumiaClientId}
+                        placeholder={provider.connection ? 'Leave blank to keep the current value' : ''}
                         onChange={event => setCredentials(current => ({
                           ...current,
                           [provider.provider]: { ...form, jumiaClientId: event.target.value },
@@ -402,15 +473,86 @@ export function StorefrontChannelsPanel() {
                       />
                     </label>
                   )}
+                  {provider.provider === 'jumia' && (
+                    <>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Jumia brand code
+                        <input
+                          className="input-field mt-1"
+                          type="number"
+                          min="1"
+                          value={form.jumiaBrandCode}
+                          placeholder={provider.connection ? 'Leave blank to keep the current value' : ''}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, jumiaBrandCode: event.target.value },
+                          }))}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Jumia brand name
+                        <input
+                          className="input-field mt-1"
+                          maxLength={200}
+                          value={form.jumiaBrandName}
+                          placeholder={provider.connection ? 'Leave blank to keep the current value' : ''}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, jumiaBrandName: event.target.value },
+                          }))}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Jumia category code
+                        <input
+                          className="input-field mt-1"
+                          type="number"
+                          min="1"
+                          value={form.jumiaCategoryCode}
+                          placeholder={provider.connection ? 'Leave blank to keep the current value' : ''}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, jumiaCategoryCode: event.target.value },
+                          }))}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Jumia category name
+                        <input
+                          className="input-field mt-1"
+                          maxLength={200}
+                          value={form.jumiaCategoryName}
+                          placeholder={provider.connection ? 'Leave blank to keep the current value' : ''}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, jumiaCategoryName: event.target.value },
+                          }))}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Jumia business client codes
+                        <input
+                          className="input-field mt-1"
+                          maxLength={1000}
+                          value={form.jumiaBusinessClientCodes}
+                          placeholder={provider.connection ? 'Comma-separated; leave blank to keep current values' : 'Comma-separated'}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, jumiaBusinessClientCodes: event.target.value },
+                          }))}
+                        />
+                      </label>
+                    </>
+                  )}
                   {provider.provider === 'bolt_food' && (
                     <>
                       <label className="block text-sm font-medium text-gray-700">
                         Bolt Food Integrator ID
                         <input
                           className="input-field mt-1"
-                          disabled={!!provider.connection}
                           maxLength={200}
                           value={form.boltIntegratorId ?? ''}
+                          placeholder={provider.connection ? 'Leave blank to keep the current value' : ''}
                           onChange={event => setCredentials(current => ({
                             ...current,
                             [provider.provider]: { ...form, boltIntegratorId: event.target.value },
@@ -421,10 +563,10 @@ export function StorefrontChannelsPanel() {
                         Bolt Stores Region ID
                         <input
                           className="input-field mt-1"
-                          disabled={!!provider.connection}
                           type="number"
                           min="1"
                           value={form.boltRegionId ?? ''}
+                          placeholder={provider.connection ? 'Leave blank to keep the current value' : ''}
                           onChange={event => setCredentials(current => ({
                             ...current,
                             [provider.provider]: { ...form, boltRegionId: event.target.value },
@@ -476,6 +618,37 @@ export function StorefrontChannelsPanel() {
                           }))}
                         />
                       </label>
+                      <label className="block text-sm font-medium text-gray-700">
+                        WhatsApp webhook verify token
+                        <input
+                          className="input-field mt-1"
+                          type="password"
+                          autoComplete="new-password"
+                          maxLength={8192}
+                          value={form.whatsappVerifyToken}
+                          placeholder={provider.connection ? 'Leave blank to keep the saved token' : ''}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, whatsappVerifyToken: event.target.value },
+                          }))}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-gray-700">
+                        Meta app secret
+                        <input
+                          className="input-field mt-1"
+                          type="password"
+                          autoComplete="new-password"
+                          maxLength={8192}
+                          value={form.whatsappAppSecret}
+                          placeholder={provider.connection ? 'Leave blank to keep the saved secret' : ''}
+                          onChange={event => setCredentials(current => ({
+                            ...current,
+                            [provider.provider]: { ...form, whatsappAppSecret: event.target.value },
+                          }))}
+                        />
+                      </label>
+                      <p className="text-xs text-gray-500">Webhook secrets are encrypted and never shown after saving.</p>
                     </>
                   )}
                   <label className="block text-sm font-medium text-gray-700">
@@ -494,7 +667,7 @@ export function StorefrontChannelsPanel() {
                     />
                   </label>
                   <button type="button" className="btn-primary" disabled={busyKey === provider.provider} onClick={() => void connect(provider)}>
-                    {busyKey === provider.provider ? 'Saving…' : provider.connection ? 'Update credentials' : 'Save channel setup'}
+                    {busyKey === provider.provider ? 'Saving…' : provider.connection ? 'Update tenant credentials' : 'Save tenant credentials'}
                   </button>
                 </div>
               )}

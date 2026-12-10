@@ -217,6 +217,7 @@ public static class StorefrontModelConfiguration
         mb.Entity<StorefrontChannelConnection>().Property(e => e.Provider).HasColumnName("provider");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.ExternalAccountId).HasColumnName("external_account_id");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.ProtectedAccessToken).HasColumnName("protected_access_token");
+        mb.Entity<StorefrontChannelConnection>().Property(e => e.ProtectedProviderCredentialsJson).HasColumnName("protected_provider_credentials_json");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.ExternalMetadataJson).HasColumnName("external_metadata_json").HasColumnType("jsonb");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.WebhookSecretHash).HasColumnName("webhook_secret_hash");
         mb.Entity<StorefrontChannelConnection>().Property(e => e.IsActive).HasColumnName("is_active");
