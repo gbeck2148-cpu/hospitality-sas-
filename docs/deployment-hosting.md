@@ -158,6 +158,28 @@ account flows will not complete normally.
 platform-admin setup. Use a one-time random value, then remove it after
 bootstrap.
 
+## Google sign-in
+
+Configure the shared Google OAuth client in **Platform Admin → Integrations →
+Shared provider settings**. Enter the Google OAuth client ID and client secret;
+the secret is encrypted at rest and is never returned to the dashboard. The
+shared settings apply as the default for tenants without their own Google
+OAuth configuration.
+
+In Google Cloud Console, add both frontend callback URLs to the OAuth client's
+authorized redirect URIs:
+
+- `https://<app-domain>/auth/callback/google`
+- `https://<app-domain>/auth/link-callback/google`
+
+For local Compose, use `http://localhost/auth/callback/google` and
+`http://localhost/auth/link-callback/google`. The dashboard reports Google as
+ready when both credentials are configured; Google Cloud Console must also
+have both callback URIs registered.
+Staff then sign in with their existing account and choose **Settings → Security
+→ Connect Google**. A user's Google account is locked after it is linked and
+cannot be replaced or unlinked.
+
 ## Storefront channel providers
 
 Shared provider endpoints and the Uber OAuth app are managed in **Platform

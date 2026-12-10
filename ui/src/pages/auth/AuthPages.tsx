@@ -314,6 +314,63 @@ export function OAuthCallbackPage({ provider }: { provider: 'google' | 'apple' }
   );
 }
 
+export function OAuthLinkCallbackPage({ provider }: { provider: 'google' | 'apple' }) {
+  const { isAuthenticated } = useAuth();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [error, setError] = useState('');
+  const [complete, setComplete] = useState(false);
+  const started = useRef(false);
+  const code = searchParams.get('code');
+  const state = searchParams.get('state');
+  const providerError = searchParams.get('error');
+
+  useEffect(() => {
+    if (!isAuthenticated || started.current)
+      return;
+    started.current = true;
+
+    if (providerError) {
+      setError('Google account connection was cancelled or denied.');
+      return;
+    }
+    if (!code || !state) {
+      setError('Missing authorization response from provider.');
+      return;
+    }
+
+    void api.post<void>(`/auth/oauth/${provider}/link/callback`, { code, state })
+      .then(() => setComplete(true))
+      .catch(err => setError(err instanceof Error ? err.message : 'Could not connect Google account'));
+  }, [code, isAuthenticated, provider, providerError, state]);
+
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+      <div className="w-full max-w-md space-y-5 text-center">
+        {complete ? (
+          <>
+            <p className="text-green-700" role="status">Google account connected. This link can’t be changed.</p>
+            <button type="button" className="btn-primary" onClick={() => navigate('/settings/security', { replace: true })}>
+              Return to Security Settings
+            </button>
+          </>
+        ) : error ? (
+          <>
+            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm" role="alert">{error}</div>
+            <button type="button" className="control-link text-brand-600 font-medium" onClick={() => navigate('/settings/security', { replace: true })}>
+              Back to Security Settings
+            </button>
+          </>
+        ) : (
+          <p className="text-center text-gray-500">Connecting your Google account...</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function RegisterPage() {
   const { isAuthenticated } = useAuth();
 

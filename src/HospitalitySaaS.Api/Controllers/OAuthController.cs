@@ -145,7 +145,12 @@ public class OAuthController : ControllerBase
     [Authorize]
     public async Task<IActionResult> Unlink(Guid id, CancellationToken ct)
     {
-        var unlinked = await _oauthService.UnlinkAsync(CurrentUserId, id, ct);
-        return unlinked ? Ok() : NotFound();
+        var result = await _oauthService.UnlinkAsync(CurrentUserId, id, ct);
+        return result switch
+        {
+            OAuthUnlinkResult.Unlinked => Ok(),
+            OAuthUnlinkResult.Locked => Conflict(new { error = "A linked Google account cannot be changed." }),
+            _ => NotFound()
+        };
     }
 }

@@ -77,12 +77,15 @@ public sealed class PlatformStorefrontProviderSettingsService
         "StorefrontChannels:UberEats:FrontendUrl",
         "StorefrontChannels:UberEats:ApiBaseUrl",
         "StorefrontChannels:UberEats:AuthBaseUrl",
-        "StorefrontChannels:UberEats:Scopes"
+        "StorefrontChannels:UberEats:Scopes",
+        "Oauth:Google:ClientId",
+        "Oauth:Google:ClientSecret"
     ];
 
     private static readonly string[] SecretKeys =
     [
-        "StorefrontChannels:UberEats:ClientSecret"
+        "StorefrontChannels:UberEats:ClientSecret",
+        "Oauth:Google:ClientSecret"
     ];
 
     private static readonly string[] RetiredTenantKeys =
@@ -259,7 +262,9 @@ public sealed class PlatformStorefrontProviderSettingsService
             ["uber_eats"] = !string.IsNullOrWhiteSpace(_configuration["StorefrontChannels:UberEats:ClientId"])
                 && configuredSecrets.Contains("StorefrontChannels:UberEats:ClientSecret", StringComparer.Ordinal)
                 && IsHttpsUrl(_configuration["StorefrontChannels:UberEats:RedirectUri"])
-                && IsHttpsUrl(_configuration["StorefrontChannels:UberEats:FrontendUrl"])
+                && IsHttpsUrl(_configuration["StorefrontChannels:UberEats:FrontendUrl"]),
+            ["google_oauth"] = !string.IsNullOrWhiteSpace(_configuration["Oauth:Google:ClientId"])
+                && configuredSecrets.Contains("Oauth:Google:ClientSecret", StringComparer.Ordinal)
         };
         return new PlatformStorefrontProviderSettingsDto(values, configuredSecrets, storedSecrets, providerReady, updatedAt);
     }

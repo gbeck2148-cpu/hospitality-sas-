@@ -27,10 +27,11 @@ const settings = {
     'StorefrontChannels:UberEats:ApiBaseUrl': 'https://api.uber.com',
     'StorefrontChannels:UberEats:AuthBaseUrl': 'https://auth.uber.com',
     'StorefrontChannels:UberEats:Scopes': 'eats.store eats.order',
+    'Oauth:Google:ClientId': 'google-client-id',
   },
-  configuredSecrets: ['StorefrontChannels:UberEats:ClientSecret'],
-  storedSecrets: ['StorefrontChannels:UberEats:ClientSecret'],
-  providerReady: { whatsapp: false, jumia: false, bolt_food: false, uber_eats: false },
+  configuredSecrets: ['StorefrontChannels:UberEats:ClientSecret', 'Oauth:Google:ClientSecret'],
+  storedSecrets: ['StorefrontChannels:UberEats:ClientSecret', 'Oauth:Google:ClientSecret'],
+  providerReady: { whatsapp: false, jumia: false, bolt_food: false, uber_eats: false, google_oauth: true },
   updatedAt: null,
 };
 
@@ -54,7 +55,7 @@ describe('PlatformStorefrontChannelsPanel', () => {
 
     const secretInput = await screen.findByLabelText('OAuth client secret') as HTMLInputElement;
     expect(secretInput.value).toBe('');
-    expect(screen.getByText(/A secret is configured; it is hidden/)).toBeTruthy();
+    expect(secretInput.parentElement?.textContent).toContain('A secret is configured; it is hidden.');
 
     fireEvent.change(secretInput, { target: { value: 'replacement-app-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save shared settings' }));
@@ -67,6 +68,30 @@ describe('PlatformStorefrontChannelsPanel', () => {
         clearSecrets: [],
       }),
     );
+  });
+
+  it('lets platform admins configure Google OAuth without returning the saved secret', async () => {
+    render(<PlatformStorefrontChannelsPanel />);
+
+    const secretInput = await screen.findByLabelText('Google OAuth client secret') as HTMLInputElement;
+    expect(secretInput.value).toBe('');
+    expect(screen.getByText('Ready')).toBeTruthy();
+
+    fireEvent.change(secretInput, { target: { value: 'replacement-google-secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save shared settings' }));
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalled());
+    expect(saveSettings).toHaveBeenCalledWith(
+      '/platform-admin/integrations/storefront-channels',
+      expect.objectContaining({
+        values: expect.objectContaining({
+          'Oauth:Google:ClientId': 'google-client-id',
+          'Oauth:Google:ClientSecret': 'replacement-google-secret',
+        }),
+        clearSecrets: [],
+      }),
+    );
+    expect(screen.getByText(/Google sign-in/)).toBeTruthy();
   });
 
   it('keeps tenant account details out of shared endpoint settings', async () => {

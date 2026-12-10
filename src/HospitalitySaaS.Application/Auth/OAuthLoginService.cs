@@ -10,6 +10,7 @@ namespace HospitalitySaaS.Application.Auth;
 
 public record OAuthAuthorizeUrlResult(bool Success, string? Error, string? Url, string? State);
 public record OAuthLinkedAccountDto(Guid Id, string Provider, string? Email, DateTimeOffset LinkedAt, DateTimeOffset? LastLoginAt);
+public enum OAuthUnlinkResult { NotFound, Locked, Unlinked }
 
 /// <summary>
 /// "Sign in with Google/Apple" — pluggable per-tenant via
@@ -120,9 +121,9 @@ public class OAuthLoginService
     /// <summary>
     /// Links an ADDITIONAL provider to the caller's already-authenticated
     /// account (e.g. a user who signed up with a password wants to also
-    /// be able to log in with Google). Fails if that provider identity
-    /// is already linked to a DIFFERENT account — one Google/Apple
-    /// identity can only ever map to one tenant user_account.
+    /// be able to log in with Google). Google linking is one-time and
+    /// immutable. Fails if that provider identity is already linked to a
+    /// DIFFERENT account — one identity maps to one tenant user_account.
     /// </summary>
     public async Task<(bool Success, string? Error)> HandleLinkCallbackAsync(Guid currentUserId, string providerName, string code, string state, CancellationToken ct)
     {
@@ -153,6 +154,9 @@ public class OAuthLoginService
 
         var existingLink = await _db.OAuthAccounts
             .FirstOrDefaultAsync(a => a.TenantId == oauthState.TenantId && a.Provider == providerEnum && a.UserId == currentUserId, ct);
+
+        if (existingLink is not null && providerEnum == OAuthProviderName.Google)
+            return (false, "The linked Google account cannot be changed.");
 
         if (existingLink is not null)
         {
@@ -185,22 +189,21 @@ public class OAuthLoginService
             .ToListAsync(ct);
 
     /// <summary>
-    /// Unlinking is blocked if it's the user's ONLY login method (no
-    /// password set is not modelable on this UserAccount today — every
-    /// account has a PasswordHash — so the real guard is simpler: this
-    /// never blocks, since a password always remains as a fallback.
-    /// Kept as an explicit method regardless so a future "passwordless"
-    /// account type has an obvious place to add that guard.
+    /// Google links are immutable once established. Other provider links
+    /// can be removed; user accounts always retain their password login.
     /// </summary>
-    public async Task<bool> UnlinkAsync(Guid userId, Guid oauthAccountId, CancellationToken ct)
+    public async Task<OAuthUnlinkResult> UnlinkAsync(Guid userId, Guid oauthAccountId, CancellationToken ct)
     {
         var link = await _db.OAuthAccounts.FirstOrDefaultAsync(a => a.Id == oauthAccountId && a.UserId == userId, ct);
         if (link is null)
-            return false;
+            return OAuthUnlinkResult.NotFound;
+
+        if (link.Provider == OAuthProviderName.Google)
+            return OAuthUnlinkResult.Locked;
 
         _db.OAuthAccounts.Remove(link);
         await SaveChangesWithTenantSessionAsync(ct);
-        return true;
+        return OAuthUnlinkResult.Unlinked;
     }
 
     private async Task<OAuthLoginState?> ConsumeStateAsync(string providerName, string state, string expectedPurpose, CancellationToken ct)

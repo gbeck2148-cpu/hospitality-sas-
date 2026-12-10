@@ -17,6 +17,7 @@ interface SettingField {
 
 const SECRET_KEYS = [
   'StorefrontChannels:UberEats:ClientSecret',
+  'Oauth:Google:ClientSecret',
 ];
 
 const PROVIDERS: Array<{
@@ -26,6 +27,15 @@ const PROVIDERS: Array<{
   enabledKey?: string;
   fields: SettingField[];
 }> = [
+  {
+    key: 'google_oauth',
+    name: 'Google Sign-in',
+    description: 'Shared OAuth client for tenant staff sign-in. Register https://<app-domain>/auth/callback/google and https://<app-domain>/auth/link-callback/google as authorized redirect URIs in Google Cloud Console.',
+    fields: [
+      { key: 'Oauth:Google:ClientId', label: 'Google OAuth client ID' },
+      { key: 'Oauth:Google:ClientSecret', label: 'Google OAuth client secret', type: 'password' },
+    ],
+  },
   {
     key: 'whatsapp',
     name: 'WhatsApp Business',
@@ -144,7 +154,7 @@ export function PlatformStorefrontChannelsPanel() {
       setSettings(updated);
       setSecretInputs({});
       setClearSecrets([]);
-      setMessage('Shared provider endpoints and Uber OAuth settings saved.');
+      setMessage('Shared provider and OAuth settings saved.');
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save storefront provider settings.');
     } finally {
@@ -155,9 +165,9 @@ export function PlatformStorefrontChannelsPanel() {
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200/60 bg-white shadow-xs">
       <header className="border-b border-slate-100 px-6 py-5">
-        <h2 className="text-base font-semibold text-slate-800">Shared storefront endpoints</h2>
+        <h2 className="text-base font-semibold text-slate-800">Shared provider settings</h2>
         <p className="mt-1 max-w-3xl text-sm text-slate-500">
-          Configure shared API endpoints and the Uber OAuth app. Each tenant manages its own provider account credentials and WhatsApp webhook secrets in Storefront Channels.
+          Configure the shared Google sign-in and Uber Eats OAuth apps, plus shared provider endpoints. Tenant merchant credentials remain tenant-scoped.
         </p>
       </header>
 
@@ -222,7 +232,7 @@ export function PlatformStorefrontChannelsPanel() {
 
           <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/70 px-6 py-4">
             <p className="text-xs text-slate-500">
-              Shared endpoint settings apply across tenants. Uber OAuth app credentials are shared; merchant accounts and other provider credentials remain tenant-scoped.
+              Shared OAuth app credentials and provider endpoints apply across tenants. Merchant accounts and tenant provider credentials remain tenant-scoped.
             </p>
             <button
               type="submit"

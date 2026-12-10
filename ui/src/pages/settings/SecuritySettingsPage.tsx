@@ -38,6 +38,7 @@ export function SecuritySettingsPage() {
   // Disable flow state
   const [disabling, setDisabling] = useState(false);
   const [disablePassword, setDisablePassword] = useState('');
+  const googleLinked = linked.some(account => account.provider.toLowerCase() === 'google');
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -139,6 +140,19 @@ export function SecuritySettingsPage() {
     }
   };
 
+  const connectGoogle = async () => {
+    setError('');
+    setBusy(true);
+    try {
+      const redirectUri = `${window.location.origin}/auth/link-callback/google`;
+      const result = await api.post<{ url: string }>('/auth/oauth/google/link/authorize-url', { redirectUri });
+      window.location.href = result.url;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start Google account connection');
+      setBusy(false);
+    }
+  };
+
   if (loading) return <div className="p-6 text-gray-500">Loading…</div>;
 
   return (
@@ -226,9 +240,14 @@ export function SecuritySettingsPage() {
           <Link2 size={22} className="text-gray-400" />
           <div>
             <h2 className="font-semibold text-gray-900">Connected sign-in providers</h2>
-            <p className="text-sm text-gray-500">Sign in with Google or Apple without a password.</p>
+            <p className="text-sm text-gray-500">Connect Google to sign in without a password. A linked Google account can’t be changed.</p>
           </div>
         </div>
+        {!googleLinked && (
+          <button type="button" onClick={connectGoogle} disabled={busy} className="btn-primary text-sm disabled:opacity-50">
+            {busy ? 'Connecting…' : 'Connect Google'}
+          </button>
+        )}
         {linked.length === 0 ? (
           <p className="text-sm text-gray-400">No providers connected.</p>
         ) : (
@@ -237,11 +256,18 @@ export function SecuritySettingsPage() {
               <div key={a.id} className="flex items-center justify-between bg-gray-50 rounded-lg px-4 py-3">
                 <div>
                   <p className="text-sm font-medium text-gray-900">{a.provider}</p>
-                  <p className="text-xs text-gray-500">{a.email ?? 'No email on file'} · linked {new Date(a.linkedAt).toLocaleDateString()}</p>
+                  <p className="text-xs text-gray-500">
+                    {a.email ?? 'No email on file'} · linked {new Date(a.linkedAt).toLocaleDateString()}
+                    {a.provider.toLowerCase() === 'google' ? ' · locked' : ''}
+                  </p>
                 </div>
-                <button onClick={() => unlink(a.id)} className="text-sm text-red-600 flex items-center gap-1">
-                  <Unlink size={14} /> Unlink
-                </button>
+                {a.provider.toLowerCase() === 'google' ? (
+                  <span className="text-xs font-medium text-slate-500">Cannot be changed</span>
+                ) : (
+                  <button onClick={() => unlink(a.id)} className="text-sm text-red-600 flex items-center gap-1">
+                    <Unlink size={14} /> Unlink
+                  </button>
+                )}
               </div>
             ))}
           </div>
