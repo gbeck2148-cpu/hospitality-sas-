@@ -30,10 +30,20 @@ export function StorefrontSettingsPage() {
 
   useEffect(() => {
     api.get<Settings>('/storefront/settings')
-      .then(settings => setForm({
-        ...settings,
-        pageBuilder: settings.pageBuilder ?? createDefaultPageBuilder(),
-      }))
+      .then(settings => {
+        const pageBuilder = settings.pageBuilder ?? createDefaultPageBuilder();
+        setForm({
+          ...settings,
+          pageBuilder: {
+            ...pageBuilder,
+            theme: {
+              ...pageBuilder.theme,
+              primaryColor: settings.primaryColor ?? pageBuilder.theme?.primaryColor ?? '#2563eb',
+              backgroundImageUrl: settings.wallpaperUrl ?? pageBuilder.theme?.backgroundImageUrl ?? null,
+            },
+          },
+        });
+      })
       .catch((e) => setMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not load settings.' }));
   }, []);
 
@@ -81,7 +91,11 @@ export function StorefrontSettingsPage() {
       const body = new FormData();
       body.append('file', file);
       const result = await api.postFormData<{ wallpaperUrl: string }>('/storefront/settings/wallpaper', body);
-      setForm(current => current ? { ...current, wallpaperUrl: result.wallpaperUrl } : current);
+      setForm(current => current ? {
+        ...current,
+        wallpaperUrl: result.wallpaperUrl,
+        pageBuilder: current.pageBuilder ? { ...current.pageBuilder, theme: { ...current.pageBuilder.theme, backgroundImageUrl: result.wallpaperUrl } } : current.pageBuilder,
+      } : current);
       setMsg({ ok: true, text: 'Wallpaper uploaded and saved.' });
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not upload wallpaper.' });
@@ -138,12 +152,18 @@ export function StorefrontSettingsPage() {
       {form.pageBuilder && (
         <StorefrontPageBuilderEditor
           value={form.pageBuilder}
-          onChange={(pageBuilder: StorefrontPageBuilder) => setForm(current => current ? { ...current, pageBuilder } : current)}
           shopName={form.shopName}
           tagline={form.tagline}
           logoUrl={form.logoUrl}
           bannerImageUrl={form.bannerImageUrl}
           primaryColor={form.primaryColor}
+          wallpaperUrl={form.wallpaperUrl}
+          onChange={(pageBuilder: StorefrontPageBuilder) => setForm(current => current ? {
+            ...current,
+            pageBuilder,
+            primaryColor: pageBuilder.theme?.primaryColor !== undefined ? pageBuilder.theme.primaryColor : current.primaryColor,
+            wallpaperUrl: pageBuilder.theme?.backgroundImageUrl !== undefined ? pageBuilder.theme.backgroundImageUrl : current.wallpaperUrl,
+          } : current)}
         />
       )}
 

@@ -19,7 +19,12 @@ public record StorefrontSettingsDto(
     string ProductTransition = "smooth", StorefrontPageBuilderDto? PageBuilder = null);
 
 public sealed record StorefrontPageBuilderDto(
-    int Version, IReadOnlyList<StorefrontPageSectionDto> Sections);
+    int Version, IReadOnlyList<StorefrontPageSectionDto> Sections, StorefrontPageThemeDto? Theme = null);
+
+public sealed record StorefrontPageThemeDto(
+    string? BackgroundColor = null, string? BackgroundImageUrl = null, string? PrimaryColor = null,
+    string? WallpaperPosition = null, string? WallpaperFit = null, int? OverlayOpacity = null,
+    string? FontFamily = null, string? ContentWidth = null);
 
 public sealed record StorefrontPageSectionDto(
     string Id, string Name, bool Visible, IReadOnlyList<StorefrontPageBlockDto> Blocks);
@@ -27,7 +32,10 @@ public sealed record StorefrontPageSectionDto(
 public sealed record StorefrontPageBlockDto(
     string Id, string Type, int Column, int Row, int ColumnSpan, int RowSpan,
     string? Title = null, string? Text = null, string? ImageUrl = null,
-    string? ButtonLabel = null, string? ButtonUrl = null, string? ProductCategory = null);
+    string? ButtonLabel = null, string? ButtonUrl = null, string? ProductCategory = null,
+    string? ContentLayout = null, int? Columns = null, string? HoverEffect = null,
+    string? BackgroundColor = null, string? TextColor = null, string? Alignment = null,
+    int? BorderRadius = null);
 
 public record SettingsResult(bool Success, string? Error);
 
@@ -142,12 +150,28 @@ public class StorefrontSettingsService
         return null;
     }
 
-    private static string? ValidatePageBuilder(StorefrontPageBuilderDto? page)
+    public static string? ValidatePageBuilder(StorefrontPageBuilderDto? page)
     {
         if (page is null)
             return null;
         if (page.Version != 1 || page.Sections is null || page.Sections.Count > 20)
             return "The storefront layout must use version 1 and contain no more than 20 sections.";
+
+        if (page.Theme is { } theme)
+        {
+            if (theme.BackgroundColor is { Length: > 0 } background && !Hex.IsMatch(background))
+                return "Page background colour must look like #1a2b3c.";
+            if (theme.PrimaryColor is { Length: > 0 } primary && !Hex.IsMatch(primary))
+                return "Page brand colour must look like #1a2b3c.";
+            if (!IsSafeImageUrl(theme.BackgroundImageUrl))
+                return "Page wallpaper must use an https:// link or a same-site uploaded image.";
+            if (theme.WallpaperPosition is not null && theme.WallpaperPosition is not ("center" or "top" or "bottom")
+                || theme.WallpaperFit is not null && theme.WallpaperFit is not ("cover" or "contain")
+                || theme.FontFamily is not null && theme.FontFamily is not ("sans" or "serif" or "display")
+                || theme.ContentWidth is not null && theme.ContentWidth is not ("960px" or "1200px" or "1440px" or "100%")
+                || theme.OverlayOpacity is < 0 or > 90)
+                return "Choose supported page wallpaper, typography, width, and overlay settings.";
+        }
 
         var sectionIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var section in page.Sections)
@@ -168,7 +192,7 @@ public class StorefrontSettingsService
                     return "Storefront blocks cannot be empty.";
                 if (string.IsNullOrWhiteSpace(block.Id) || block.Id.Length > 80 || !blockIds.Add(block.Id))
                     return "Each storefront block needs a unique identifier within its section.";
-                if (block.Type is not ("hero" or "text" or "image" or "menu" or "cta"))
+                if (block.Type is not ("hero" or "text" or "image" or "menu" or "rooms" or "tour-packages" or "storefronts" or "cta"))
                     return "Choose a supported storefront block type.";
                 if (block.Column is < 0 or > 11 || block.Row < 0
                     || block.ColumnSpan is < 1 or > 12 || block.RowSpan is < 1 or > 20
@@ -178,6 +202,17 @@ public class StorefrontSettingsService
                 if (block.Title?.Length > 200 || block.Text?.Length > 2000
                     || block.ButtonLabel?.Length > 80 || block.ProductCategory?.Length > 100)
                     return "Storefront block content exceeds its supported length.";
+                if (block.ContentLayout is not null && block.ContentLayout is not ("grid" or "list" or "featured" or "carousel"))
+                    return "Choose a supported catalog arrangement.";
+                if (block.Columns is < 1 or > 4 || block.HoverEffect is not null && block.HoverEffect is not ("none" or "lift" or "scale" or "glow" or "reveal"))
+                    return "Choose supported catalog columns and card effects.";
+                if (block.Alignment is not null && block.Alignment is not ("left" or "center" or "right"))
+                    return "Choose a supported block text alignment.";
+                if (block.BorderRadius is < 0 or > 48)
+                    return "Block corner radius must be between 0 and 48 pixels.";
+                if (block.BackgroundColor is { Length: > 0 } background && !Hex.IsMatch(background)
+                    || block.TextColor is { Length: > 0 } color && !Hex.IsMatch(color))
+                    return "Block colours must look like #1a2b3c.";
                 if (!IsSafeImageUrl(block.ImageUrl))
                     return "Block images must use an https:// link or a same-site uploaded image.";
                 if (!IsSafePageUrl(block.ButtonUrl))

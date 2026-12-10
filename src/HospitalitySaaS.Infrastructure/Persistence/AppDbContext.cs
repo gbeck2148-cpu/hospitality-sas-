@@ -302,6 +302,7 @@ public class AppDbContext : DbContext
     public DbSet<PlatformBillingConfig> PlatformBillingConfigs => Set<PlatformBillingConfig>();
     public DbSet<PlatformSettlementConfig> PlatformSettlementConfigs => Set<PlatformSettlementConfig>();
     public DbSet<PlatformStorefrontProviderSettings> PlatformStorefrontProviderSettings => Set<PlatformStorefrontProviderSettings>();
+    public DbSet<PlatformMarketplacePageSettings> PlatformMarketplacePageSettings => Set<PlatformMarketplacePageSettings>();
     public DbSet<PlatformModule> PlatformModules => Set<PlatformModule>();
     public DbSet<PlatformBundle> PlatformBundles => Set<PlatformBundle>();
     public DbSet<PlatformBundleModule> PlatformBundleModules => Set<PlatformBundleModule>();
@@ -1684,6 +1685,12 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<PlatformStorefrontProviderSettings>().Property(e => e.SettingsKey).HasColumnName("settings_key");
         modelBuilder.Entity<PlatformStorefrontProviderSettings>().Property(e => e.ProtectedSettingsJson).HasColumnName("protected_settings_json");
         modelBuilder.Entity<PlatformStorefrontProviderSettings>().Property(e => e.UpdatedAt).HasColumnName("updated_at");
+
+        modelBuilder.Entity<PlatformMarketplacePageSettings>().ToTable("platform_marketplace_page_settings");
+        modelBuilder.Entity<PlatformMarketplacePageSettings>().HasKey(e => e.SettingsKey);
+        modelBuilder.Entity<PlatformMarketplacePageSettings>().Property(e => e.SettingsKey).HasColumnName("settings_key");
+        modelBuilder.Entity<PlatformMarketplacePageSettings>().Property(e => e.PageBuilderJson).HasColumnName("page_builder").HasColumnType("jsonb");
+        modelBuilder.Entity<PlatformMarketplacePageSettings>().Property(e => e.UpdatedAt).HasColumnName("updated_at");
 
         // Tenant payment accounts (collection + payout)
         modelBuilder.Entity<TenantPaymentAccount>().ToTable("tenant_payment_accounts");

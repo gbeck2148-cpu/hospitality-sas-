@@ -1,4 +1,6 @@
 using HospitalitySaaS.Api.Common;
+using HospitalitySaaS.Application.Storefront;
+using HospitalitySaaS.Domain.Entities;
 using HospitalitySaaS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,8 +20,21 @@ public record MarketplaceStorefrontDto(
 [AllowAnonymous]
 public sealed class StorefrontMarketplaceController : ControllerBase
 {
+    private static readonly System.Text.Json.JsonSerializerOptions PageBuilderJsonOptions = new(System.Text.Json.JsonSerializerDefaults.Web);
     private readonly AppDbContext _db;
     public StorefrontMarketplaceController(AppDbContext db) => _db = db;
+
+    [HttpGet("page-builder")]
+    public async Task<ActionResult<StorefrontPageBuilderDto?>> GetPageBuilder(CancellationToken ct)
+    {
+        var json = await _db.PlatformMarketplacePageSettings.AsNoTracking()
+            .Where(settings => settings.SettingsKey == PlatformMarketplacePageSettings.DefaultSettingsKey)
+            .Select(settings => settings.PageBuilderJson)
+            .FirstOrDefaultAsync(ct);
+        return Ok(string.IsNullOrWhiteSpace(json)
+            ? null
+            : System.Text.Json.JsonSerializer.Deserialize<StorefrontPageBuilderDto>(json, PageBuilderJsonOptions));
+    }
 
     [HttpGet]
     public async Task<ActionResult<PagedResult<MarketplaceStorefrontDto>>> List(

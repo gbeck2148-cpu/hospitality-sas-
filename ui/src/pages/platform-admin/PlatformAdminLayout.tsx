@@ -1,7 +1,7 @@
 import { NavLink, useLocation, Outlet } from 'react-router-dom';
 import {
   LayoutDashboard, Building2, ScrollText, CreditCard, ArrowLeftRight,
-  LogOut, X, Menu, Shield, Settings, Server, Plug, Receipt, ExternalLink, Wallet,
+  LogOut, X, Menu, Shield, Settings, Server, Plug, Receipt, ExternalLink, Wallet, LayoutTemplate,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { usePlatformAdminAuth } from '../../hooks/usePlatformAdminAuth';
@@ -27,6 +27,7 @@ const navItems: NavItem[] = [
   { to: '/admin/transactions', label: 'Transactions', icon: <ArrowLeftRight size={18} />, description: 'Platform collections & payouts' },
   { to: '/admin/integrations', label: 'Integrations', icon: <Plug size={18} />, description: 'Email, SMS, Maps' },
   { to: '/admin/billing', label: 'Billing', icon: <Receipt size={18} />, description: 'Subscriptions & revenue' },
+  { to: '/admin/marketplace-page', label: 'Marketplace page', icon: <LayoutTemplate size={18} />, description: 'Build the public directory' },
   { to: '/admin/settings', label: 'Settings', icon: <Settings size={18} />, description: 'Platform config' },
 ];
 

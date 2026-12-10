@@ -1617,6 +1617,10 @@ export function PlatformAdminIntegrationsPage() {
 export function PlatformAdminSettingsPage() {
   return (
     <div className="space-y-5">
+      <Link to="/admin/marketplace-page" className="block rounded-2xl border border-indigo-200 bg-indigo-50 p-5 transition hover:border-indigo-300 hover:bg-indigo-100/70">
+        <h2 className="text-base font-semibold text-indigo-950 mb-1">Marketplace page builder</h2>
+        <p className="text-sm text-indigo-800">Configure the public directory layout, storefront cards, responsive grid, and visual effects.</p>
+      </Link>
       <div className="bg-white rounded-2xl border border-slate-200/60 shadow-xs p-6">
         <h2 className="text-base font-semibold text-slate-800 mb-1">Platform Settings</h2>
         <p className="text-sm text-slate-400 mb-5">Platform admin control center configuration.</p>

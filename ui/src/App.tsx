@@ -76,6 +76,7 @@ const PlatformAdminAuditLogPage = lazy(() => import('./pages/platform-admin/Plat
 const PlatformAdminPaymentGatewaysPage = lazy(() => import('./pages/platform-admin/PlatformAdminPages').then(module => ({ default: module.PlatformAdminPaymentGatewaysPage })));
 const PlatformAdminIntegrationsPage = lazy(() => import('./pages/platform-admin/PlatformAdminPages').then(module => ({ default: module.PlatformAdminIntegrationsPage })));
 const PlatformAdminSettingsPage = lazy(() => import('./pages/platform-admin/PlatformAdminPages').then(module => ({ default: module.PlatformAdminSettingsPage })));
+const PlatformMarketplacePageBuilderPage = lazy(() => import('./pages/platform-admin/PlatformMarketplacePageBuilderPage').then(module => ({ default: module.PlatformMarketplacePageBuilderPage })));
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated, isReady } = useAuth();
@@ -138,6 +139,7 @@ export default function App() {
             <Route path="integrations" element={<PlatformAdminIntegrationsPage />} />
             <Route path="billing" element={<PlatformAdminBillingPage />} />
             <Route path="settings" element={<PlatformAdminSettingsPage />} />
+            <Route path="marketplace-page" element={<PlatformMarketplacePageBuilderPage />} />
           </Route>
 
           {/* Protected app routes */}
