@@ -108,19 +108,17 @@ public sealed class StorefrontChannelWebhooksController : ControllerBase
         var body = await reader.ReadToEndAsync(ct);
         HttpContext.Request.Body.Position = 0;
 
-        if (!string.IsNullOrWhiteSpace(appSecret))
-        {
-            if (string.IsNullOrWhiteSpace(signature)
-                || !signature.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase))
-                return Unauthorized(new { error = "Invalid WhatsApp webhook signature." });
-            var provided = signature["sha256=".Length..];
-            var actual = Convert.ToHexString(
-                HMACSHA256.HashData(Encoding.UTF8.GetBytes(appSecret), Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
-            if (!CryptographicOperations.FixedTimeEquals(
-                    Encoding.ASCII.GetBytes(provided),
-                    Encoding.ASCII.GetBytes(actual)))
-                return Unauthorized(new { error = "Invalid WhatsApp webhook signature." });
-        }
+        if (string.IsNullOrWhiteSpace(appSecret)
+            || string.IsNullOrWhiteSpace(signature)
+            || !signature.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase))
+            return Unauthorized(new { error = "Invalid WhatsApp webhook signature." });
+        var provided = signature["sha256=".Length..];
+        var actual = Convert.ToHexString(
+            HMACSHA256.HashData(Encoding.UTF8.GetBytes(appSecret), Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
+        if (!CryptographicOperations.FixedTimeEquals(
+                Encoding.ASCII.GetBytes(provided),
+                Encoding.ASCII.GetBytes(actual)))
+            return Unauthorized(new { error = "Invalid WhatsApp webhook signature." });
 
         using var document = JsonDocument.Parse(body);
         var payload = document.RootElement.Clone();

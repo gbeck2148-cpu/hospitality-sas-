@@ -112,9 +112,12 @@ public sealed class StorefrontChannelSyncService
         return Providers.Select(provider =>
         {
             connectionsByProvider.TryGetValue(provider.Key, out var connection);
+            string? message;
             var endpointConfigured = provider.Key == "uber_eats"
-                ? IsUberEatsOAuthConfigured(out var message)
-                : TryGetProviderOptions(provider.Key, out _, out message);
+                ? IsUberEatsOAuthConfigured(out message)
+                : provider.Key == "whatsapp"
+                    ? IsWhatsAppConfigured(out message)
+                    : TryGetProviderOptions(provider.Key, out _, out message);
             return new StorefrontChannelProviderDto(
                 provider.Key,
                 provider.Name,
@@ -136,9 +139,13 @@ public sealed class StorefrontChannelSyncService
         if (provider.Key is null)
             return (null, "Unsupported sales channel.");
         var isUberEats = provider.Key == "uber_eats";
-        if (isUberEats
-            ? !IsUberEatsOAuthConfigured(out var configurationMessage)
-            : !TryGetProviderOptions(provider.Key, out _, out configurationMessage))
+        string? configurationMessage;
+        var providerConfigured = provider.Key == "uber_eats"
+            ? IsUberEatsOAuthConfigured(out configurationMessage)
+            : provider.Key == "whatsapp"
+                ? IsWhatsAppConfigured(out configurationMessage)
+                : TryGetProviderOptions(provider.Key, out _, out configurationMessage);
+        if (!providerConfigured)
             return (null, configurationMessage);
         if (string.IsNullOrWhiteSpace(request.ExternalAccountId) || request.ExternalAccountId.Length > 200)
             return (null, "A valid external account or shop ID is required.");
@@ -267,6 +274,20 @@ public sealed class StorefrontChannelSyncService
             .ToListAsync(ct);
         _db.StorefrontChannelChangeReviews.RemoveRange(pendingReviews);
         await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private bool IsWhatsAppConfigured(out string? error)
+    {
+        if (string.IsNullOrWhiteSpace(_configuration["WhatsApp:ApiVersion"])
+            || string.IsNullOrWhiteSpace(_configuration["WhatsApp:VerifyToken"])
+            || string.IsNullOrWhiteSpace(_configuration["WhatsApp:AppSecret"]))
+        {
+            error = "Configure WhatsApp ApiVersion, VerifyToken, and AppSecret before connecting WhatsApp Business.";
+            return false;
+        }
+
+        error = null;
         return true;
     }
 
@@ -863,7 +884,11 @@ public sealed class StorefrontChannelSyncService
         if (string.Equals(connection.Provider, "uber_eats", StringComparison.Ordinal))
             return await RunUberEatsSyncAsync(connection, review, ct);
 
-        if (!TryGetProviderOptions(connection.Provider, out var options, out var configError))
+        var isBoltFood = string.Equals(connection.Provider, "bolt_food", StringComparison.OrdinalIgnoreCase);
+        var isWhatsApp = string.Equals(connection.Provider, "whatsapp", StringComparison.OrdinalIgnoreCase);
+        ProviderOptions? options = null;
+        if (!isBoltFood && !isWhatsApp
+            && !TryGetProviderOptions(connection.Provider, out options, out var configError))
             return await FailAsync(review, configError ?? "Provider endpoint settings are not configured.", ct);
 
         try
@@ -873,11 +898,25 @@ public sealed class StorefrontChannelSyncService
             var mapping = await _db.StorefrontChannelItemMappings.FirstOrDefaultAsync(
                 item => item.ConnectionId == connection.Id && item.MenuItemId == review.MenuItemId, ct);
 
+            if (isBoltFood)
+                return await RunBoltSyncAsync(connection, review, snapshot, mapping, ct);
+
             if (string.Equals(connection.Provider, "jumia", StringComparison.OrdinalIgnoreCase))
                 return await RunJumiaSyncAsync(connection, review, snapshot, mapping, ct);
 
             if (string.Equals(connection.Provider, "meta", StringComparison.OrdinalIgnoreCase))
                 return await RunMetaSyncAsync(connection, review, snapshot, mapping, ct);
+
+            if (isWhatsApp)
+            {
+                using var metadata = JsonDocument.Parse(connection.ExternalMetadataJson);
+                if (!metadata.RootElement.TryGetProperty("catalogId", out var catalogIdElement)
+                    || catalogIdElement.ValueKind != JsonValueKind.String
+                    || string.IsNullOrWhiteSpace(catalogIdElement.GetString()))
+                    return await FailAsync(review, "WhatsApp catalog metadata is invalid.", ct);
+                return await RunMetaSyncAsync(
+                    connection, review, snapshot, mapping, ct, catalogIdElement.GetString());
+            }
 
             if (review.Operation == "delete" && mapping is null)
             {
@@ -1359,9 +1398,13 @@ public sealed class StorefrontChannelSyncService
         StorefrontChannelChangeReview review,
         StorefrontMenuItemSnapshot snapshot,
         StorefrontChannelItemMapping? mapping,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? targetCatalogId = null)
     {
-        var apiVersion = _configuration["StorefrontChannels:Providers:meta:ApiVersion"]?.Trim();
+        var apiVersion = _configuration[
+            targetCatalogId is null
+                ? "StorefrontChannels:Providers:meta:ApiVersion"
+                : "WhatsApp:ApiVersion"]?.Trim();
         if (string.IsNullOrWhiteSpace(apiVersion))
             apiVersion = "v25.0";
 
@@ -1430,7 +1473,7 @@ public sealed class StorefrontChannelSyncService
             ["access_token"] = UnprotectToken(connection.TenantId, connection.Provider, connection.ProtectedAccessToken)
         };
 
-        var catalogId = Uri.EscapeDataString(connection.ExternalAccountId.Trim());
+        var catalogId = Uri.EscapeDataString((targetCatalogId ?? connection.ExternalAccountId).Trim());
         var endpoint = new Uri($"https://graph.facebook.com/{Uri.EscapeDataString(apiVersion)}/{catalogId}/items_batch");
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {

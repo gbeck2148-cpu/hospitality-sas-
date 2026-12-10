@@ -47,7 +47,9 @@ public sealed class StorefrontChannelWebhookService
         CancellationToken ct)
     {
         var connection = await _workerDb.StorefrontChannelConnections.AsNoTracking()
-            .Where(item => item.Id == connectionId && item.IsActive && item.WebhookSecretHash != null)
+            .Where(item => item.Id == connectionId
+                && item.IsActive
+                && (item.Provider == "whatsapp" || item.WebhookSecretHash != null))
             .Select(item => new
             {
                 item.Id,
@@ -342,6 +344,7 @@ public sealed class StorefrontChannelWebhookService
             return new StorefrontChannelWebhookReceiptResult(false, null, null,
                 "Invalid webhook credentials.", true);
 
+        _tenantContext.Set(connection.TenantId, "bolt-food-webhook");
         var providerId = GetJsonString(payload, "provider_id");
         if (!string.Equals(providerId, connection.ExternalAccountId, StringComparison.Ordinal))
             return new StorefrontChannelWebhookReceiptResult(false, null, null,
@@ -374,15 +377,22 @@ public sealed class StorefrontChannelWebhookService
         JsonElement payload,
         CancellationToken ct)
     {
-        var connection = await _db.StorefrontChannelConnections.AsNoTracking()
-            .FirstOrDefaultAsync(item =>
+        var channel = await _workerDb.StorefrontChannelConnections.AsNoTracking()
+            .Where(item =>
                 item.Id == connectionId
                 && item.IsActive
-                && item.Provider == "whatsapp", ct);
+                && item.Provider == "whatsapp")
+            .Select(item => new { item.Id, item.TenantId })
+            .FirstOrDefaultAsync(ct);
+        if (channel is null)
+            return new WhatsAppWebhookReceiptResult(false, Array.Empty<Guid>(), "The active WhatsApp connection was not found.");
+
+        _tenantContext.Set(channel.TenantId, "whatsapp-catalog-webhook");
+        var connection = await _db.StorefrontChannelConnections.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == channel.Id && item.IsActive, ct);
         if (connection is null)
             return new WhatsAppWebhookReceiptResult(false, Array.Empty<Guid>(), "The active WhatsApp connection was not found.");
 
-        _tenantContext.Set(connection.TenantId, "whatsapp-catalog-webhook");
         var receiptIds = new List<Guid>();
         if (payload.ValueKind != JsonValueKind.Object
             || !payload.TryGetProperty("entry", out var entries)
