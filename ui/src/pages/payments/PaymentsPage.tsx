@@ -23,6 +23,8 @@ export function PaymentsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [processing, setProcessing] = useState<string | null>(null);
   const [detailPayment, setDetailPayment] = useState<string | null>(null);
+  const [confirmLateSuccessPayment, setConfirmLateSuccessPayment] = useState<string | null>(null);
+  const [providerReference, setProviderReference] = useState('');
   const [manualRefundPayment, setManualRefundPayment] = useState<string | null>(null);
   const [manualRefundMethod, setManualRefundMethod] = useState<'cash' | 'bank_transfer'>('cash');
   const [manualRefundReference, setManualRefundReference] = useState('');
@@ -70,6 +72,28 @@ export function PaymentsPage() {
       refresh();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Failed to record manual refund');
+    } finally {
+      setProcessing(null);
+    }
+  };
+
+  const handleConfirmLateSuccess = async () => {
+    if (!confirmLateSuccessPayment || !providerReference.trim()) return;
+    setProcessing(confirmLateSuccessPayment);
+    setFormError(null);
+    try {
+      const result = await paymentsApi.confirmLateSuccess(
+        confirmLateSuccessPayment,
+        providerReference.trim());
+      setConfirmLateSuccessPayment(null);
+      setProviderReference('');
+      setSuccessMsg(result.accountingPending
+        ? `Payment confirmed. Finance journal pending: ${result.warning || 'reconcile accounting.'}`
+        : 'Payment confirmed and reconciled.');
+      setTimeout(() => setSuccessMsg(null), 5000);
+      refresh();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Failed to confirm payment');
     } finally {
       setProcessing(null);
     }
@@ -134,6 +158,15 @@ export function PaymentsPage() {
                   <td className="px-6 py-4 text-right text-sm text-gray-500">{new Date(p.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
                   <td className="px-6 py-4 flex gap-1 justify-end">
                     <button onClick={() => setDetailPayment(p.id)} className="btn-ghost text-xs py-1.5 flex items-center gap-0.5"><Eye size={10} /> Detail</button>
+                    {canRefund && p.canManuallyConfirm && (
+                      <button
+                        onClick={() => { setConfirmLateSuccessPayment(p.id); setProviderReference(''); }}
+                        disabled={processing === p.id}
+                        className="btn-ghost text-xs py-1.5 text-green-700"
+                      >
+                        Confirm received
+                      </button>
+                    )}
                     {canRefund && p.status === 'Succeeded' && (
                       <>
                         <button onClick={() => handleRefund(p)} disabled={processing === p.id} className="btn-ghost text-xs py-1.5 text-red-600">
@@ -168,6 +201,7 @@ export function PaymentsPage() {
                 <div><p className="text-xs text-gray-500 mb-1">Amount</p><p className="text-sm font-bold">{formatMoney(paymentDetail.amount, paymentDetail.currency)}</p></div>
                 <div><p className="text-xs text-gray-500 mb-1">Status</p><span className={`badge ${statusBadge[paymentDetail.status] ?? 'bg-gray-100 text-gray-700'}`}>{paymentDetail.status}</span></div>
                 <div><p className="text-xs text-gray-500 mb-1">Payment method</p><p className="text-sm">{paymentDetail.paymentMethod || '—'}</p></div>
+                <div><p className="text-xs text-gray-500 mb-1">Provider confirmation reference</p><p className="text-sm">{paymentDetail.verificationReference || '—'}</p></div>
                 <div><p className="text-xs text-gray-500 mb-1">Finance sale journal</p><p className="text-sm">{paymentDetail.journalEntryId ? 'Linked' : 'Pending reconciliation'}</p></div>
                 {paymentDetail.status === 'Refunded' && (
                   <>
@@ -195,6 +229,34 @@ export function PaymentsPage() {
           ) : (
             <EmptyState title="Not found" description="Payment details could not be loaded" />
           )}
+        </Modal>
+      )}
+      {confirmLateSuccessPayment && (
+        <Modal onClose={() => setConfirmLateSuccessPayment(null)} title="Confirm Late Provider Payment">
+          <div className="space-y-4">
+            <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3">
+              Verify in the payment provider dashboard that this exact transaction succeeded and funds were received before confirming. This marks the order paid and creates its Finance journal.
+            </p>
+            <label className="block text-sm font-medium text-gray-700">Provider confirmation reference *
+              <input
+                required
+                maxLength={120}
+                value={providerReference}
+                onChange={event => setProviderReference(event.target.value)}
+                className="input-field mt-1"
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setConfirmLateSuccessPayment(null)} className="btn-secondary">Cancel</button>
+              <button
+                onClick={handleConfirmLateSuccess}
+                disabled={processing !== null || !providerReference.trim()}
+                className="btn-primary"
+              >
+                {processing ? 'Confirming…' : 'Confirm received'}
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
       {manualRefundPayment && (

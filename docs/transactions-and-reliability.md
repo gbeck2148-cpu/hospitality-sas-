@@ -37,9 +37,9 @@ stateDiagram-v2
   Succeeded --> [*]
 ```
 
-The enum also contains `Cancelled`; the ordinary order-payment service path inspected here applies `Succeeded`, `Failed`, and `Refunded`. This diagram is the normal provider lifecycle, not a database-enforced transition constraint: handlers trust verified provider status, and a late status check may resolve a timed-out `Failed` record as `Succeeded`.
+The enum also contains `Cancelled`; the ordinary order-payment service path inspected here applies `Succeeded`, `Failed`, and `Refunded`. This diagram is the normal provider lifecycle, not a database-enforced transition constraint. If a provider reports success after the local timeout, the webhook is acknowledged but the failed record stays unchanged until an Owner or Manager verifies receipt and confirms it from Payments.
 
-The provider operation and local database write are not one distributed ACID transaction. Payment initiation calls the gateway, then records the provider reference and local status. Signed webhooks and `PaymentStatusPoller` reconcile the eventual result. The poller runs every 25 seconds, processes bounded batches, and marks unresolved payment transactions failed after 10 minutes; the exact operation methods and provider-specific status mapping are in [`PaymentService`](../src/HospitalitySaaS.Application/Payments/PaymentService.cs) and [`PaymentStatusPoller`](../src/HospitalitySaaS.Api/BackgroundServices/PaymentStatusPoller.cs).
+The provider operation and local database write are not one distributed ACID transaction. Payment initiation calls the gateway, then records the provider reference and local status. Signed webhooks and `PaymentStatusPoller` reconcile the eventual result. The poller runs every 25 seconds, processes bounded batches, and marks unresolved payment transactions failed locally after 30 minutes; verify receipt with the provider before manually recording a late payment. The exact operation methods and provider-specific status mapping are in [`PaymentService`](../src/HospitalitySaaS.Application/Payments/PaymentService.cs) and [`PaymentStatusPoller`](../src/HospitalitySaaS.Api/BackgroundServices/PaymentStatusPoller.cs).
 
 On successful order collection, Finance records the payment tender against mapped sales revenue, tax, tips, and discounts, plus inventory cost accounts when the order has recipe-backed inventory costs. Cash and bank tenders are recorded by staff with the corresponding tender mapping; provider-backed tenders use the tenant collection asset. The tenant's Finance setting chooses whether these payment journals are posted immediately or left as drafts for review. If accounting cannot be completed after a provider reports success, the collection remains successful and the accounting error is surfaced for reconciliation.
 
@@ -235,7 +235,7 @@ Enum definitions are in the relevant files under [`src/HospitalitySaaS.Domain/En
 ### Payments
 
 - Webhooks must be signature-verified. Stripe's platform-wide webhook is intentionally anonymous to ASP.NET bearer auth because the provider cannot hold a tenant JWT; provider signature and metadata identify the payment/tenant.
-- Pending local records are reconciled via provider status APIs; unresolved transactions time out after 10 minutes and can be manually reconciled.
+- Pending local records are reconciled via provider status APIs; unresolved transactions time out locally after 30 minutes. A late collection success requires an Owner or Manager to verify receipt with the provider and confirm it from Payments.
 - Gateway/network success and local database persistence can diverge temporarily. Use the provider reference, payment record, webhook history/logs and poller outcome when diagnosing.
 
 ### Idempotency

@@ -13,7 +13,7 @@ namespace HospitalitySaaS.Api.BackgroundServices;
 
 /// <summary>
 /// Reconciles pending transactions and schedules opted-in subscription
-/// renewals every 25 seconds, timing out unresolved transactions after ten minutes.
+/// renewals every 25 seconds, timing out unresolved transactions after thirty minutes.
 /// Each tenant is processed through the normal app_user connection with
 /// tenant context set from the database, preserving query filters and RLS.
 /// </summary>
@@ -293,7 +293,7 @@ public class PaymentStatusPoller : BackgroundService
                     var result = await paymentService.RefreshPaymentStatusAsync(payment.Id, ct);
                     if (!result.Success)
                         _logger.LogWarning("Could not reconcile tenant payment {PaymentId}: {Error}", payment.Id, result.Error);
-                    else if (PaymentReconciliationPolicy.HasTimedOut(payment.CreatedAt, DateTimeOffset.UtcNow)
+                    if (PaymentReconciliationPolicy.HasTimedOut(payment.CreatedAt, DateTimeOffset.UtcNow)
                         && (!result.Success || result.Status?.Status == nameof(PaymentRecordStatus.Pending)))
                     {
                         var expired = await paymentService.FailExpiredPaymentAsync(

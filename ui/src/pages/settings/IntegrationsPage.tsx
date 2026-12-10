@@ -1041,7 +1041,7 @@ function PaymentAccountsPanel() {
           <div className="card overflow-hidden">
             <div className="border-b border-gray-200 px-5 py-4">
               <h3 className="font-semibold">Collections</h3>
-              <p className="mt-1 text-xs text-gray-500">Pending transactions are checked every 25 seconds and marked failed after 10 minutes if still unresolved. Use Check status to reconcile a late provider success.</p>
+              <p className="mt-1 text-xs text-gray-500">Pending transactions are checked every 25 seconds and marked failed after 30 minutes if still unresolved. If the provider reports a late success, verify it in the provider dashboard and confirm it from Payments.</p>
             </div>
             {collectionsError ? <ErrorBanner error={collectionsError} onRetry={refreshCollections} /> : collectionsLoading ? <LoadingSpinner message="Loading collections..." /> : !collections?.length ? <p className="p-5 text-sm text-gray-500">Customer collections appear here when an order is paid.</p> : (
               <div className="overflow-x-auto">
@@ -1055,7 +1055,7 @@ function PaymentAccountsPanel() {
                         <td className="px-5 py-3">{new Intl.NumberFormat(undefined, { style: 'currency', currency: payment.currency }).format(payment.amount)}</td>
                         <td className="px-5 py-3">{payment.status}{payment.failureReason ? `: ${payment.failureReason}` : ''}</td>
                         <td className="px-5 py-3">{formatDate(payment.createdAt)}</td>
-                        <td className="px-5 py-3">{(payment.status === 'Pending' || payment.failureReason === 'Transaction timed out after 10 minutes; manual status reconciliation is available.') && <button type="button" className="text-indigo-700 hover:underline" disabled={busy} onClick={() => refreshCollection(payment.id)}>Check status</button>}</td>
+                        <td className="px-5 py-3">{payment.status === 'Pending' && <button type="button" className="text-indigo-700 hover:underline" disabled={busy} onClick={() => refreshCollection(payment.id)}>Check status</button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1318,7 +1318,7 @@ function PaymentAccountsPanel() {
                     <td className="px-5 py-3">{payout.status}{payout.failureReason ? `: ${payout.failureReason}` : ''}</td>
                     <td className="px-5 py-3 font-mono text-xs">{payout.eganowReferenceNo || payout.transactionId}</td>
                     <td className="px-5 py-3">{formatDate(payout.createdAt)}</td>
-                    <td className="px-5 py-3">{(payout.status === 'pending' || payout.failureReason === 'Transaction timed out after 10 minutes; manual status reconciliation is available.') && <button type="button" className="text-indigo-700 hover:underline" disabled={busy} onClick={() => refreshPayout(payout)}>Check status</button>}</td>
+                    <td className="px-5 py-3">{(payout.status === 'pending' || payout.failureReason === 'Transaction remained pending for 30 minutes and was marked failed locally; verify receipt before recording manually.' || payout.failureReason === 'Transaction timed out after 10 minutes; manual status reconciliation is available.') && <button type="button" className="text-indigo-700 hover:underline" disabled={busy} onClick={() => refreshPayout(payout)}>Check status</button>}</td>
                   </tr>
                 ))}
               </tbody>

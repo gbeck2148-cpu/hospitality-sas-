@@ -132,6 +132,113 @@ public class PaymentService
             "expired"), ct);
     }
 
+    public async Task<ManualOrderPaymentResult> ConfirmTimedOutPaymentSucceededAsync(
+        Guid paymentId,
+        string providerReference,
+        CancellationToken ct)
+    {
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return new(false, "No tenant resolved for this request.");
+        var reference = providerReference.Trim();
+        if (reference.Length is 0 or > 120)
+            return new(false, "A provider confirmation reference of 1 to 120 characters is required.");
+
+        await using (var transaction = await _db.Database.BeginTransactionAsync(ct))
+        {
+            var payment = await _db.Payments
+                .FromSqlInterpolated($"SELECT * FROM payments WHERE tenant_id = {tenantId} AND id = {paymentId} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            if (payment is null)
+                return new(false, "Payment not found.");
+            if (payment.Status != PaymentRecordStatus.Failed
+                || !PaymentReconciliationPolicy.IsTimedOut(payment.FailureReason)
+                || string.Equals(payment.Provider, "manual", StringComparison.OrdinalIgnoreCase))
+                return new(false, "Only a locally timed-out provider payment can be manually confirmed.");
+
+            var order = await _db.Orders
+                .FromSqlInterpolated($"SELECT * FROM orders WHERE tenant_id = {tenantId} AND id = {payment.OrderId} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
+            if (order is null)
+                return new(false, "Order not found.");
+            if (order.Status == OrderStatus.Cancelled)
+                return new(false, "Cannot confirm payment for a cancelled order.");
+
+            OrderSplit? split = null;
+            if (payment.OrderSplitId is Guid splitId)
+            {
+                split = await _db.OrderSplits
+                    .FromSqlInterpolated($"SELECT * FROM order_splits WHERE order_id = {order.Id} AND id = {splitId} FOR UPDATE")
+                    .FirstOrDefaultAsync(ct);
+                if (split is null)
+                    return new(false, "Payment split not found on this order.");
+                if (split.PaymentStatus != SplitPaymentStatus.Unpaid)
+                    return new(false, $"Payment split is already {split.PaymentStatus}.");
+            }
+            else if (order.PaymentStatus == PaymentStatus.Paid)
+            {
+                return new(false, "Order is already paid.");
+            }
+
+            if (split is null && await _db.OrderSplits.AnyAsync(item =>
+                    item.OrderId == order.Id && item.PaymentStatus == SplitPaymentStatus.Paid, ct))
+                return new(false, "One or more order splits are already paid; confirm the matching split payment instead.");
+
+            if (await _db.Payments.AnyAsync(other =>
+                    other.Id != payment.Id
+                    && other.OrderId == payment.OrderId
+                    && (other.OrderSplitId == payment.OrderSplitId
+                        || (split is null && other.OrderSplitId != null)
+                        || (split is not null && other.OrderSplitId == null))
+                    && (other.Status == PaymentRecordStatus.Pending
+                        || other.Status == PaymentRecordStatus.Succeeded), ct))
+                return new(false, "Another active payment already exists for this order or split.");
+
+            payment.Status = PaymentRecordStatus.Succeeded;
+            payment.SucceededAt = DateTimeOffset.UtcNow;
+            payment.VerificationReference = reference;
+            payment.FailureReason = null;
+            order.PaymentMethod = payment.PaymentMethod;
+            if (split is not null)
+            {
+                split.PaymentStatus = SplitPaymentStatus.Paid;
+                var allSplitsPaid = await _db.OrderSplits.AsNoTracking()
+                    .Where(item => item.OrderId == order.Id)
+                    .AllAsync(item => item.Id == split.Id || item.PaymentStatus == SplitPaymentStatus.Paid, ct);
+                if (allSplitsPaid)
+                    order.PaymentStatus = PaymentStatus.Paid;
+            }
+            else
+            {
+                order.PaymentStatus = PaymentStatus.Paid;
+            }
+
+            _db.PublishOutboxEvent(tenantId, "Payment.Succeeded", new
+            {
+                payment.Id,
+                payment.OrderId,
+                payment.OrderSplitId,
+                manuallyConfirmed = true,
+                verificationReference = reference
+            });
+            await _db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+
+        _metrics.PaymentSucceeded(tenantId);
+        var confirmedPayment = await _db.Payments.FirstAsync(item => item.Id == paymentId, ct);
+        if (_accountingService is null)
+            return new(true, "Payment was confirmed; Finance journal reconciliation is pending.", paymentId, AccountingPending: true);
+
+        var journal = await _accountingService.CreateOrderPaymentJournalAsync(confirmedPayment, ct);
+        if (!journal.Success)
+        {
+            _logger?.LogError("Manually confirmed payment {PaymentId} could not be accounted: {Error}", paymentId, journal.Error);
+            return new(true, journal.Error, paymentId, AccountingPending: true);
+        }
+
+        return new(true, null, paymentId);
+    }
+
     /// <summary>
     /// Runs within a normal, tenant-resolved request (the caller is
     /// authenticated, ITenantContext is already set by
@@ -782,6 +889,16 @@ public class PaymentService
             .FirstOrDefaultAsync(p => p.ProviderPaymentIntentId == webhookEvent.ProviderPaymentIntentId, ct);
         if (payment is null)
             return new WebhookProcessResult(false, "No matching payment record for this payment intent.");
+
+        if (webhookEvent.Type == WebhookEventType.PaymentSucceeded
+            && payment.Status == PaymentRecordStatus.Failed
+            && PaymentReconciliationPolicy.IsTimedOut(payment.FailureReason))
+        {
+            _logger?.LogWarning(
+                "Provider reported late success for locally expired payment {PaymentId}; manual reconciliation is required.",
+                payment.Id);
+            return new WebhookProcessResult(true, null);
+        }
 
         var order = await _db.Set<Order>().FirstOrDefaultAsync(o => o.Id == webhookEvent.OrderId, ct);
 

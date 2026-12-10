@@ -116,7 +116,7 @@ public interface IPaymentGateway
     /// Queries the payment provider for the current status of a
     /// transaction. Used by the background status poller to resolve
     /// pending payments that haven't received a webhook callback
-    /// within the expiry window (15 minutes). Returns null if the
+    /// within the expiry window (30 minutes). Returns null if the
     /// provider cannot determine the status (caller should leave the
     /// payment pending or mark it failed based on age).
     /// </summary>

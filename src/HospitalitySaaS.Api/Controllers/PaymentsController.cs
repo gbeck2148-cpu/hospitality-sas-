@@ -32,6 +32,8 @@ public record RecordManualOrderPaymentDto(
 public record RecordManualRefundDto(
     [param: Required, StringLength(20)] string PaymentMethod,
     [param: Required, StringLength(120, MinimumLength = 1)] string Reference);
+public record ConfirmTimedOutPaymentDto(
+    [param: Required, StringLength(120, MinimumLength = 1)] string ProviderReference);
 
 [ApiController]
 [Route("api/v1/payments")]
@@ -65,7 +67,11 @@ public class PaymentsController : ControllerBase
                 p.Id, p.OrderId, p.OrderSplitId, p.Provider, p.ProviderPaymentIntentId,
                 p.Amount, p.Currency, p.PaymentMethod, p.VerificationReference, Status = p.Status.ToString(),
                 p.FailureReason, p.CreatedAt, p.SucceededAt, p.RefundedAt,
-                p.RefundPaymentMethod, p.RefundReference, p.JournalEntryId, p.RefundJournalEntryId
+                p.RefundPaymentMethod, p.RefundReference, p.JournalEntryId, p.RefundJournalEntryId,
+                CanManuallyConfirm = p.Status == PaymentRecordStatus.Failed
+                    && p.Provider != "manual"
+                    && (p.FailureReason == PaymentReconciliationPolicy.TimedOutFailureReason
+                        || p.FailureReason == PaymentReconciliationPolicy.PreviousTimedOutFailureReason)
             })
             .ToPagedResultAsync(page, ct);
 
@@ -85,7 +91,10 @@ public class PaymentsController : ControllerBase
             p.Id, p.OrderId, p.OrderSplitId, p.Provider, p.ProviderPaymentIntentId,
             p.Amount, p.Currency, p.PaymentMethod, p.VerificationReference, Status = p.Status.ToString(),
             p.FailureReason, p.CreatedAt, p.SucceededAt, p.RefundedAt,
-            p.RefundPaymentMethod, p.RefundReference, p.JournalEntryId, p.RefundJournalEntryId
+            p.RefundPaymentMethod, p.RefundReference, p.JournalEntryId, p.RefundJournalEntryId,
+            CanManuallyConfirm = p.Status == PaymentRecordStatus.Failed
+                && p.Provider != "manual"
+                && PaymentReconciliationPolicy.IsTimedOut(p.FailureReason)
         });
     }
 
@@ -97,6 +106,19 @@ public class PaymentsController : ControllerBase
         if (!result.Success)
             return BadRequest(new { error = result.Error, status = result.Status });
         return Ok(result.Status);
+    }
+
+    [HttpPost("{id:guid}/confirm-late-success")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> ConfirmLateSuccess(
+        Guid id, [FromBody] ConfirmTimedOutPaymentDto request, CancellationToken ct)
+    {
+        var result = await _service.ConfirmTimedOutPaymentSucceededAsync(id, request.ProviderReference, ct);
+        if (!result.Success)
+            return Conflict(new { error = result.Error });
+        return result.AccountingPending
+            ? Accepted(new { paymentId = result.PaymentId, accountingPending = true, warning = result.Error })
+            : Ok(new { paymentId = result.PaymentId, accountingPending = false });
     }
 
     [HttpGet("collection-options")]

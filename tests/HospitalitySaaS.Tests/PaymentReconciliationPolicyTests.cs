@@ -6,13 +6,15 @@ namespace HospitalitySaaS.Tests;
 public class PaymentReconciliationPolicyTests
 {
     [Fact]
-    public void Pending_transaction_times_out_at_ten_minutes()
+    public void Pending_transaction_times_out_at_thirty_minutes()
     {
         var now = DateTimeOffset.UtcNow;
+        var timeout = TimeSpan.FromMinutes(30);
 
         Assert.False(PaymentReconciliationPolicy.HasTimedOut(
-            now - PaymentReconciliationPolicy.PendingTransactionTimeout + TimeSpan.FromTicks(1), now));
+            now - timeout + TimeSpan.FromTicks(1), now));
         Assert.True(PaymentReconciliationPolicy.HasTimedOut(
-            now - PaymentReconciliationPolicy.PendingTransactionTimeout, now));
+            now - timeout, now));
+        Assert.Equal(timeout, PaymentReconciliationPolicy.PendingTransactionTimeout);
     }
 }

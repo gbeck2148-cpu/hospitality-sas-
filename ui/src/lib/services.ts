@@ -1383,12 +1383,15 @@ export const paymentsApi = {
     api.get<PaymentCollectionOptionsDto>('/payments/collection-options'),
 
   list: (params?: { orderId?: string; status?: string }) =>
-    api.get<{ id: string; orderId: string; orderSplitId: string | null; provider: string; providerPaymentIntentId: string | null; paymentMethod: string | null; amount: number; currency: string; status: string; failureReason: string | null; createdAt: string; succeededAt: string | null; refundedAt: string | null; journalEntryId: string | null; refundJournalEntryId: string | null; refundPaymentMethod: string | null; refundReference: string | null }[]>('/payments', stripUndefined(params)),
+    api.get<{ id: string; orderId: string; orderSplitId: string | null; provider: string; providerPaymentIntentId: string | null; paymentMethod: string | null; verificationReference: string | null; amount: number; currency: string; status: string; failureReason: string | null; canManuallyConfirm: boolean; createdAt: string; succeededAt: string | null; refundedAt: string | null; journalEntryId: string | null; refundJournalEntryId: string | null; refundPaymentMethod: string | null; refundReference: string | null }[]>('/payments', stripUndefined(params)),
 
   get: (id: string) =>
-    api.get<{ id: string; orderId: string; orderSplitId: string | null; provider: string; providerPaymentIntentId: string | null; paymentMethod: string | null; amount: number; currency: string; status: string; failureReason: string | null; createdAt: string; succeededAt: string | null; refundedAt: string | null; journalEntryId: string | null; refundJournalEntryId: string | null; refundPaymentMethod: string | null; refundReference: string | null }>(`/payments/${id}`),
+    api.get<{ id: string; orderId: string; orderSplitId: string | null; provider: string; providerPaymentIntentId: string | null; paymentMethod: string | null; verificationReference: string | null; amount: number; currency: string; status: string; failureReason: string | null; canManuallyConfirm: boolean; createdAt: string; succeededAt: string | null; refundedAt: string | null; journalEntryId: string | null; refundJournalEntryId: string | null; refundPaymentMethod: string | null; refundReference: string | null }>(`/payments/${id}`),
   refresh: (id: string) =>
     api.post<{ status: string; createdAt: string; succeededAt: string | null }>(`/payments/${id}/refresh`),
+  confirmLateSuccess: (id: string, providerReference: string) =>
+    api.post<{ paymentId: string; accountingPending: boolean; warning?: string | null }>(
+      `/payments/${id}/confirm-late-success`, { providerReference }),
 
   initiate: (orderId: string, collection?: PaymentCollectionRequest) =>
     api.post<{ paymentId: string; status: string; clientSecret: string | null; redirectHtml: string | null }>(
