@@ -6,7 +6,7 @@
     "build:api": "dotnet build src/HospitalitySaaS.Api/HospitalitySaaS.Api.csproj"
   },
   "dependencies": {
-    "@neon/config": "^1.14.17",
-    "@neon/env": "^2.1.20"
+    "@neon/config": "^1.14.18",
+    "@neon/env": "^2.1.21"
   }
 }

@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 
 // Dev-only note: a real tenant is resolved in production by the
 // Host header's subdomain (mama-cordelia.hospitality-sas.com), which
@@ -10,7 +11,7 @@ import react from '@vitejs/plugin-react'
 // PHASE3_STOREFRONT_NOTES.md.
 export default defineConfig({
   base: '/shop/',
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   server: {
     port: 5174,
     proxy: {

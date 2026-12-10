@@ -37,7 +37,7 @@ public sealed class ProcurementModelTests
         {
             var entityType = db.Model.FindEntityType(clrType);
             Assert.NotNull(entityType);
-            Assert.NotNull(entityType!.GetQueryFilter());
+            Assert.NotEmpty(entityType!.GetDeclaredQueryFilters());
         }
 
         Assert.NotEmpty(db.Model.FindEntityType(typeof(ProcurementRequisitionLine))!.GetForeignKeys());

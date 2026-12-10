@@ -43,8 +43,7 @@ public sealed class InventoryTenantFilterTests
 
         foreach (var entityType in protectedTypes)
         {
-            var filter = context.Model.FindEntityType(entityType)?.GetQueryFilter();
-            Assert.NotNull(filter);
+            Assert.NotEmpty(context.Model.FindEntityType(entityType)!.GetDeclaredQueryFilters());
 
             var setMethod = typeof(DbContext).GetMethod(nameof(DbContext.Set), Type.EmptyTypes)!
                 .MakeGenericMethod(entityType);

@@ -78,7 +78,7 @@ public sealed class AutomationServiceTests
         };
         foreach (var entityType in tenantScopedTypes)
         {
-            Assert.NotNull(db.Model.FindEntityType(entityType)?.GetQueryFilter());
+            Assert.NotEmpty(db.Model.FindEntityType(entityType)!.GetDeclaredQueryFilters());
             var setMethod = typeof(DbContext).GetMethod(nameof(DbContext.Set), Type.EmptyTypes)!
                 .MakeGenericMethod(entityType);
             var query = (IQueryable)setMethod.Invoke(db, null)!;
