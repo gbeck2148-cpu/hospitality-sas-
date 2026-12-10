@@ -16,7 +16,7 @@ namespace HospitalitySaaS.Api.Controllers;
 public record StaffMemberDto(
     Guid Id, string FirstName, string LastName, string? Email,
     string EmploymentStatus, string EmploymentType, DateOnly? HireDate, string? PositionTitle,
-    IReadOnlyList<OperationalRoleSummaryDto> OperationalRoles);
+    IReadOnlyList<OperationalRoleSummaryDto> OperationalRoles, string? PhotoUrl);
 
 public record StaffRoleOptionDto(Guid Id, string Title, string FunctionalGroup);
 public record OperationalRoleSummaryDto(Guid Id, string RoleKey, string Name, bool IsCustom);
@@ -86,7 +86,7 @@ public class StaffMembersController : ControllerBase
                 s.EmploymentStatus.ToString(), s.EmploymentType.ToString(), s.HireDate, s.PositionTitle,
                 s.OperationalRoleAssignments.Select(assignment => new OperationalRoleSummaryDto(
                     assignment.OperationalRole!.Id, assignment.OperationalRole.RoleKey,
-                    assignment.OperationalRole.Name, assignment.OperationalRole.IsCustom)).ToList()))
+                    assignment.OperationalRole.Name, assignment.OperationalRole.IsCustom)).ToList(), s.PhotoUrl))
             .ToPagedResultAsync(page, ct);
 
         return Ok(result);

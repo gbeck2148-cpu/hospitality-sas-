@@ -457,7 +457,7 @@ export const venuesApi = {
 export interface StaffMemberDto {
   id: string; firstName: string; lastName: string; email: string | null;
   employmentStatus: string; employmentType: string; hireDate: string | null;
-  positionTitle: string | null; operationalRoles: OperationalRoleDto[];
+  positionTitle: string | null; operationalRoles: OperationalRoleDto[]; photoUrl?: string | null;
 }
 export interface OperationalRoleDto {
   id: string; roleKey: string; name: string; isCustom: boolean;
@@ -474,7 +474,6 @@ export interface StaffMemberDetailDto extends StaffMemberDto {
   city?: string | null;
   region?: string | null;
   postalCode?: string | null;
-  photoUrl?: string | null;
   terminationDate?: string | null;
   terminationReason?: string | null;
 }

@@ -14,6 +14,19 @@ const statusBadge: Record<string, string> = {
   Terminated: 'bg-red-100 text-red-700',
 };
 
+function StaffAvatar({ firstName, lastName, photoUrl, className }: { firstName: string; lastName: string; photoUrl?: string | null; className: string }) {
+  const initials = `${firstName[0] ?? ''}${lastName[0] ?? ''}`;
+  return (
+    <div className={`relative shrink-0 overflow-hidden rounded-full bg-brand-100 flex items-center justify-center text-sm font-medium text-brand-700 ${className}`}>
+      {photoUrl && <img key={photoUrl} src={photoUrl} alt={`${firstName} ${lastName}`} className="absolute inset-0 h-full w-full object-cover" onError={event => {
+        event.currentTarget.classList.add('hidden');
+        event.currentTarget.nextElementSibling?.classList.remove('hidden');
+      }} />}
+      <span className={photoUrl ? 'hidden' : ''}>{initials}</span>
+    </div>
+  );
+}
+
 const createEmptyStaffForm = (venueId = '') => ({
   venueId,
   firstName: '',
@@ -276,7 +289,7 @@ export function StaffPage() {
       await staffApi.uploadPhoto(detail.id, photoFile);
       setPhotoFile(null);
       flash('Photo uploaded');
-      await loadDetail(detail.id);
+      await Promise.all([loadDetail(detail.id), refresh()]);
     } catch (e) {
       setDetailError(e instanceof Error ? e.message : 'Failed to upload photo');
     } finally {
@@ -330,7 +343,7 @@ export function StaffPage() {
                   <tr key={s.id} onClick={() => setDetailId(s.id)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setDetailId(s.id); } }} tabIndex={0} role="button" aria-label={`View details and operations for ${s.firstName} ${s.lastName}`} className="cursor-pointer hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 transition-colors">
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 shrink-0 bg-brand-100 rounded-full flex items-center justify-center text-xs font-medium text-brand-700">{s.firstName[0]}{s.lastName[0]}</div>
+                        <StaffAvatar firstName={s.firstName} lastName={s.lastName} photoUrl={s.photoUrl} className="h-8 w-8 text-xs" />
                         <span className="font-medium text-sm text-gray-900">{s.firstName} {s.lastName}</span>
                       </div>
                     </td>
@@ -529,9 +542,7 @@ export function StaffPage() {
                   }} className="btn-secondary text-sm text-red-600"><UserX size={14} className="mr-1.5 inline" /> Terminate</button>}
                 </div>
                 <div className="flex items-start gap-4">
-                  <div className="w-16 h-16 rounded-full bg-brand-100 flex items-center justify-center overflow-hidden text-brand-700 font-semibold">
-                    {detail.photoUrl ? <img src={detail.photoUrl} alt="Staff photo" className="w-full h-full object-cover" /> : <>{detail.firstName[0]}{detail.lastName[0]}</>}
-                  </div>
+                  <StaffAvatar firstName={detail.firstName} lastName={detail.lastName} photoUrl={detail.photoUrl} className="h-16 w-16 text-brand-700 font-semibold" />
                   <div className="flex-1 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
                     <div><span className="text-gray-500">Status:</span> <span className={`badge ${statusBadge[detail.employmentStatus] ?? 'bg-gray-100 text-gray-700'}`}>{detail.employmentStatus}</span></div>
                     <div><span className="text-gray-500">Type:</span> {detail.employmentType}</div>
