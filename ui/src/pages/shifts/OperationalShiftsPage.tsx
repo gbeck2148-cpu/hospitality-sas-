@@ -1,10 +1,11 @@
 import { confirmAction } from '../../components/shared';
 import { useState } from 'react';
-import { CalendarClock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { operationalShiftsApi, staffApi, type OperationalShiftDto } from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
 import { EmptyState, ErrorBanner, LoadingSpinner, VenueSelector } from '../../components/shared';
 import { Modal } from '../venues/VenuesPage';
+import { PaginationControls } from '../../components/shared/PaginationControls';
 
 type ShiftForm = {
   label: string; startsAt: string; endsAt: string; requiredHeadcount: string; requiredOperationalRoleId: string;
@@ -33,6 +34,9 @@ export function OperationalShiftsPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [formError, setFormError] = useState('');
+  const [selectedShift, setSelectedShift] = useState<OperationalShiftDto | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const openCreate = () => {
     setEditing(null);
@@ -114,7 +118,7 @@ export function OperationalShiftsPage() {
       </div>
       <div className="flex items-center gap-4">
         <label className="text-sm font-medium text-gray-700">Venue:</label>
-        <VenueSelector value={venueId} onChange={setVenueId} />
+        <VenueSelector value={venueId} onChange={value => { setVenueId(value); setPage(1); }} />
       </div>
       {message && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{message}</p>}
       {formError && !editing && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{formError}</p>}
@@ -123,9 +127,9 @@ export function OperationalShiftsPage() {
       {!venueId ? <p className="text-sm text-gray-500">Select a venue to view and manage shift templates.</p> : (shifts ?? []).length === 0 ? (
         <EmptyState title="No shift templates" description="Create a shift template before assigning staff to it." />
       ) : (
-        <div className="card divide-y divide-gray-100">
-          {(shifts ?? []).map(shift => (
-            <div key={shift.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
+        <div className="card overflow-hidden divide-y divide-gray-100">
+          {(shifts ?? []).slice((page - 1) * pageSize, page * pageSize).map(shift => (
+            <button key={shift.id} type="button" onClick={() => setSelectedShift(shift)} className="flex w-full flex-wrap items-center justify-between gap-3 px-4 py-3 text-left hover:bg-gray-50">
               <div className="flex items-start gap-3">
                 <CalendarClock className="mt-1 text-brand-600" size={18} />
                 <div>
@@ -135,14 +139,25 @@ export function OperationalShiftsPage() {
                   <p className="text-xs text-gray-500">Required role: {shift.requiredOperationalRoleName || 'None'}</p>
                 </div>
               </div>
-              <div className="flex gap-2">
-                <button type="button" className="btn-ghost text-sm" onClick={() => openEdit(shift)}><Pencil size={14} className="mr-1" />Edit</button>
-                <button type="button" className="btn-ghost text-sm text-red-600" onClick={() => void remove(shift)}><Trash2 size={14} className="mr-1" />Delete</button>
-              </div>
-            </div>
+              <span className="flex items-center gap-2 text-sm text-gray-500">Details <ChevronRight size={16} /></span>
+            </button>
           ))}
+          <PaginationControls page={page} pageSize={pageSize} total={(shifts ?? []).length} onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1); }} />
         </div>
       )}
+
+      {selectedShift && <Modal onClose={() => setSelectedShift(null)} title={selectedShift.label}>
+        <div className="space-y-4 text-sm">
+          <p><span className="text-gray-500">Start:</span> {new Date(selectedShift.startsAt).toLocaleString()}</p>
+          <p><span className="text-gray-500">End:</span> {new Date(selectedShift.endsAt).toLocaleString()}</p>
+          <p><span className="text-gray-500">Staffing:</span> {selectedShift.assignedCount} assigned · target {selectedShift.requiredHeadcount}</p>
+          <p><span className="text-gray-500">Required role:</span> {selectedShift.requiredOperationalRoleName || 'None'}</p>
+          <div className="flex justify-end gap-2 border-t border-gray-100 pt-4">
+            <button type="button" className="btn-ghost text-red-600" onClick={() => { const shift = selectedShift; setSelectedShift(null); void remove(shift); }}><Trash2 size={14} className="mr-1" />Delete</button>
+            <button type="button" className="btn-primary" onClick={() => { const shift = selectedShift; setSelectedShift(null); openEdit(shift); }}><Pencil size={14} className="mr-1" />Edit</button>
+          </div>
+        </div>
+      </Modal>}
 
       {showModal && (
         <Modal onClose={() => { setShowModal(false); setEditing(null); setFormError(''); }} title={editing ? 'Edit Shift Template' : 'New Shift Template'}>

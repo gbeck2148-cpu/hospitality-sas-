@@ -5,6 +5,8 @@ import { authApi, staffApi, userAccessApi, venuesApi, type StaffMemberDto, type 
 import { useApi } from '../../hooks/useApi';
 import { LoadingSpinner, ErrorBanner, EmptyState } from '../../components/shared';
 import { useAuth } from '../../hooks/useAuth';
+import { MultiSelectDropdown } from '../../components/shared/MultiSelectDropdown';
+import { PaginationControls } from '../../components/shared/PaginationControls';
 
 const statusBadge: Record<string, string> = {
   Active: 'bg-green-100 text-green-800',
@@ -36,6 +38,8 @@ export function StaffPage() {
     useApi(() => userAccessApi.roles(), [], canAssignJobRoles);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [showModal, setShowModal] = useState(false);
   const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -286,9 +290,9 @@ export function StaffPage() {
         <div className="flex items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-sm">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search staff..." className="input-field pl-10"  aria-label="Search staff..."/>
+            <input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Search staff..." className="input-field pl-10"  aria-label="Search staff..."/>
           </div>
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="input-field w-auto" aria-label="Status Filter">
+          <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }} className="input-field w-auto" aria-label="Status Filter">
             <option value="all">All Status</option>
             <option value="Active">Active</option>
             <option value="OnLeave">On Leave</option>
@@ -318,7 +322,7 @@ export function StaffPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {filtered.map(s => (
+              {filtered.slice((page - 1) * pageSize, page * pageSize).map(s => (
                 <tr key={s.id} className="hover:bg-gray-50 transition-colors">
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
@@ -351,6 +355,7 @@ export function StaffPage() {
               ))}
             </tbody>
           </table>
+          <PaginationControls page={page} pageSize={pageSize} total={filtered.length} onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1); }} />
         </div>
       )}
 
@@ -366,7 +371,7 @@ export function StaffPage() {
             {formError && <div role="alert" className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">{formError}</div>}
             {venuesError && <ErrorBanner error={venuesError} />}
             {operationalRolesError && <ErrorBanner error={operationalRolesError} />}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Venue
                 <select value={newStaff.venueId} onChange={e => setNewStaff({ ...newStaff, venueId: e.target.value })} className="input-field" disabled={venuesLoading || !venues?.length}>
                   <option value="">Select a venue</option>
@@ -380,33 +385,22 @@ export function StaffPage() {
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-gray-700">Operational qualifications</legend>
               <p className="text-xs text-gray-500">Select the work this person is qualified to do. These qualifications do not grant application access.</p>
-              {operationalRolesLoading ? <p className="text-sm text-gray-500">Loading operational roles…</p> : (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {(operationalRoles ?? []).map(role => (
-                    <label key={role.id} className="flex items-center gap-2 text-sm text-gray-700">
-                      <input
-                        type="checkbox"
-                        checked={newStaff.operationalRoleIds.includes(role.id)}
-                        onChange={event => setNewStaff(current => ({
-                          ...current,
-                          operationalRoleIds: event.target.checked
-                            ? [...current.operationalRoleIds, role.id]
-                            : current.operationalRoleIds.filter(id => id !== role.id),
-                        }))}
-                      />
-                      {role.name}{role.isCustom && <span className="text-xs text-gray-500">Custom</span>}
-                    </label>
-                  ))}
+              {operationalRolesLoading ? <p className="text-sm text-gray-500">Loading operational roles…</p> : <MultiSelectDropdown
+                label="Qualified roles"
+                options={(operationalRoles ?? []).map(role => ({ value: role.id, label: role.name }))}
+                selected={newStaff.operationalRoleIds}
+                onChange={ids => setNewStaff(current => ({ ...current, operationalRoleIds: ids }))}
+                emptyLabel="Select qualifications"
+              />}
+              <details className="rounded-md border border-gray-200 px-3 py-2">
+                <summary className="cursor-pointer text-sm font-medium text-gray-700">Add a custom qualification</summary>
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                  <input value={customRoleName} onChange={event => setCustomRoleName(event.target.value)} maxLength={100} className="input-field" placeholder="Custom qualification name" aria-label="Add a custom operational role" />
+                  <button type="button" className="btn-secondary shrink-0" disabled={creatingRole || !customRoleName.trim()} onClick={() => void createOperationalRole()}>{creatingRole ? 'Adding…' : 'Add role'}</button>
                 </div>
-              )}
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input value={customRoleName} onChange={event => setCustomRoleName(event.target.value)} maxLength={100} className="input-field" placeholder="Add a custom operational role"  aria-label="Add a custom operational role"/>
-                <button type="button" className="btn-secondary shrink-0" disabled={creatingRole || !customRoleName.trim()} onClick={() => void createOperationalRole()}>
-                  {creatingRole ? 'Adding…' : 'Add role'}
-                </button>
-              </div>
+              </details>
             </fieldset>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div><label className="block text-sm font-medium text-gray-700 mb-1.5">First Name<input required value={newStaff.firstName} onChange={e => setNewStaff({ ...newStaff, firstName: e.target.value })} className="input-field" /></label></div>
               <div><label className="block text-sm font-medium text-gray-700 mb-1.5">Last Name<input required value={newStaff.lastName} onChange={e => setNewStaff({ ...newStaff, lastName: e.target.value })} className="input-field" /></label></div>
             </div>
@@ -483,23 +477,13 @@ export function StaffPage() {
             <fieldset className="space-y-2">
               <legend className="text-sm font-medium text-gray-700">Operational qualifications</legend>
               {operationalRolesError && <p role="alert" className="text-sm text-red-700">{operationalRolesError}</p>}
-              <div className="grid gap-2 sm:grid-cols-2">
-                {(operationalRoles ?? []).map(role => (
-                  <label key={role.id} className="flex items-center gap-2 text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={editForm.operationalRoleIds.includes(role.id)}
-                      onChange={event => setEditForm(current => ({
-                        ...current,
-                        operationalRoleIds: event.target.checked
-                          ? [...current.operationalRoleIds, role.id]
-                          : current.operationalRoleIds.filter(id => id !== role.id),
-                      }))}
-                    />
-                    {role.name}
-                  </label>
-                ))}
-              </div>
+              <MultiSelectDropdown
+                label="Qualified roles"
+                options={(operationalRoles ?? []).map(role => ({ value: role.id, label: role.name }))}
+                selected={editForm.operationalRoleIds}
+                onChange={ids => setEditForm(current => ({ ...current, operationalRoleIds: ids }))}
+                emptyLabel="Select qualifications"
+              />
             </fieldset>
             <div className="flex justify-end gap-3 pt-2">
               <button onClick={() => setEditMember(null)} className="btn-secondary">Cancel</button>

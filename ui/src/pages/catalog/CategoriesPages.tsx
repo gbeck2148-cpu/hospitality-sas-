@@ -1,12 +1,13 @@
 import { confirmAction } from '../../components/shared';
 import { useState } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api } from '../../lib/api';
 import type { InventoryCategoryDto, MenuCategoryDto } from '../../lib/services';
 import { useApi } from '../../hooks/useApi';
 import { useAuth } from '../../hooks/useAuth';
 import { EmptyState, ErrorBanner, LoadingSpinner, VenueSelector } from '../../components/shared';
 import { Modal } from '../venues/VenuesPage';
+import { PaginationControls } from '../../components/shared/PaginationControls';
 
 type CategoryKind = 'inventory' | 'menu';
 type Category = InventoryCategoryDto | MenuCategoryDto;
@@ -39,6 +40,8 @@ function CategoriesPage({ kind }: { kind: CategoryKind }) {
   const [creating, setCreating] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [success, setSuccess] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const title = kind === 'inventory' ? 'Inventory Categories' : 'Menu Categories';
 
@@ -121,7 +124,7 @@ function CategoriesPage({ kind }: { kind: CategoryKind }) {
       </div>
       <div className="flex items-center gap-4">
         <label className="text-sm font-medium text-gray-700">Venue:</label>
-        <VenueSelector value={venueId} onChange={setVenueId} />
+        <VenueSelector value={venueId} onChange={value => { setVenueId(value); setPage(1); }} />
       </div>
       {success && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{success}</p>}
       {errorMessage && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage}</p>}
@@ -148,42 +151,39 @@ function CategoriesPage({ kind }: { kind: CategoryKind }) {
       {!venueId ? <p className="text-sm text-gray-500">Select a venue to manage its categories.</p> : (categories ?? []).length === 0 ? (
         <EmptyState title={`No ${title.toLowerCase()} yet`} description="Add a category to organize this venue's items." />
       ) : (
-        <div className="card divide-y divide-gray-100">
-          {(categories ?? []).map(category => (
-            <div key={category.id} className="flex items-center justify-between gap-4 p-4">
-              <div>
+        <div className="card overflow-hidden divide-y divide-gray-100">
+          {(categories ?? []).slice((page - 1) * pageSize, page * pageSize).map(category => (
+            <button key={category.id} type="button" onClick={() => openEdit(category)} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-gray-50">
+              <span>
                 <p className="font-medium text-gray-900">{category.name}</p>
                 {'displayOrder' in category && <p className="text-xs text-gray-500">Display order: {category.displayOrder}</p>}
-              </div>
-              {canManage && (
-                <div className="flex gap-2">
-                  <button type="button" className="btn-ghost text-sm" onClick={() => openEdit(category)}><Pencil size={14} className="mr-1" />Edit</button>
-                  <button type="button" className="btn-ghost text-sm text-red-600" onClick={() => void remove(category)}><Trash2 size={14} className="mr-1" />Delete</button>
-                </div>
-              )}
-            </div>
+              </span>
+              <span className="flex items-center gap-2 text-sm text-gray-500">{canManage ? 'View and edit' : 'Details'} <ChevronRight size={16} /></span>
+            </button>
           ))}
+          <PaginationControls page={page} pageSize={pageSize} total={(categories ?? []).length} onPageChange={setPage} onPageSizeChange={size => { setPageSize(size); setPage(1); }} />
         </div>
       )}
       </>}
 
       {editing && (
-        <Modal onClose={() => setEditing(null)} title={`Edit ${kind === 'inventory' ? 'Inventory' : 'Menu'} Category`}>
+        <Modal onClose={() => setEditing(null)} title={`${canManage ? 'Category details and editing' : 'Category details'}`}>
           <div className="space-y-4">
             {errorMessage && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage}</p>}
             <label className="block text-sm font-medium text-gray-700">
               Category name
-              <input className="input-field mt-1" required maxLength={100} value={name} onChange={event => setName(event.target.value)} />
+              <input className="input-field mt-1" required maxLength={100} value={name} onChange={event => setName(event.target.value)} readOnly={!canManage} />
             </label>
             {kind === 'menu' && (
               <label className="block text-sm font-medium text-gray-700">
                 Display order
-                <input className="input-field mt-1" type="number" step="1" value={displayOrder} onChange={event => setDisplayOrder(event.target.value)} />
+                <input className="input-field mt-1" type="number" step="1" value={displayOrder} onChange={event => setDisplayOrder(event.target.value)} readOnly={!canManage} />
               </label>
             )}
             <div className="flex justify-end gap-3">
               <button type="button" className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
-              <button type="button" className="btn-primary" disabled={creating || !name.trim()} onClick={() => void save()}>{creating ? 'Saving…' : 'Save changes'}</button>
+              {canManage && <button type="button" className="btn-ghost text-red-600" onClick={() => { const category = editing; setEditing(null); void remove(category); }}><Trash2 size={14} className="mr-1" />Delete</button>}
+              {canManage && <button type="button" className="btn-primary" disabled={creating || !name.trim()} onClick={() => void save()}><Pencil size={14} className="mr-1" />{creating ? 'Saving…' : 'Save changes'}</button>}
             </div>
           </div>
         </Modal>

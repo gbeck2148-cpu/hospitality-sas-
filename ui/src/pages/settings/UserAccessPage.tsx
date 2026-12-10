@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Save, ShieldCheck } from 'lucide-react';
+import { Save, ShieldCheck, Search, ChevronRight } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { useApi } from '../../hooks/useApi';
 import { authApi, staffApi, userAccessApi, type JobRoleOptionDto } from '../../lib/services';
 import { ErrorBanner, LoadingSpinner } from '../../components/shared';
+import { MultiSelectDropdown } from '../../components/shared/MultiSelectDropdown';
+import { PaginationControls } from '../../components/shared/PaginationControls';
+import { Modal } from '../venues/VenuesPage';
 import { api } from '../../lib/api';
 import { useMyPermissions } from '../../hooks/useMyPermissions';
 
@@ -76,6 +79,10 @@ export function UserAccessPage() {
   const [inviteRoles, setInviteRoles] = useState<string[]>([]);
   const [inviteMessage, setInviteMessage] = useState('');
   const [inviting, setInviting] = useState(false);
+  const [selectedAccount, setSelectedAccount] = useState<Awaited<ReturnType<typeof authApi.listUsers>>[number] | null>(null);
+  const [accountSearch, setAccountSearch] = useState('');
+  const [accountPage, setAccountPage] = useState(1);
+  const [accountPageSize, setAccountPageSize] = useState(10);
 
   useEffect(() => {
     if (accounts) {
@@ -141,17 +148,6 @@ export function UserAccessPage() {
       });
     return () => { cancelled = true; };
   }, [activeTab, canManageRoles, canReadRolePermissions, permissionRole]);
-
-  const toggleRole = (userId: string, role: string) => {
-    setSelectedRoles(current => {
-      const currentRoles = current[userId] ?? [];
-      const nextRoles = currentRoles.includes(role)
-        ? currentRoles.filter(value => value !== role)
-        : [...currentRoles, role];
-      return { ...current, [userId]: nextRoles };
-    });
-    setMessage(null);
-  };
 
   const inviteUser = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -320,8 +316,12 @@ export function UserAccessPage() {
     (groups[item.controller] ??= []).push(item);
     return groups;
   }, {});
+  const filteredAccounts = (accounts ?? []).filter(account =>
+    `${account.email} ${account.role} ${account.jobRoles.join(' ')}`.toLowerCase().includes(accountSearch.toLowerCase()));
+  const pagedAccounts = filteredAccounts.slice((accountPage - 1) * accountPageSize, accountPage * accountPageSize);
 
   return (
+    <>
     <div className="space-y-6">
       <header>
         <h2 className="text-xl font-semibold text-gray-900">User Access</h2>
@@ -344,26 +344,17 @@ export function UserAccessPage() {
             className="input-field mt-1"
           />
         </label>
-        {isOwner && <fieldset className="min-w-0 flex-1">
-          <legend className="mb-1 text-sm font-medium text-gray-700">Operational roles</legend>
-          {rolesLoading ? <p className="text-sm text-gray-500">Loading tenant roles…</p>
-            : <div className="flex flex-wrap gap-2">
-                {roleOptions.filter(role => role.isAssignable).map(role => (
-                  <label key={role.roleKey} className="flex items-center gap-2 rounded-md border border-gray-200 px-3 py-2 text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={inviteRoles.includes(role.roleKey)}
-                      onChange={() => setInviteRoles(current => current.includes(role.roleKey)
-                        ? current.filter(value => value !== role.roleKey)
-                        : [...current, role.roleKey])}
-                      className="rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
-                    />
-                    {role.name}
-                  </label>
-                ))}
-              </div>}
-          {rolesError && <p role="alert" className="mt-2 text-sm text-amber-700">Custom tenant roles could not be loaded; built-in operational roles are available. {rolesError}</p>}
-        </fieldset>}
+        {isOwner && <div className="min-w-0 flex-1 space-y-1">
+          {rolesLoading ? <p className="text-sm text-gray-500">Loading tenant roles…</p> : <MultiSelectDropdown
+            label="Operational roles"
+            options={roleOptions.filter(role => role.isAssignable).map(role => ({ value: role.roleKey, label: role.name }))}
+            selected={inviteRoles}
+            onChange={setInviteRoles}
+            disabled={rolesLoading}
+            emptyLabel="Select roles"
+          />}
+          {rolesError && <p role="alert" className="text-xs text-amber-700">Custom tenant roles could not be loaded; built-in operational roles are available. {rolesError}</p>}
+        </div>}
         <button type="submit" disabled={inviting || !inviteEmail.trim() || rolesLoading || (isOwner && !roleOptions.some(role => role.isAssignable))} className="btn-primary shrink-0">
           {inviting ? 'Sending invite...' : 'Send invitation'}
         </button>
@@ -387,105 +378,43 @@ export function UserAccessPage() {
 
       {(canManageRoles || canViewUsers) && <div id="user-access-tabpanel" role="tabpanel" aria-labelledby={`user-access-tab-${activeTab}`} tabIndex={0} className="min-w-0">
       {activeTab === 'users' && canViewUsers && <>
-      {(accounts ?? []).map(account => {
-        const selected = selectedRoles[account.id] ?? [];
-        return (
-          <section key={account.id} className="card p-5 space-y-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-50 text-sm font-medium text-brand-700">
-                    {account.profilePhotoUrl
-                      ? <img src={account.profilePhotoUrl} alt="" className="h-full w-full object-cover" />
-                      : account.email[0]?.toUpperCase()}
-                  </div>
-                  <ShieldCheck size={17} className="text-brand-600" />
-                  <h3 className="font-medium text-gray-900">{account.email}</h3>
-                </div>
-                <p className="mt-1 text-xs text-gray-500">
-                  Account access: {account.role}{account.isActive ? '' : ' · inactive'}
-                </p>
-              </div>
-              {isOwner && <button
-                type="button"
-                onClick={() => saveRoles(account.id)}
-                disabled={savingId === account.id || !account.isActive}
-                className="btn-primary shrink-0"
-              >
-                <Save size={15} className="mr-2" />
-                {savingId === account.id ? 'Saving...' : 'Save roles'}
-              </button>}
-            </div>
-
-            {isOwner && <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {roleOptions.map(role => (
-                <label key={role.roleKey} className="flex items-center gap-2 rounded-md border border-gray-200 px-3 py-2 text-sm text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(role.roleKey)}
-                    onChange={() => toggleRole(account.id, role.roleKey)}
-                    disabled={!account.isActive || !role.isAssignable}
-                    className="rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
-                  />
-                  {role.name}{role.isAssignable ? '' : ' · permission profile only'}
-                </label>
-              ))}
-            </div>}
-
-            {isOwner && (
-              <div className="flex flex-wrap items-end gap-3 border-t border-gray-100 pt-4">
-                <label className="min-w-64 flex-1 text-sm font-medium text-gray-700">
-                  Linked staff profile
-                  <select
-                    className="input-field mt-1"
-                    value={selectedStaffLinks[account.id] ?? account.staffMemberId ?? ''}
-                    disabled={staffProfilesLoading || !!staffProfilesError || savingStaffLinkId === account.id}
-                    onChange={event => setSelectedStaffLinks(current => ({
-                      ...current,
-                      [account.id]: event.target.value,
-                    }))}
-                  >
-                    <option value="">Not linked</option>
-                    {(staffProfiles ?? [])
-                      .filter(profile => !accounts?.some(other =>
-                        other.id !== account.id
-                        && (selectedStaffLinks[other.id] ?? other.staffMemberId) === profile.id))
-                      .map(profile => (
-                        <option key={profile.id} value={profile.id}>
-                          {profile.firstName} {profile.lastName}
-                          {profile.positionTitle ? ` · ${profile.positionTitle}` : ''}
-                          {!profile.positionTitle && profile.operationalRoles.length > 0
-                            ? ` · ${profile.operationalRoles.map(role => role.name).join(', ')}`
-                            : ''}
-                        </option>
-                      ))}
-                  </select>
-                  {staffProfilesError && <span role="alert" className="mt-1 block text-xs text-red-700">{staffProfilesError}</span>}
-                </label>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  disabled={staffProfilesLoading || !!staffProfilesError || savingStaffLinkId === account.id
-                    || (selectedStaffLinks[account.id] ?? account.staffMemberId ?? '') === (account.staffMemberId ?? '')}
-                  onClick={() => void saveStaffLink(account.id)}
-                >
-                  {savingStaffLinkId === account.id ? 'Saving…' : 'Save staff link'}
-                </button>
-              </div>
-            )}
-
-            {message?.userId === account.id && (
-              <div className={`rounded-md p-3 text-sm ${message.success ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700'}`}>
-                {message.text}
-              </div>
-            )}
-          </section>
-        );
-      })}
-
-      {accounts?.length === 0 && (
-        <div className="card p-6 text-sm text-gray-600">No tenant user accounts have been created yet.</div>
-      )}
+      <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4">
+          <div><h3 className="font-semibold text-gray-900">Tenant users</h3><p className="text-xs text-gray-500">Select a user to review access and edit role or staff links.</p></div>
+          <label className="relative block w-full sm:max-w-xs">
+            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input value={accountSearch} onChange={event => { setAccountSearch(event.target.value); setAccountPage(1); }} className="input-field pl-9" placeholder="Search email or role" aria-label="Search tenant users" />
+          </label>
+        </div>
+        {filteredAccounts.length === 0 ? <div className="p-6 text-sm text-gray-600">{accounts?.length ? 'No users match this search.' : 'No tenant user accounts have been created yet.'}</div> : (
+          <>
+            <ul className="divide-y divide-gray-100">
+              {pagedAccounts.map(account => {
+                const selected = selectedRoles[account.id] ?? account.jobRoles;
+                const linked = staffProfiles?.find(profile => profile.id === (selectedStaffLinks[account.id] ?? account.staffMemberId));
+                return <li key={account.id}>
+                  <button type="button" onClick={() => setSelectedAccount(account)} className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-50 text-sm font-semibold text-brand-700">
+                      {account.profilePhotoUrl ? <img src={account.profilePhotoUrl} alt="" className="h-full w-full object-cover" /> : account.email[0]?.toUpperCase()}
+                    </span>
+                    <span className="min-w-48 flex-1">
+                      <span className="flex items-center gap-2 font-medium text-gray-900"><ShieldCheck size={15} className="shrink-0 text-brand-600" />{account.email}</span>
+                      <span className="mt-0.5 block text-xs text-gray-500">{account.role} account · {account.isActive ? 'Active' : 'Inactive'}{linked ? ` · ${linked.firstName} ${linked.lastName}` : ''}</span>
+                    </span>
+                    <span className="flex max-w-xl flex-wrap gap-1.5">
+                      {selected.length ? selected.slice(0, 3).map(roleKey => <span key={roleKey} className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-700">{roleOptions.find(role => role.roleKey === roleKey)?.name ?? roleKey}</span>) : <span className="text-xs text-gray-500">No roles</span>}
+                      {selected.length > 3 && <span className="rounded-full bg-gray-100 px-2 py-1 text-xs text-gray-600">+{selected.length - 3}</span>}
+                    </span>
+                    <ChevronRight size={18} className="ml-auto shrink-0 text-gray-400" />
+                  </button>
+                </li>;
+              })}
+            </ul>
+            <PaginationControls page={accountPage} pageSize={accountPageSize} total={filteredAccounts.length}
+              onPageChange={setAccountPage} onPageSizeChange={size => { setAccountPageSize(size); setAccountPage(1); }} />
+          </>
+        )}
+      </section>
       </>}
 
       {activeTab === 'permissions' && canManageRoles && (
@@ -544,8 +473,11 @@ export function UserAccessPage() {
           {permissionLoading ? <LoadingSpinner message="Loading role permissions..." /> : (
             <div className="space-y-5">
               {Object.entries(groupedPermissions).map(([controller, items]) => (
-                <div key={controller}>
-                  <h3 className="mb-2 text-sm font-semibold text-gray-800">{controller}</h3>
+                <details key={`${controller}-${permissionSearch.trim() ? 'filtered' : 'all'}`} open={!!permissionSearch.trim()} className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+                  <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 bg-gray-50 px-4 py-3 text-sm font-semibold text-gray-800">
+                    <span>{controller}</span>
+                    <span className="text-xs font-normal text-gray-500">{items.length} actions · {items.filter(item => item.overrideAllowed ?? item.defaultAllowed).length} allowed</span>
+                  </summary>
                   <div className="overflow-x-auto rounded-md border border-gray-200">
                     <table className="min-w-full divide-y divide-gray-200 text-sm">
                       <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
@@ -585,7 +517,7 @@ export function UserAccessPage() {
                       </tbody>
                     </table>
                   </div>
-                </div>
+                </details>
               ))}
               {filteredPermissions.length === 0 && <p className="py-5 text-sm text-gray-500">No matching API actions.</p>}
             </div>
@@ -594,6 +526,58 @@ export function UserAccessPage() {
       )}
       </div>}
     </div>
+      {selectedAccount && <Modal onClose={() => setSelectedAccount(null)} title={selectedAccount.email}>
+        <div className="max-h-[75vh] space-y-5 overflow-y-auto pr-1">
+          <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+            <span className="rounded-full bg-gray-100 px-2.5 py-1">{selectedAccount.role} account</span>
+            <span className={`rounded-full px-2.5 py-1 ${selectedAccount.isActive ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{selectedAccount.isActive ? 'Active' : 'Inactive'}</span>
+          </div>
+
+          {isOwner && <section className="space-y-3">
+            <div><h3 className="font-semibold text-gray-900">Application roles</h3><p className="mt-1 text-xs text-gray-500">Roles control application access. Permission profile only roles cannot be directly assigned.</p></div>
+            <MultiSelectDropdown
+              label="Assigned roles"
+              options={roleOptions.map(role => ({ value: role.roleKey, label: `${role.name}${role.isAssignable ? '' : ' · permission profile only'}`, disabled: !role.isAssignable }))}
+              selected={selectedRoles[selectedAccount.id] ?? selectedAccount.jobRoles}
+              onChange={next => setSelectedRoles(current => ({ ...current, [selectedAccount.id]: next }))}
+              disabled={!selectedAccount.isActive}
+              emptyLabel="Select roles"
+              maxHeightClass="max-h-64"
+            />
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="btn-primary" onClick={() => void saveRoles(selectedAccount.id)} disabled={!selectedAccount.isActive || savingId === selectedAccount.id}>
+                <Save size={15} className="mr-2" />{savingId === selectedAccount.id ? 'Saving…' : 'Save roles'}
+              </button>
+            </div>
+          </section>}
+
+          {isOwner && <section className="space-y-3 border-t border-gray-100 pt-4">
+            <div><h3 className="font-semibold text-gray-900">Linked staff profile</h3><p className="mt-1 text-xs text-gray-500">Linking lets staff use their profile for shifts, HR, and venue operations.</p></div>
+            <label className="block text-sm font-medium text-gray-700">
+              Staff member
+              <select className="input-field mt-1" value={selectedStaffLinks[selectedAccount.id] ?? selectedAccount.staffMemberId ?? ''}
+                disabled={staffProfilesLoading || !!staffProfilesError || savingStaffLinkId === selectedAccount.id}
+                onChange={event => setSelectedStaffLinks(current => ({ ...current, [selectedAccount.id]: event.target.value }))}>
+                <option value="">Not linked</option>
+                {(staffProfiles ?? []).filter(profile => !accounts?.some(other => other.id !== selectedAccount.id
+                  && (selectedStaffLinks[other.id] ?? other.staffMemberId) === profile.id)).map(profile => (
+                  <option key={profile.id} value={profile.id}>{profile.firstName} {profile.lastName}{profile.positionTitle ? ` · ${profile.positionTitle}` : ''}</option>
+                ))}
+              </select>
+              {staffProfilesError && <span role="alert" className="mt-1 block text-xs text-red-700">{staffProfilesError}</span>}
+            </label>
+            <div className="flex justify-end">
+              <button type="button" className="btn-secondary" disabled={staffProfilesLoading || !!staffProfilesError || savingStaffLinkId === selectedAccount.id
+                || (selectedStaffLinks[selectedAccount.id] ?? selectedAccount.staffMemberId ?? '') === (selectedAccount.staffMemberId ?? '')}
+                onClick={() => void saveStaffLink(selectedAccount.id)}>
+                {savingStaffLinkId === selectedAccount.id ? 'Saving…' : 'Save staff link'}
+              </button>
+            </div>
+          </section>}
+          {message?.userId === selectedAccount.id && <p role="status" className={`rounded-md p-3 text-sm ${message.success ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-700'}`}>{message.text}</p>}
+        </div>
+      </Modal>}
+    </>
   );
 }
 

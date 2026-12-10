@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { confirmAction, ErrorBanner, LoadingSpinner, VenueSelector } from '../../components/shared';
+import { OneTimeSecretModal } from '../../components/shared/OneTimeSecretModal';
 import { useApi } from '../../hooks/useApi';
 import { useAuth } from '../../hooks/useAuth';
 import {
@@ -679,15 +680,14 @@ export function StorefrontChannelsPanel() {
         })}
       </div>
 
-      {webhookSetup && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-          <p className="font-semibold">{webhookSetup.provider} normalized-order webhook</p>
-          <p className="mt-1">Copy this secret now; it is shown only once. Send it in the <code>X-Storefront-Webhook-Secret</code> header.</p>
-          <p className="mt-2 break-all"><span className="font-medium">Path:</span> <code>{webhookSetup.path}</code></p>
-          <p className="mt-1 break-all"><span className="font-medium">Secret:</span> <code>{webhookSetup.secret}</code></p>
-          <p className="mt-2 text-xs">This endpoint accepts the normalized order format. A provider-specific webhook adapter must verify and translate native provider payloads before they are connected.</p>
-        </div>
-      )}
+      {webhookSetup && <OneTimeSecretModal
+        title={`${webhookSetup.provider} webhook secret created`}
+        description={`Send this value in the X-Storefront-Webhook-Secret header to ${webhookSetup.path}.`}
+        secret={webhookSetup.secret}
+        filename={`${webhookSetup.provider.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-webhook.json`}
+        downloadData={{ provider: webhookSetup.provider, path: webhookSetup.path, header: 'X-Storefront-Webhook-Secret', secret: webhookSetup.secret }}
+        onClose={() => setWebhookSetup(null)}
+      />}
 
       <div className="card overflow-hidden">
         <div className="border-b border-gray-200 px-5 py-4">

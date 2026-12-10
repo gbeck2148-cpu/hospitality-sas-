@@ -20,6 +20,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { ErrorBanner, LoadingSpinner } from '../../components/shared';
 import { ModuleAccessNotice, ModuleGate } from '../../components/entitlements/ModuleGate';
 import { StorefrontChannelsPanel } from './StorefrontChannelsPanel';
+import { OneTimeSecretModal } from '../../components/shared/OneTimeSecretModal';
 
 type IntegrationTab = 'api-keys' | 'webhooks' | 'templates' | 'sales-channels';
 type ApiRole = 'Owner' | 'Manager' | 'Staff';
@@ -164,18 +165,14 @@ function ApiKeysPanel() {
       </div>
       {message && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
       {actionError && <IntegrationError error={actionError} />}
-      {createdKey && (
-        <div className="card space-y-3 border-2 border-green-300 p-4">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h3 className="font-semibold text-gray-900">Copy your new API key</h3>
-              <p className="text-sm text-gray-600">This one-time value cannot be retrieved after you leave this screen.</p>
-            </div>
-            <button type="button" className="btn-ghost" onClick={() => setCreatedKey(null)}>Dismiss</button>
-          </div>
-          <input aria-label="New API key" readOnly value={createdKey} className={`${inputClass} font-mono`} onFocus={event => event.currentTarget.select()} />
-        </div>
-      )}
+      {createdKey && <OneTimeSecretModal
+        title="API key created"
+        description="Use this key in your integration and store it in a secure secret manager."
+        secret={createdKey}
+        filename="hospitality-api-key.json"
+        downloadData={{ apiKey: createdKey }}
+        onClose={() => setCreatedKey(null)}
+      />}
 
       <form onSubmit={createKey} className="card grid gap-4 p-5 md:grid-cols-4 md:items-end">
         <label className="text-sm font-medium text-gray-700">
@@ -299,15 +296,14 @@ function WebhooksPanel() {
       <p className="text-sm text-gray-600">Register an HTTPS endpoint to receive hospitality events. Use <code>*</code> for all events or provide comma-separated event names. Delivery attempts are visible below.</p>
       {message && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">{message}</p>}
       {actionError && <IntegrationError error={actionError} />}
-      {createdSecret && (
-        <div className="card space-y-3 border-2 border-green-300 p-4">
-          <div className="flex items-start justify-between gap-4">
-            <div><h3 className="font-semibold">Copy the webhook signing secret</h3><p className="text-sm text-gray-600">The secret is not returned again after this screen is dismissed.</p></div>
-            <button type="button" className="btn-ghost" onClick={() => setCreatedSecret(null)}>Dismiss</button>
-          </div>
-          <input aria-label="Webhook signing secret" readOnly value={createdSecret} className={`${inputClass} font-mono`} onFocus={event => event.currentTarget.select()} />
-        </div>
-      )}
+      {createdSecret && <OneTimeSecretModal
+        title="Webhook created"
+        description="Add this signing secret to the endpoint’s secure configuration."
+        secret={createdSecret}
+        filename="hospitality-webhook-secret.json"
+        downloadData={{ signingSecret: createdSecret }}
+        onClose={() => setCreatedSecret(null)}
+      />}
       <form onSubmit={createWebhook} className="card grid gap-4 p-5 md:grid-cols-3 md:items-end">
         <label className="text-sm font-medium text-gray-700">
           Endpoint URL
