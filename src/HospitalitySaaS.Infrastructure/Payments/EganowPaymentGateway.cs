@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -214,9 +215,19 @@ public sealed class EganowPaymentGateway : IPaymentGateway
         }
         catch (HttpRequestException ex)
         {
-            return collectionRequestStarted
-                ? new(true, $"Eganow collection status is being confirmed: {ex.Message}", transactionId, null, "pending")
-                : new(false, $"Eganow collection request failed: {ex.Message}", null, null);
+            if (collectionRequestStarted)
+                return new(true, $"Eganow collection status is being confirmed: {ex.Message}", transactionId, null, "pending");
+
+            var upstreamFailure = ex.StatusCode is null
+                or HttpStatusCode.RequestTimeout
+                or HttpStatusCode.TooManyRequests
+                || (int)ex.StatusCode.Value >= 500;
+            if (upstreamFailure)
+                _logger?.LogError(ex,
+                    "Eganow collection authentication failed before submission for transaction {TransactionId}",
+                    transactionId);
+            return new(false, $"Eganow collection request failed: {ex.Message}", null, null,
+                UpstreamFailure: upstreamFailure);
         }
         catch (JsonException)
         {
@@ -226,9 +237,14 @@ public sealed class EganowPaymentGateway : IPaymentGateway
         }
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            return collectionRequestStarted
-                ? new(true, $"Eganow collection status is being confirmed: {ex.Message}", transactionId, null, "pending")
-                : new(false, "Eganow collection request timed out before submission.", null, null);
+            if (collectionRequestStarted)
+                return new(true, $"Eganow collection status is being confirmed: {ex.Message}", transactionId, null, "pending");
+
+            _logger?.LogError(ex,
+                "Eganow collection authentication timed out before submission for transaction {TransactionId}",
+                transactionId);
+            return new(false, "Eganow collection request timed out before submission.", null, null,
+                UpstreamFailure: true);
         }
     }
 
@@ -658,7 +674,10 @@ public sealed class EganowPaymentGateway : IPaymentGateway
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var response = await _http.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"Eganow token request failed ({(int)response.StatusCode}).");
+            throw new HttpRequestException(
+                $"Eganow token request failed ({(int)response.StatusCode}).",
+                inner: null,
+                statusCode: response.StatusCode);
 
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
         var token = GetString(body, "developerJwtToken");

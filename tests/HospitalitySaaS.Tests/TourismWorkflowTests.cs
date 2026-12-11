@@ -1,5 +1,8 @@
 using HospitalitySaaS.Application.Auth;
 using HospitalitySaaS.Domain.Entities;
+using HospitalitySaaS.Infrastructure.Persistence;
+using HospitalitySaaS.Infrastructure.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace HospitalitySaaS.Tests;
@@ -111,5 +114,22 @@ public sealed class TourismWorkflowTests
         Assert.False(TourismWorkflow.IsTourismJobRole(TenantJobRole.GeneralStaff));
         Assert.True(TourismWorkflow.ContainsTourismJobRole(["TourismGuideDriver", "Finance"]));
         Assert.False(TourismWorkflow.ContainsTourismJobRole(["Finance", "GeneralStaff"]));
+    }
+
+    [Fact]
+    public void Tourism_partner_user_has_a_composite_foreign_key_to_its_partner()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql("Host=localhost;Database=model-test;Username=test;Password=test")
+            .Options;
+        using var db = new AppDbContext(options, new TenantContext());
+
+        var relationship = Assert.Single(
+            db.Model.FindEntityType(typeof(TourismPartnerUser))!.GetForeignKeys(),
+            foreignKey => foreignKey.PrincipalEntityType.ClrType == typeof(TourismPartner));
+
+        Assert.Equal(new[] { "TenantId", "PartnerId" }, relationship.Properties.Select(property => property.Name));
+        Assert.Equal(new[] { "TenantId", "Id" }, relationship.PrincipalKey.Properties.Select(property => property.Name));
+        Assert.Equal(DeleteBehavior.Restrict, relationship.DeleteBehavior);
     }
 }

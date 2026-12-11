@@ -1408,8 +1408,14 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<TourismQuote>().Property(quote => quote.GrossAmount).HasPrecision(12, 2);
         modelBuilder.Entity<TourismQuote>().Property(quote => quote.DiscountAmount).HasPrecision(12, 2);
         modelBuilder.Entity<TourismPartner>().ToTable("tourism_partners");
+        modelBuilder.Entity<TourismPartner>().HasAlternateKey(partner => new { partner.TenantId, partner.Id });
         modelBuilder.Entity<TourismPartner>().Property(partner => partner.CommissionPercentage).HasPrecision(5, 2);
         modelBuilder.Entity<TourismPartnerUser>().ToTable("tourism_partner_users");
+        modelBuilder.Entity<TourismPartnerUser>()
+            .HasOne<TourismPartner>().WithMany()
+            .HasForeignKey(partnerUser => new { partnerUser.TenantId, partnerUser.PartnerId })
+            .HasPrincipalKey(partner => new { partner.TenantId, partner.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TourismBooking>().ToTable("tourism_bookings");
         modelBuilder.Entity<TourismBooking>()
             .HasOne<CustomerAccount>().WithMany().HasForeignKey(booking => booking.CustomerAccountId)

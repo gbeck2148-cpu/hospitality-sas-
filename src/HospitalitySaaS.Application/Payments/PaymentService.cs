@@ -14,7 +14,7 @@ namespace HospitalitySaaS.Application.Payments;
 
 public record InitiatePaymentResult(
     bool Success, string? Error, string? ClientSecret, Guid? PaymentId = null,
-    string? Status = null, string? RedirectHtml = null);
+    string? Status = null, string? RedirectHtml = null, bool UpstreamFailure = false);
 public record WebhookProcessResult(bool Success, string? Error);
 public record RefundOperationResult(bool Success, string? Error, bool AccountingPending = false);
 public record PaymentListFilter(Guid? OrderId, PaymentRecordStatus? Status, DateTimeOffset? From, DateTimeOffset? To);
@@ -422,7 +422,8 @@ public class PaymentService
         var intentResult = await gateway.CreatePaymentIntentAsync(
             amount, currency, tenantId, orderId, collectionDetails, ct);
         if (!intentResult.Success)
-            return new InitiatePaymentResult(false, intentResult.Error, null);
+            return new InitiatePaymentResult(
+                false, intentResult.Error, null, UpstreamFailure: intentResult.UpstreamFailure);
         if (string.IsNullOrWhiteSpace(intentResult.ProviderPaymentIntentId))
             return new InitiatePaymentResult(false, "Payment provider did not return a transaction reference.", null);
 

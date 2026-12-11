@@ -2,7 +2,8 @@ namespace HospitalitySaaS.Infrastructure.Payments;
 
 public record PaymentIntentResult(
     bool Success, string? Error, string? ProviderPaymentIntentId,
-    string? ClientSecret, string? Status = null, string? RedirectHtml = null);
+    string? ClientSecret, string? Status = null, string? RedirectHtml = null,
+    bool UpstreamFailure = false);
 public record RefundResult(bool Success, string? Error);
 public record EganowCollectionDetails(
     string PaypartnerCode,

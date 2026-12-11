@@ -161,7 +161,11 @@ public class PaymentsController : ControllerBase
                 customerAccountId: null,
                 ct);
         if (!result.Success)
+        {
+            if (result.UpstreamFailure)
+                return StatusCode(StatusCodes.Status502BadGateway, new { error = result.Error });
             return Conflict(new { error = result.Error });
+        }
 
         return Ok(new { paymentId = result.PaymentId, clientSecret = result.ClientSecret, redirectHtml = result.RedirectHtml, status = result.Status });
     }

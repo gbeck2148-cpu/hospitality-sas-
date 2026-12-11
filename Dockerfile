@@ -41,6 +41,9 @@ RUN dotnet publish -c Release -o /app/publish --no-restore
 # ---- Stage 3: Runtime ----
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgssapi-krb5-2 \
+    && rm -rf /var/lib/apt/lists
 EXPOSE 8080
 
 COPY --from=build /app/publish .

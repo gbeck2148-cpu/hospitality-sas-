@@ -6,6 +6,7 @@ using HospitalitySaaS.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace HospitalitySaaS.Api.Controllers;
 
@@ -198,8 +199,19 @@ public sealed class TourismController : ControllerBase
         [FromBody] SaveTourismPackageRequest request,
         CancellationToken ct)
     {
-        var id = await _tourism.SavePackageAsync(request, ct);
-        return Ok(new { id });
+        try
+        {
+            var id = await _tourism.SavePackageAsync(request, ct);
+            return Ok(new { id });
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: "tourism_packages_tenant_id_code_key"
+        })
+        {
+            return Conflict(new { error = "A tourism package with this code already exists." });
+        }
     }
 
     [HttpPost("packages/{packageId:guid}/itinerary")]

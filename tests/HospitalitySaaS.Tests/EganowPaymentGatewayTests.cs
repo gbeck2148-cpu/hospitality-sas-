@@ -207,7 +207,23 @@ public class EganowPaymentGatewayTests
 
         Assert.False(result.Success);
         Assert.Contains("timed out before submission", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.UpstreamFailure);
         Assert.False(collectionSubmitted);
+    }
+
+    [Fact]
+    public async Task TokenAuthenticationRejectionIsNotReportedAsAnUpstreamOutage()
+    {
+        var gateway = CreateGateway(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+
+        var result = await gateway.CreatePaymentIntentAsync(
+            10m, "GHS", Guid.NewGuid(), Guid.NewGuid(),
+            new EganowCollectionDetails("MTNGH", "0240000000", "Test User", null, TransactionId: "test-transaction"),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.False(result.UpstreamFailure);
+        Assert.Contains("401", result.Error);
     }
 
     [Fact]

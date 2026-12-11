@@ -184,18 +184,18 @@ BEGIN
 
     IF TG_OP = 'DELETE' THEN
         v_old_redacted := to_jsonb(OLD) - 'password_hash' - 'kyc_kyb_data';
-        INSERT INTO audit_logs (tenant_id, table_name, record_id, action, actor_user_id, actor_ip, correlation_id, request_id, device_info, old_data, new_data)
+        INSERT INTO audit_logs (tenant_id, table_name, row_id, operation, actor_user_id, actor_ip, correlation_id, request_id, device_info, old_data, new_data)
         VALUES (OLD.tenant_id, 'customer_accounts', OLD.id, 'DELETE', v_actor_user, v_actor_ip, v_correlation_id, v_request_id, v_device, v_old_redacted, NULL);
         RETURN OLD;
     ELSIF TG_OP = 'UPDATE' THEN
         v_old_redacted := to_jsonb(OLD) - 'password_hash' - 'kyc_kyb_data';
         v_new_redacted := to_jsonb(NEW) - 'password_hash' - 'kyc_kyb_data';
-        INSERT INTO audit_logs (tenant_id, table_name, record_id, action, actor_user_id, actor_ip, correlation_id, request_id, device_info, old_data, new_data)
+        INSERT INTO audit_logs (tenant_id, table_name, row_id, operation, actor_user_id, actor_ip, correlation_id, request_id, device_info, old_data, new_data)
         VALUES (NEW.tenant_id, 'customer_accounts', NEW.id, 'UPDATE', v_actor_user, v_actor_ip, v_correlation_id, v_request_id, v_device, v_old_redacted, v_new_redacted);
         RETURN NEW;
     ELSE
         v_new_redacted := to_jsonb(NEW) - 'password_hash' - 'kyc_kyb_data';
-        INSERT INTO audit_logs (tenant_id, table_name, record_id, action, actor_user_id, actor_ip, correlation_id, request_id, device_info, old_data, new_data)
+        INSERT INTO audit_logs (tenant_id, table_name, row_id, operation, actor_user_id, actor_ip, correlation_id, request_id, device_info, old_data, new_data)
         VALUES (NEW.tenant_id, 'customer_accounts', NEW.id, 'INSERT', v_actor_user, v_actor_ip, v_correlation_id, v_request_id, v_device, NULL, v_new_redacted);
         RETURN NEW;
     END IF;
