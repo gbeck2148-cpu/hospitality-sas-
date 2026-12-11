@@ -1150,17 +1150,13 @@ public sealed class AutomationService
                 agent.VenueId, await GetVenueScopeAsync(userId, ct)))
             return [];
 
-        return await _db.AutomationRuns.AsNoTracking()
-            .Where(run => run.AutomationAgentId == agentId)
-            .Join(_db.AutomationAgents,
-                run => run.AutomationAgentId,
-                agent => agent.Id,
-                (run, agent) => new AutomationRunDto(
-                    run.Id, agent.Id, agent.Name, run.TriggerSource, run.Status,
-                    run.DecisionReason, run.Summary, run.Error, run.StartedAt, run.CompletedAt))
+        var runs = await _db.AutomationRuns.AsNoTracking()
+            .Where(run => run.TenantId == agent.TenantId && run.AutomationAgentId == agentId)
             .OrderByDescending(run => run.StartedAt)
             .Take(50)
             .ToListAsync(ct);
+
+        return runs.Select(run => ToRunDto(run, agent.Name)).ToArray();
     }
 
     public async Task<IReadOnlyList<AutomationTaskDto>> ListTasksAsync(Guid userId, CancellationToken ct)

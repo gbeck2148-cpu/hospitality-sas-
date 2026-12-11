@@ -594,21 +594,21 @@ export function AutomationsPage() {
                 const isHistoryOpen = historyAgentId === agent.id;
                 return (
                   <article key={agent.id} className="border-b border-gray-100 last:border-b-0">
-                    <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="min-w-0">
+                    <div className="flex min-w-0 flex-col gap-3 px-5 py-4">
+                      <div className="min-w-0 w-full">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="font-semibold text-gray-900">{agent.name}</h3>
                           <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${agent.isEnabled ? 'bg-emerald-50 text-emerald-800' : 'bg-gray-100 text-gray-700'}`}>
                             {agent.isEnabled ? 'Enabled' : 'Paused'}
                           </span>
                         </div>
-                        <p className="mt-1 text-sm text-gray-700">{triggerLabel(agent)} · {actionLabel(agent.actionType)}</p>
-                        <p className="mt-1 text-xs text-gray-600">
+                        <p className="mt-1 text-sm text-gray-700 [overflow-wrap:anywhere]">{triggerLabel(agent)} · {actionLabel(agent.actionType)}</p>
+                        <p className="mt-1 text-xs text-gray-600 [overflow-wrap:anywhere]">
                           {venueName} · {agent.recipientUserIds.length
                             ? `${agent.recipientUserIds.length} recipient${agent.recipientUserIds.length === 1 ? '' : 's'}`
                             : 'Creator receives tasks'}
                         </p>
-                        <p className="mt-2 text-sm text-gray-700">
+                        <p className="mt-2 text-sm text-gray-700 [overflow-wrap:anywhere]">
                           {agent.lastRun
                             ? <>Last run: <span className="font-medium">{agent.lastRun.status}</span> · {formatDate(agent.lastRun.startedAt)}</>
                             : 'No runs yet'}
@@ -619,17 +619,17 @@ export function AutomationsPage() {
                           </p>
                         )}
                         {agent.lastRun && (
-                          <p className="mt-1 max-w-prose text-xs text-gray-600">
+                          <p className="mt-1 max-w-prose text-xs text-gray-600 [overflow-wrap:anywhere]">
                             Why it ran: {agent.lastRun.decisionReason}
                           </p>
                         )}
                       </div>
-                      <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+                      <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                         <button
                           type="button"
                           onClick={() => void runAgent(agent)}
                           disabled={isBusy || !agent.isEnabled}
-                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] w-full items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 sm:w-auto"
                         >
                           <Play size={14} aria-hidden="true" /> Run now
                         </button>
@@ -637,7 +637,7 @@ export function AutomationsPage() {
                           type="button"
                           onClick={() => openEditDialog(agent)}
                           disabled={isBusy}
-                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] w-full items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 sm:w-auto"
                         >
                           <Pencil size={14} aria-hidden="true" /> Edit
                         </button>
@@ -645,7 +645,7 @@ export function AutomationsPage() {
                           type="button"
                           onClick={() => void toggleAgent(agent)}
                           disabled={isBusy}
-                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] w-full items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 sm:w-auto"
                         >
                           <Power size={14} aria-hidden="true" /> {agent.isEnabled ? 'Pause' : 'Enable'}
                         </button>
@@ -653,7 +653,7 @@ export function AutomationsPage() {
                           type="button"
                           onClick={() => setHistoryAgentId(isHistoryOpen ? null : agent.id)}
                           disabled={isBusy}
-                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] w-full items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 sm:w-auto"
                         >
                           <Clock3 size={14} aria-hidden="true" /> {isHistoryOpen ? 'Hide history' : 'History'}
                         </button>
@@ -662,7 +662,7 @@ export function AutomationsPage() {
                           onClick={() => void deleteAgent(agent)}
                           disabled={isBusy}
                           aria-label={`Delete ${agent.name}`}
-                          className="inline-flex min-h-[var(--control-min-size)] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2"
+                          className="inline-flex min-h-[var(--control-min-size)] w-full items-center justify-center gap-1.5 rounded-lg border border-gray-300 bg-white px-2.5 text-sm font-medium text-gray-700 transition-colors hover:border-red-300 hover:bg-red-50 hover:text-red-800 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-2 sm:w-auto"
                         >
                           <Trash2 size={14} aria-hidden="true" /> Delete
                         </button>
