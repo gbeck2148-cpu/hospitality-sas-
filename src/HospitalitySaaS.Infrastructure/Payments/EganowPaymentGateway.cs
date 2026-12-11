@@ -53,6 +53,11 @@ public sealed class EganowPaymentGateway : IPaymentGateway
         new("STANCHART", "BANK", "Standard Chartered Bank"),
         new("STANBICGH", "BANK", "Stanbic Bank")
     });
+    private static readonly HashSet<string> KycSupportedPartners = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "MTNGH",
+        "TCELGH"
+    };
 
     public EganowPaymentGateway(
         PluggableGatewayConfig config,
@@ -146,12 +151,14 @@ public sealed class EganowPaymentGateway : IPaymentGateway
                 accountNumber = normalizedPhone;
             }
 
+            var credentials = new Credentials(_config.ApiUsername, _config.ApiPassword, _config.XAuth);
+            _ = await GetBearerTokenAsync(credentials, ct);
+
             var accountName = details.AccountName?.Trim();
-            if (partner.TransType == "MOMO" && details.PerformKycBeforeCollection)
+            if (partner.TransType == "MOMO" && KycSupportedPartners.Contains(partner.PaypartnerCode))
             {
                 var verifiedAccountName = await TryEnquireMobileMoneyAccountNameAsync(
-                    details.PaypartnerCode.Trim().ToUpperInvariant(), accountNumber,
-                    new Credentials(_config.ApiUsername, _config.ApiPassword, _config.XAuth), ct);
+                    partner.PaypartnerCode, accountNumber, credentials, ct);
                 if (verifiedAccountName is not null)
                     accountName = verifiedAccountName;
             }
@@ -161,7 +168,7 @@ public sealed class EganowPaymentGateway : IPaymentGateway
                 partner.TransType == "CARD"
                     ? "api/transactions/card/collect"
                     : "api/transactions/collection",
-                new Credentials(_config.ApiUsername, _config.ApiPassword, _config.XAuth),
+                credentials,
                 new
                 {
                     paypartnerCode = details.PaypartnerCode.Trim().ToUpperInvariant(),

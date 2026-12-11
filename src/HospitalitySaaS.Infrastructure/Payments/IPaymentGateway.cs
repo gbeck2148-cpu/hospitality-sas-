@@ -14,7 +14,6 @@ public record EganowCollectionDetails(
     int ExpiryDateYear = 0,
     string? Cvv = null,
     string? TransactionId = null,
-    bool PerformKycBeforeCollection = false,
     string? Email = null);
 public record EganowPayoutRequest(
     string TransactionId,
