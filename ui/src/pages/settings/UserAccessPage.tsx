@@ -322,16 +322,15 @@ export function UserAccessPage() {
 
   return (
     <>
-    <div className="space-y-6">
+    <div className="w-full min-w-0 max-w-full space-y-6 overflow-x-hidden">
       <header>
-        <h2 className="text-xl font-semibold text-gray-900">User Access</h2>
-        <p className="mt-1 text-sm text-gray-600">
+        <p className="max-w-4xl text-sm text-gray-600 [overflow-wrap:anywhere]">
           Tenant accounts only. Owners control role assignments and permission grants. Staff invitations can be delegated by granting the InviteUser permission to a tenant role.
         </p>
       </header>
 
-      {canInviteUsers && <form onSubmit={inviteUser} className="card flex flex-col gap-3 sm:flex-row sm:items-end">
-        <label className="block flex-1 text-sm font-medium text-gray-700">
+      {canInviteUsers && <form onSubmit={inviteUser} className="card grid min-w-0 grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+        <label className="block min-w-0 text-sm font-medium text-gray-700">
           Invite staff member
           <input
             type="email"
@@ -344,7 +343,7 @@ export function UserAccessPage() {
             className="input-field mt-1"
           />
         </label>
-        {isOwner && <div className="min-w-0 flex-1 space-y-1">
+        {isOwner && <div className="min-w-0 space-y-1">
           {rolesLoading ? <p className="text-sm text-gray-500">Loading tenant roles…</p> : <MultiSelectDropdown
             label="Operational roles"
             options={roleOptions.filter(role => role.isAssignable).map(role => ({ value: role.roleKey, label: role.name }))}
@@ -355,10 +354,10 @@ export function UserAccessPage() {
           />}
           {rolesError && <p role="alert" className="text-xs text-amber-700">Custom tenant roles could not be loaded; built-in operational roles are available. {rolesError}</p>}
         </div>}
-        <button type="submit" disabled={inviting || !inviteEmail.trim() || rolesLoading || (isOwner && !roleOptions.some(role => role.isAssignable))} className="btn-primary shrink-0">
+        <button type="submit" disabled={inviting || !inviteEmail.trim() || rolesLoading || (isOwner && !roleOptions.some(role => role.isAssignable))} className="btn-primary w-full sm:col-span-2 xl:col-span-1 xl:w-auto">
           {inviting ? 'Sending invite...' : 'Send invitation'}
         </button>
-        {inviteMessage && <p role="status" className="text-sm text-gray-600 sm:basis-full">{inviteMessage}</p>}
+        {inviteMessage && <p role="status" className="min-w-0 text-sm text-gray-600 [overflow-wrap:anywhere] sm:col-span-2 xl:col-span-3">{inviteMessage}</p>}
       </form>}
 
       {(canManageRoles || canViewUsers) && <div className="workspace-tabs" role="tablist" aria-label="User access sections">
@@ -418,20 +417,20 @@ export function UserAccessPage() {
       </>}
 
       {activeTab === 'permissions' && canManageRoles && (
-        <section className="card p-5 space-y-4">
+        <section className="card min-w-0 space-y-4 overflow-hidden p-5">
           <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-            {canCreateRole && <form onSubmit={createRole} className="flex flex-1 items-end gap-2">
-              <label className="block flex-1 text-sm font-medium text-gray-700">
+            {canCreateRole && <form onSubmit={createRole} className="flex min-w-0 flex-1 flex-wrap items-end gap-2">
+              <label className="block min-w-0 flex-1 text-sm font-medium text-gray-700">
                 Create tenant role
                 <input required maxLength={80} value={newRoleName} onChange={event => setNewRoleName(event.target.value)} placeholder="e.g. Night Auditor" className="mt-1 block w-full rounded-md border-gray-300 text-sm" />
               </label>
-              <button type="submit" disabled={roleSaving || !newRoleName.trim()} className="btn-secondary">
+              <button type="submit" disabled={roleSaving || !newRoleName.trim()} className="btn-secondary shrink-0">
                 {roleSaving ? 'Creating...' : 'Add role'}
               </button>
             </form>}
             {roleOptions.find(role => role.roleKey === permissionRole)?.isCustom && (
-              <div className="flex items-end gap-2">
-                <label className="block text-sm font-medium text-gray-700">
+              <div className="flex min-w-0 flex-wrap items-end gap-2">
+                <label className="block min-w-0 flex-1 text-sm font-medium text-gray-700">
                   Selected role name
                   <input value={roleNameEdit} onChange={event => setRoleNameEdit(event.target.value)} maxLength={80} className="mt-1 block w-full rounded-md border-gray-300 text-sm" />
                 </label>
@@ -444,14 +443,14 @@ export function UserAccessPage() {
             )}
           </div>
           <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-            <div className="grid gap-3 sm:grid-cols-2 flex-1">
-              <label className="block text-sm font-medium text-gray-700">
+            <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
+              <label className="block min-w-0 text-sm font-medium text-gray-700">
                 Operational role
                 <select value={permissionRole} onChange={event => setPermissionRole(event.target.value)} className="mt-1 block w-full rounded-md border-gray-300 text-sm">
                   {roleOptions.map(role => <option key={role.roleKey} value={role.roleKey}>{role.name}</option>)}
                 </select>
               </label>
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block min-w-0 text-sm font-medium text-gray-700">
                 Filter actions
                 <input value={permissionSearch} onChange={event => setPermissionSearch(event.target.value)} placeholder="Controller, action, or method" className="mt-1 block w-full rounded-md border-gray-300 text-sm" />
               </label>
@@ -462,10 +461,10 @@ export function UserAccessPage() {
             </button>
           </div>
 
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-gray-500 [overflow-wrap:anywhere]">
             “Default” follows the built-in role baseline. Set Allow or Deny to override it for this tenant; Reset returns to the baseline. Custom roles and Manager access default to deny, explicit denies win across assigned roles, Owner access cannot be removed, and endpoint-specific restrictions still apply.
           </p>
-          {isOwner && <p className="text-xs text-gray-500">
+          {isOwner && <p className="text-xs text-gray-500 [overflow-wrap:anywhere]">
             To delegate role administration, allow the needed TenantJobRolePermissions actions for Manager. To let selected staff send invitations, allow Auth → InviteUser on a role and assign that role to them.
           </p>}
 

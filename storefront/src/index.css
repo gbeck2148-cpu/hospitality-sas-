@@ -40,6 +40,10 @@ input:not([type="checkbox"]):not([type="radio"]), textarea { min-height: var(--c
 .shop-theme-control { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-min-size); padding: 0 9px; border: 1px solid var(--shop-border); border-radius: 11px; color: var(--shop-muted); background: var(--shop-surface); }
 .shop-theme-control select { max-width: 76px; border: 0; background: transparent; color: inherit; font-size: 12px; font-weight: 600; }
 .menu-card { background: var(--shop-surface); box-shadow: 0 1px 2px rgb(20 30 50 / 4%), 0 5px 18px rgb(20 30 50 / 3%); transition: transform var(--motion-duration-card) cubic-bezier(.2,.8,.2,1), box-shadow var(--motion-duration-card) cubic-bezier(.2,.8,.2,1); }
+.storefront-product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); grid-auto-rows: 1fr; align-items: stretch; gap: 1rem; }
+.storefront-product-grid > * { min-width: 0; }
+.menu-card > img { object-fit: cover; }
+.menu-card .menu-item-details { overflow-wrap: anywhere; }
 .menu-card[data-transition="none"] { transition: none; }
 .menu-card[data-transition="fast"] { transition-duration: .12s; }
 .menu-card[data-transition="slow"] { transition-duration: .36s; }

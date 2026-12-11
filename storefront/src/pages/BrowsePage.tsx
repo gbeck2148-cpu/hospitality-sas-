@@ -556,17 +556,19 @@ export function BrowsePage() {
         <article
           key={item.id}
           id={`product-${item.id}`}
-          className={`menu-card menu-card--${settings?.productHoverEffect ?? 'lift'} flex flex-col gap-2 rounded-xl border p-4`}
+          className={`menu-card menu-card--${settings?.productHoverEffect ?? 'lift'} flex h-full min-w-0 flex-col gap-2 rounded-xl border p-4`}
           data-hover-effect={settings?.productHoverEffect ?? 'lift'}
           data-transition={settings?.productTransition ?? 'smooth'}
         >
-          {item.photoUrl && <img src={item.photoUrl} alt={item.name} className="h-32 w-full rounded-lg object-cover" />}
-          <div className="flex items-start justify-between gap-2">
-            <span className="font-medium">{item.name}</span>
-            <span className="whitespace-nowrap text-sm text-gray-700">{formatCurrency(item.price, item.currencyCode)}</span>
+          {item.photoUrl
+            ? <img src={item.photoUrl} alt={item.name} className="aspect-[16/10] w-full shrink-0 rounded-lg object-cover" />
+            : <div aria-hidden="true" className="aspect-[16/10] w-full shrink-0 rounded-lg bg-gray-100" />}
+          <div className="flex min-w-0 items-start justify-between gap-2">
+            <span className="line-clamp-2 min-w-0 font-medium">{item.name}</span>
+            <span className="shrink-0 whitespace-nowrap text-sm text-gray-700">{formatCurrency(item.price, item.currencyCode)}</span>
           </div>
-          {item.description && <p className="menu-item-details text-sm text-gray-500">{item.description}</p>}
-          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2">
+          <p className="menu-item-details line-clamp-2 min-h-10 text-sm text-gray-500">{item.description ?? ''}</p>
+          <div className="mt-auto flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-2">
             <button
               type="button"
               onClick={() => setReviewMenuItem(reviewsOpen ? null : item)}
@@ -726,7 +728,7 @@ export function BrowsePage() {
         {entries.map(([name, items]) => (
           <section key={name} className="mb-6">
             {!category && <h4 className="mb-3 text-sm font-medium text-gray-700">{name}</h4>}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{renderMenuItems(items)}</div>
+            <div className="storefront-product-grid">{renderMenuItems(items)}</div>
           </section>
         ))}
       </>
@@ -942,7 +944,7 @@ export function BrowsePage() {
             {Object.entries(grouped).map(([category, items]) => (
               <section key={category} id={category === 'Other' ? 'menu' : undefined} className="mb-8">
                 <h2 className="mb-3 text-base font-semibold text-gray-800">{category}</h2>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">{renderMenuItems(items)}</div>
+                <div className="storefront-product-grid">{renderMenuItems(items)}</div>
               </section>
             ))}
           </div>
