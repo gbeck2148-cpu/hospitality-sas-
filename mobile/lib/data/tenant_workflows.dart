@@ -272,6 +272,36 @@ List<TenantWorkflowAction> tenantWorkflowActions(
         ],
         _ => const [],
       };
+    case 'Shift assignments':
+      return switch (status) {
+        'scheduled' => [
+          TenantWorkflowAction('Complete', 'shift-assignments/$id', const {
+            'status': 'Completed',
+          }, method: 'PUT'),
+          TenantWorkflowAction('No-show', 'shift-assignments/$id', const {
+            'status': 'NoShow',
+          }, method: 'PUT'),
+          TenantWorkflowAction(
+            'Cancel',
+            'shift-assignments/$id/cancel',
+            const {},
+          ),
+        ],
+        'confirmed' => [
+          TenantWorkflowAction('Complete', 'shift-assignments/$id', const {
+            'status': 'Completed',
+          }, method: 'PUT'),
+          TenantWorkflowAction('No-show', 'shift-assignments/$id', const {
+            'status': 'NoShow',
+          }, method: 'PUT'),
+          TenantWorkflowAction(
+            'Cancel',
+            'shift-assignments/$id/cancel',
+            const {},
+          ),
+        ],
+        _ => const [],
+      };
     default:
       return const [];
   }

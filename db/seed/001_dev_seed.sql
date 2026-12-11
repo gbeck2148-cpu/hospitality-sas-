@@ -133,7 +133,7 @@ ON CONFLICT DO NOTHING;
 INSERT INTO user_accounts (id, tenant_id, email, password_hash, role, is_active) VALUES
     ('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeef0', '11111111-1111-1111-1111-111111111111',
      'dbans6396@gmail.com',
-     '$2b$12$EH7RCPsd4kR6XhQWDTlkuO8E2VQbE4VyxbvgzoZJo1ubFMlFPknyq',
+     '$2a$12$ZeShjXoBluciM/GNTNYHSOrBij4Jh/cJVrVoy1V.6Xmvad.BSz0fO',
      'Owner', TRUE)
 ON CONFLICT DO NOTHING;
 

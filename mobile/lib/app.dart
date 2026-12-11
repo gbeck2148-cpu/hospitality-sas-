@@ -6,31 +6,18 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'app_context.dart';
 import 'data/hospitality_api.dart';
-import 'data/staff_profile_payload.dart';
+import 'screens/staff_management_screen.dart';
+import 'screens/shift_swaps_screen.dart';
+import 'screens/notifications_screen.dart';
+import 'screens/time_clock_screen.dart';
+import 'screens/catalog_imports_screen.dart';
+import 'screens/storefront_admin_screen.dart';
+import 'screens/admin_settings_screens.dart';
+import 'screens/time_off_screen.dart';
+import 'screens/supplier_directory_screen.dart';
 import 'data/tenant_workflows.dart';
-
-final HospitalityApi hospitalityApi = HospitalityApi();
-
-const Color enamel = Color(0xFF142B43);
-const Color indigo = Color(0xFF4968BB);
-const Color teal = Color(0xFF2D9A8D);
-const Color amber = Color(0xFFE6B642);
-const Color ground = Color(0xFFF4F6FB);
-const Color ink = Color(0xFF202B40);
-const Color line = Color(0xFFDDE2EC);
-
-class MobileSession {
-  const MobileSession({
-    required this.principal,
-    required this.tenant,
-    required this.email,
-  });
-
-  final ApiPrincipal principal;
-  final String tenant;
-  final String email;
-}
 
 class HospitalityMobileApp extends StatefulWidget {
   const HospitalityMobileApp({super.key});
@@ -800,15 +787,134 @@ class _TenantShellState extends State<TenantShell> {
       );
       return;
     }
+    if (module.title == 'Shift swaps') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              ShiftSwapsScreen(session: widget.session, venueId: _venueId!),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Time clock') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              TimeClockScreen(session: widget.session, venueId: _venueId!),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Time off') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              TimeOffScreen(session: widget.session, venueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Suppliers') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SupplierDirectoryScreen(
+            session: widget.session,
+            venueId: _venueId,
+          ),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Catalog imports') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              CatalogImportsScreen(session: widget.session, venueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Notifications') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => NotificationsScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Storefront signups') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              StorefrontRegistrationsScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Storefront operations' ||
+        module.title == 'Storefront dashboard') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => StorefrontOperationsScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Storefront setup') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => StorefrontSettingsScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'User access') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => UserAccessScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Tax rates' || module.title == 'Settings') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              TaxRatesScreen(session: widget.session, venueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'User profile') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => UserProfileScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Integrations') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => IntegrationsScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    final query = <String, String>{...module.query};
+    if (module.title == 'Meal booking') {
+      query['date'] = DateTime.now().toIso8601String().substring(0, 10);
+    }
+    if (module.requiresVenue && _venueId != null) {
+      query['venueId'] = _venueId!;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ApiRecordsScreen(
           title: module.title,
           path: module.path,
           session: widget.session,
-          query: module.requiresVenue && _venueId != null
-              ? {'venueId': _venueId!}
-              : const {},
+          query: query,
           emptyMessage: module.emptyMessage,
           supportsCrud: module.supportsCrud,
         ),
@@ -1126,6 +1232,7 @@ class ModuleSpec {
     this.icon, {
     this.requiresVenue = false,
     this.supportsCrud = false,
+    this.query = const {},
     this.emptyMessage = 'No records were returned.',
   });
 
@@ -1136,6 +1243,7 @@ class ModuleSpec {
   final IconData icon;
   final bool requiresVenue;
   final bool supportsCrud;
+  final Map<String, String> query;
   final String emptyMessage;
 }
 
@@ -1156,6 +1264,14 @@ class _WorkflowPromptField {
 }
 
 const tenantModules = <ModuleSpec>[
+  ModuleSpec(
+    'Venues',
+    'Workspace',
+    'venues',
+    'Venue details and operating settings',
+    Icons.store_mall_directory_outlined,
+    supportsCrud: true,
+  ),
   ModuleSpec(
     'Orders',
     'Service',
@@ -1213,6 +1329,13 @@ const tenantModules = <ModuleSpec>[
     Icons.groups_outlined,
   ),
   ModuleSpec(
+    'User access',
+    'People',
+    'auth/users',
+    'Staff accounts and assigned roles',
+    Icons.manage_accounts_outlined,
+  ),
+  ModuleSpec(
     'Shifts',
     'People',
     'operational-shifts',
@@ -1224,9 +1347,10 @@ const tenantModules = <ModuleSpec>[
   ModuleSpec(
     'Shift assignments',
     'People',
-    'shift-assignments',
+    'shift-assignments?page=1&pageSize=50',
     'Assigned shifts',
     Icons.assignment_ind_outlined,
+    requiresVenue: true,
   ),
   ModuleSpec(
     'Shift swaps',
@@ -1236,19 +1360,19 @@ const tenantModules = <ModuleSpec>[
     Icons.swap_horiz,
   ),
   ModuleSpec(
-    'Time clock',
-    'People',
-    'time-clock',
-    'Clock entries',
-    Icons.access_time,
-    requiresVenue: true,
-  ),
-  ModuleSpec(
     'Time off',
     'People',
     'time-off',
     'Leave requests',
     Icons.beach_access_outlined,
+  ),
+  ModuleSpec(
+    'Time clock',
+    'People',
+    'time-clock',
+    'Clock in, manage breaks and review entries',
+    Icons.access_time,
+    requiresVenue: true,
   ),
   ModuleSpec(
     'Payroll',
@@ -1283,6 +1407,22 @@ const tenantModules = <ModuleSpec>[
     Icons.inventory_2_outlined,
     requiresVenue: true,
     supportsCrud: true,
+  ),
+  ModuleSpec(
+    'Inventory categories',
+    'Catalog & stock',
+    'inventory-categories',
+    'Organize stock items by venue',
+    Icons.category_outlined,
+    requiresVenue: true,
+    supportsCrud: true,
+  ),
+  ModuleSpec(
+    'Catalog imports',
+    'Catalog & stock',
+    'catalog-imports/preview',
+    'Validate and apply a CSV import',
+    Icons.upload_file_outlined,
   ),
   ModuleSpec(
     'Inventory counts',
@@ -1392,6 +1532,13 @@ const tenantModules = <ModuleSpec>[
     Icons.travel_explore,
   ),
   ModuleSpec(
+    'Tourism partners',
+    'Business',
+    'tourism-partner/availability',
+    'Partner availability and bookings',
+    Icons.handshake_outlined,
+  ),
+  ModuleSpec(
     'Fleet',
     'Business',
     'fleet/vehicles',
@@ -1406,18 +1553,136 @@ const tenantModules = <ModuleSpec>[
     Icons.auto_awesome_outlined,
   ),
   ModuleSpec(
-    'User access',
-    'Business',
-    'auth/users',
-    'Staff accounts and role access',
-    Icons.manage_accounts_outlined,
-  ),
-  ModuleSpec(
     'Subscription',
     'Business',
     'subscription',
     'Plan and billing details',
     Icons.receipt_outlined,
+  ),
+  ModuleSpec(
+    'Meal booking',
+    'Guest services',
+    'meal-booking/orders',
+    'Contract meal orders for today',
+    Icons.soup_kitchen_outlined,
+  ),
+  ModuleSpec(
+    'Storefront signups',
+    'Guest services',
+    'storefront/registrations',
+    'Review storefront customer applications',
+    Icons.person_add_alt_outlined,
+    query: {'status': 'PendingApproval'},
+  ),
+  ModuleSpec(
+    'Storefront dashboard',
+    'Guest services',
+    'storefront/admin/accounts',
+    'Storefront customer account directory',
+    Icons.storefront_outlined,
+  ),
+  ModuleSpec(
+    'Storefront operations',
+    'Guest services',
+    'storefront/admin/accounts',
+    'Inspect customer storefront activity',
+    Icons.shopping_bag_outlined,
+  ),
+  ModuleSpec(
+    'Storefront setup',
+    'Guest services',
+    'storefront/settings',
+    'View storefront configuration',
+    Icons.tune_outlined,
+  ),
+  ModuleSpec(
+    'Storefront channels',
+    'Guest services',
+    'storefront/channels',
+    'Venue marketplace connections and sync status',
+    Icons.sync_alt_outlined,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'Transactions',
+    'Business',
+    'payment-accounts/transfers',
+    'Payment account transfers',
+    Icons.receipt_long_outlined,
+    query: {'limit': '50'},
+  ),
+  ModuleSpec(
+    'Payouts',
+    'Business',
+    'payment-accounts/payouts',
+    'Tenant payout status',
+    Icons.payments_outlined,
+    query: {'limit': '50'},
+  ),
+  ModuleSpec(
+    'Settlements',
+    'Business',
+    'payment-accounts/settlements',
+    'Payment settlement records',
+    Icons.account_balance_outlined,
+    query: {'limit': '50'},
+  ),
+  ModuleSpec(
+    'Integrations',
+    'Administration',
+    'webhooks',
+    'Connected webhook integrations',
+    Icons.webhook_outlined,
+  ),
+  ModuleSpec(
+    'Notification templates',
+    'Administration',
+    'notification-templates',
+    'Configured notification templates',
+    Icons.mark_email_read_outlined,
+  ),
+  ModuleSpec(
+    'Security',
+    'Administration',
+    'auth/mfa/status',
+    'Multi-factor authentication status',
+    Icons.security_outlined,
+  ),
+  ModuleSpec(
+    'Settings',
+    'Administration',
+    'tax-rates',
+    'Tenant tax configuration',
+    Icons.settings_outlined,
+    requiresVenue: true,
+  ),
+  ModuleSpec(
+    'User profile',
+    'Administration',
+    'auth/me',
+    'Your tenant account profile',
+    Icons.account_circle_outlined,
+  ),
+  ModuleSpec(
+    'API keys',
+    'Administration',
+    'api-keys',
+    'Tenant API key access',
+    Icons.key_outlined,
+  ),
+  ModuleSpec(
+    'Payment accounts',
+    'Administration',
+    'payment-accounts',
+    'Collection and payout account status',
+    Icons.account_balance_wallet_outlined,
+  ),
+  ModuleSpec(
+    'Notifications',
+    'Administration',
+    'notifications',
+    'Inbox and delivery preferences',
+    Icons.notifications_outlined,
   ),
 ];
 
@@ -1454,6 +1719,17 @@ class TenantMoreTab extends StatelessWidget {
           ),
           title: Text(session.email),
           subtitle: Text('Tenant · ${session.tenant}'),
+        ),
+      ),
+      const SizedBox(height: 9),
+      _ActionRow(
+        icon: Icons.notifications_outlined,
+        title: 'Notifications',
+        subtitle: 'Inbox and delivery preferences',
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => NotificationsScreen(session: session),
+          ),
         ),
       ),
       const SizedBox(height: 9),
@@ -1514,6 +1790,15 @@ class TenantMoreTab extends StatelessWidget {
   );
 }
 
+String _formatShiftStart(String? value) {
+  final date = value == null ? null : DateTime.tryParse(value)?.toLocal();
+  if (date == null) return 'time unavailable';
+  final hour = date.hour % 12 == 0 ? 12 : date.hour % 12;
+  final minute = date.minute.toString().padLeft(2, '0');
+  final period = date.hour < 12 ? 'AM' : 'PM';
+  return '${date.month}/${date.day} · $hour:$minute $period';
+}
+
 class ApiRecordsScreen extends StatefulWidget {
   const ApiRecordsScreen({
     super.key,
@@ -1538,6 +1823,7 @@ class ApiRecordsScreen extends StatefulWidget {
 
 class _ApiRecordsScreenState extends State<ApiRecordsScreen> {
   late Future<List<Map<String, dynamic>>> _records;
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -1552,6 +1838,7 @@ class _ApiRecordsScreenState extends State<ApiRecordsScreen> {
         oldWidget.session.tenant != widget.session.tenant ||
         oldWidget.query != widget.query ||
         oldWidget.supportsCrud != widget.supportsCrud) {
+      _searchQuery = '';
       _records = _load();
     }
   }
@@ -1945,6 +2232,9 @@ class _ApiRecordsScreenState extends State<ApiRecordsScreen> {
 
   Future<void> _createModuleRecord() async {
     switch (widget.title) {
+      case 'Shift assignments':
+        await _createShiftAssignment();
+        break;
       case 'Inventory counts':
         await _startInventoryCount();
         break;
@@ -1953,6 +2243,145 @@ class _ApiRecordsScreenState extends State<ApiRecordsScreen> {
         break;
       default:
         await _editRecord();
+    }
+  }
+
+  Future<void> _createShiftAssignment() async {
+    final venueId = widget.query['venueId'];
+    if (venueId == null) {
+      _showMessage(context, 'Select a venue before assigning a shift.');
+      return;
+    }
+
+    try {
+      final results = await Future.wait([
+        hospitalityApi.getRows(
+          'staff-members?page=1&pageSize=100',
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+          query: {'venueId': venueId},
+        ),
+        hospitalityApi.getRows(
+          'operational-shifts?page=1&pageSize=100',
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+          query: {'venueId': venueId},
+        ),
+      ]);
+      if (!mounted) return;
+
+      final activeStaff = results[0]
+          .where(
+            (member) =>
+                (_stringValue(member, ['employmentStatus']) ?? '') ==
+                    'Active' &&
+                _stringValue(member, ['id']) != null,
+          )
+          .toList();
+      final shifts = results[1]
+          .where((shift) => _stringValue(shift, ['id']) != null)
+          .toList();
+      if (activeStaff.isEmpty) {
+        _showMessage(context, 'Add an active staff profile before assigning.');
+        return;
+      }
+      if (shifts.isEmpty) {
+        _showMessage(
+          context,
+          'Create a shift template before assigning staff.',
+        );
+        return;
+      }
+
+      var staffId = _stringValue(activeStaff.first, ['id']);
+      var shiftId = _stringValue(shifts.first, ['id']);
+      final selected = await showDialog<(String, String)>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Assign a shift'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: staffId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Staff member'),
+                  items: [
+                    for (final member in activeStaff)
+                      if (_stringValue(member, ['id']) case final id?)
+                        DropdownMenuItem(
+                          value: id,
+                          child: Text(
+                            '${_stringValue(member, ['firstName']) ?? ''} '
+                                    '${_stringValue(member, ['lastName']) ?? ''}'
+                                .trim(),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                  ],
+                  onChanged: (value) => setDialogState(() => staffId = value),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: shiftId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Shift template',
+                  ),
+                  items: [
+                    for (final shift in shifts)
+                      if (_stringValue(shift, ['id']) case final id?)
+                        DropdownMenuItem(
+                          value: id,
+                          child: Text(
+                            '${_stringValue(shift, ['label']) ?? 'Shift'} · '
+                            '${_formatShiftStart(_stringValue(shift, ['startsAt']))}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                  ],
+                  onChanged: (value) => setDialogState(() => shiftId = value),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: staffId == null || shiftId == null
+                    ? null
+                    : () => Navigator.pop(context, (staffId!, shiftId!)),
+                child: const Text('Assign'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted || selected == null) return;
+
+      final response = await hospitalityApi.postJson(
+        'shift-assignments',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+        body: {'staffMemberId': selected.$1, 'shiftId': selected.$2},
+      );
+      if (!mounted) return;
+      final overtimeWarning =
+          response is Map && response['overtimeWarning'] == true;
+      _showMessage(
+        context,
+        overtimeWarning
+            ? 'Shift assigned. Overtime warning detected.'
+            : 'Shift assigned.',
+      );
+      await _refresh();
+    } on ApiFailure catch (error) {
+      if (mounted) _showMessage(context, error.message);
+    } catch (error) {
+      if (mounted) _showMessage(context, 'Could not assign shift: $error');
     }
   }
 
@@ -2075,6 +2504,76 @@ class _ApiRecordsScreenState extends State<ApiRecordsScreen> {
     }
   }
 
+  Future<void> _showRecordDetails(Map<String, dynamic> record) =>
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+          child: FractionallySizedBox(
+            heightFactor: 0.82,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: line,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  _stringValue(record, [
+                        'name',
+                        'displayName',
+                        'orderNumber',
+                        'reference',
+                        'title',
+                        'email',
+                      ]) ??
+                      widget.title,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: enamel,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                for (final field in record.entries)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _label(field.key),
+                          style: const TextStyle(
+                            color: Color(0xFF667085),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        SelectableText(
+                          field.value is Map || field.value is List
+                              ? const JsonEncoder.withIndent(
+                                  '  ',
+                                ).convert(field.value)
+                              : _displayValue(field.value),
+                          style: const TextStyle(color: ink, height: 1.4),
+                        ),
+                        const Divider(height: 14),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -2105,6 +2604,18 @@ class _ApiRecordsScreenState extends State<ApiRecordsScreen> {
             );
           }
           final records = snapshot.data ?? [];
+          final normalizedQuery = _searchQuery.trim().toLowerCase();
+          final visibleRecords = normalizedQuery.isEmpty
+              ? records
+              : records
+                    .where(
+                      (record) => record.values.any(
+                        (value) => _displayValue(
+                          value,
+                        ).toLowerCase().contains(normalizedQuery),
+                      ),
+                    )
+                    .toList();
           if (records.isEmpty) {
             return _ScrollableMessage(
               child: _EmptyState(
@@ -2114,71 +2625,107 @@ class _ApiRecordsScreenState extends State<ApiRecordsScreen> {
               ),
             );
           }
-          return ListView.separated(
+          return ListView(
             padding: const EdgeInsets.all(16),
-            itemCount: records.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, index) => Card(
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap:
-                    widget.session.principal == ApiPrincipal.tenant &&
-                        widget.supportsCrud
-                    ? () => _editRecord(records[index])
-                    : null,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Column(
-                    children: [
-                      _RecordCard(record: records[index], index: index),
-                      if (widget.session.principal == ApiPrincipal.tenant &&
-                          widget.supportsCrud)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              TextButton(
-                                onPressed: () => _editRecord(records[index]),
-                                child: const Text('Edit'),
-                              ),
-                              TextButton(
-                                onPressed: () => _deleteRecord(records[index]),
-                                child: const Text('Delete'),
-                              ),
-                            ],
-                          ),
+            children: [
+              TextField(
+                onChanged: (value) => setState(() => _searchQuery = value),
+                decoration: InputDecoration(
+                  hintText: 'Search ${widget.title.toLowerCase()}',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () => setState(() => _searchQuery = ''),
+                          icon: const Icon(Icons.close),
                         ),
-                      if (widget.session.principal == ApiPrincipal.tenant &&
-                          tenantWorkflowActions(
-                            widget.title,
-                            records[index],
-                          ).isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Wrap(
-                            alignment: WrapAlignment.end,
-                            spacing: 6,
-                            children: [
-                              for (final action in tenantWorkflowActions(
-                                widget.title,
-                                records[index],
-                              ))
-                                TextButton(
-                                  onPressed: () => _runWorkflowAction(
-                                    action,
-                                    records[index],
-                                  ),
-                                  child: Text(action.label),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
                 ),
               ),
-            ),
+              const SizedBox(height: 12),
+              if (visibleRecords.isEmpty)
+                const _EmptyState(
+                  icon: Icons.search_off,
+                  title: 'No matching records',
+                  detail: 'Try a different search term.',
+                )
+              else
+                for (var index = 0; index < visibleRecords.length; index++) ...[
+                  if (index > 0) const SizedBox(height: 8),
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap:
+                          widget.session.principal == ApiPrincipal.tenant &&
+                              widget.supportsCrud
+                          ? () => _editRecord(visibleRecords[index])
+                          : () => _showRecordDetails(visibleRecords[index]),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          children: [
+                            _RecordCard(
+                              record: visibleRecords[index],
+                              index: index,
+                            ),
+                            if (widget.session.principal ==
+                                    ApiPrincipal.tenant &&
+                                widget.supportsCrud)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          _editRecord(visibleRecords[index]),
+                                      child: const Text('Edit'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () =>
+                                          _deleteRecord(visibleRecords[index]),
+                                      child: const Text('Delete'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (widget.session.principal ==
+                                    ApiPrincipal.tenant &&
+                                tenantWorkflowActions(
+                                  widget.title,
+                                  visibleRecords[index],
+                                ).isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                child: Wrap(
+                                  alignment: WrapAlignment.end,
+                                  spacing: 6,
+                                  children: [
+                                    for (final action in tenantWorkflowActions(
+                                      widget.title,
+                                      visibleRecords[index],
+                                    ))
+                                      TextButton(
+                                        onPressed: () => _runWorkflowAction(
+                                          action,
+                                          visibleRecords[index],
+                                        ),
+                                        child: Text(action.label),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+            ],
           );
         },
       ),
@@ -2187,816 +2734,21 @@ class _ApiRecordsScreenState extends State<ApiRecordsScreen> {
         widget.session.principal == ApiPrincipal.tenant &&
             (widget.supportsCrud ||
                 widget.title == 'Inventory counts' ||
-                widget.title == 'Waitlist')
+                widget.title == 'Waitlist' ||
+                widget.title == 'Shift assignments')
         ? FloatingActionButton.extended(
             onPressed: _createModuleRecord,
             icon: const Icon(Icons.add),
             label: Text(switch (widget.title) {
               'Inventory counts' => 'Start count',
               'Waitlist' => 'Add guest',
+              'Shift assignments' => 'Assign shift',
               _ => 'Create',
             }),
           )
         : null,
   );
 }
-
-class _StaffSaveResult {
-  const _StaffSaveResult({required this.saved, this.message});
-
-  final bool saved;
-  final String? message;
-}
-
-class StaffManagementScreen extends StatefulWidget {
-  const StaffManagementScreen({
-    super.key,
-    required this.session,
-    required this.venues,
-    this.initialVenueId,
-  });
-
-  final MobileSession session;
-  final List<Map<String, dynamic>> venues;
-  final String? initialVenueId;
-
-  @override
-  State<StaffManagementScreen> createState() => _StaffManagementScreenState();
-}
-
-class _StaffManagementScreenState extends State<StaffManagementScreen> {
-  late Future<List<Map<String, dynamic>>> _staff;
-  String _search = '';
-  String _status = 'All';
-
-  @override
-  void initState() {
-    super.initState();
-    _staff = _loadStaff();
-  }
-
-  Future<List<Map<String, dynamic>>> _loadStaff() => hospitalityApi.getRows(
-    'staff-members?page=1&pageSize=100',
-    principal: ApiPrincipal.tenant,
-    tenant: widget.session.tenant,
-  );
-
-  Future<void> _refresh() async {
-    final request = _loadStaff();
-    setState(() => _staff = request);
-    try {
-      await request;
-    } on ApiFailure catch (error) {
-      if (mounted) _showMessage(context, error.message);
-    } catch (error) {
-      if (mounted) _showMessage(context, 'Could not refresh staff: $error');
-    }
-  }
-
-  Future<void> _editStaff([Map<String, dynamic>? record]) async {
-    if (record == null && widget.venues.isEmpty) {
-      _showMessage(context, 'Add a venue before creating a staff profile.');
-      return;
-    }
-    final result = await Navigator.of(context).push<_StaffSaveResult>(
-      MaterialPageRoute(
-        builder: (_) => StaffEditorScreen(
-          session: widget.session,
-          venues: widget.venues,
-          initialVenueId: widget.initialVenueId,
-          record: record,
-        ),
-      ),
-    );
-    if (!mounted || result?.saved != true) return;
-    await _refresh();
-    if (!mounted || result?.message == null) return;
-    _showMessage(context, result!.message!);
-  }
-
-  Future<void> _changeEmploymentStatus(String id, String status) async {
-    try {
-      if (status == 'Terminated') {
-        final values = await _promptTermination();
-        if (!mounted || values == null) return;
-        await hospitalityApi.postJson(
-          'staff-members/$id/terminate',
-          principal: ApiPrincipal.tenant,
-          tenant: widget.session.tenant,
-          body: values,
-        );
-        if (!mounted) return;
-        _showMessage(context, 'Staff member terminated.');
-      } else {
-        final today = DateTime.now();
-        final rehireDate = await showDatePicker(
-          context: context,
-          initialDate: today,
-          firstDate: DateTime(today.year - 20),
-          lastDate: DateTime(today.year + 5),
-          helpText: 'Select rehire date',
-        );
-        if (!mounted || rehireDate == null) return;
-        await hospitalityApi.postJson(
-          'staff-members/$id/rehire',
-          principal: ApiPrincipal.tenant,
-          tenant: widget.session.tenant,
-          body: {'rehireDate': _dateOnly(rehireDate)},
-        );
-        if (!mounted) return;
-        _showMessage(context, 'Staff member rehired.');
-      }
-      await _refresh();
-    } on ApiFailure catch (error) {
-      if (mounted) _showMessage(context, error.message);
-    } catch (error) {
-      if (mounted) _showMessage(context, 'Could not update employment: $error');
-    }
-  }
-
-  Future<Map<String, dynamic>?> _promptTermination() async {
-    final reasonController = TextEditingController();
-    final now = DateTime.now();
-    var terminationDate = DateTime(now.year, now.month, now.day);
-    try {
-      return await showDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (context) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: const Text('Terminate staff member'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final date = await showDatePicker(
-                      context: context,
-                      initialDate: terminationDate,
-                      firstDate: DateTime(now.year - 20),
-                      lastDate: DateTime(now.year + 5),
-                    );
-                    if (date != null) {
-                      setDialogState(() => terminationDate = date);
-                    }
-                  },
-                  icon: const Icon(Icons.calendar_today_outlined),
-                  label: Text('Date · ${_dateOnly(terminationDate)}'),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: reasonController,
-                  minLines: 2,
-                  maxLines: 4,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason',
-                    alignLabelWithHint: true,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final reason = reasonController.text.trim();
-                  if (reason.isEmpty) {
-                    _showMessage(context, 'Enter a reason to continue.');
-                    return;
-                  }
-                  Navigator.pop(context, {
-                    'terminationDate': _dateOnly(terminationDate),
-                    'reason': reason,
-                  });
-                },
-                child: const Text('Terminate'),
-              ),
-            ],
-          ),
-        ),
-      );
-    } finally {
-      reasonController.dispose();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Staff'),
-      actions: [
-        IconButton(
-          tooltip: 'Refresh staff',
-          onPressed: _refresh,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
-    body: RefreshIndicator(
-      onRefresh: _refresh,
-      child: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _staff,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const _ScrollableMessage(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return _ScrollableMessage(
-              child: _ErrorPanel(
-                title: 'Could not load staff',
-                detail: snapshot.error.toString(),
-                onRetry: _refresh,
-              ),
-            );
-          }
-          final allRecords = snapshot.data ?? [];
-          final records = allRecords.where((record) {
-            final name =
-                ('${_stringValue(record, ['firstName']) ?? ''} '
-                        '${_stringValue(record, ['lastName']) ?? ''} '
-                        '${_stringValue(record, ['email']) ?? ''}')
-                    .toLowerCase();
-            final matchesSearch = name.contains(_search.trim().toLowerCase());
-            final status = _stringValue(record, ['employmentStatus']) ?? '';
-            return matchesSearch && (_status == 'All' || status == _status);
-          }).toList();
-          if (allRecords.isEmpty) {
-            return ListView(
-              padding: const EdgeInsets.all(20),
-              children: const [
-                SizedBox(height: 70),
-                _EmptyState(
-                  icon: Icons.groups_outlined,
-                  title: 'No staff profiles yet',
-                  detail: 'Create a profile to start building your team.',
-                ),
-              ],
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
-            children: [
-              TextField(
-                onChanged: (value) => setState(() => _search = value),
-                decoration: const InputDecoration(
-                  hintText: 'Search staff',
-                  prefixIcon: Icon(Icons.search),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final status in const [
-                      'All',
-                      'Active',
-                      'OnLeave',
-                      'Terminated',
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(_staffStatusLabel(status)),
-                          selected: _status == status,
-                          onSelected: (_) => setState(() => _status = status),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '${records.length} ${records.length == 1 ? 'staff member' : 'staff members'}',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: const Color(0xFF667085),
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (records.isEmpty)
-                const _EmptyState(
-                  icon: Icons.search_off,
-                  title: 'No matching staff',
-                  detail: 'Try a different name or employment status.',
-                )
-              else
-                for (final record in records) ...[
-                  _StaffMemberCard(
-                    record: record,
-                    onEdit: () => _editStaff(record),
-                    onEmploymentAction: (id, status) =>
-                        _changeEmploymentStatus(id, status),
-                  ),
-                  const SizedBox(height: 9),
-                ],
-            ],
-          );
-        },
-      ),
-    ),
-    floatingActionButton: FloatingActionButton.extended(
-      onPressed: () => _editStaff(),
-      icon: const Icon(Icons.person_add_alt_1),
-      label: const Text('Add staff'),
-    ),
-  );
-}
-
-class _StaffMemberCard extends StatelessWidget {
-  const _StaffMemberCard({
-    required this.record,
-    required this.onEdit,
-    required this.onEmploymentAction,
-  });
-
-  final Map<String, dynamic> record;
-  final VoidCallback onEdit;
-  final Future<void> Function(String id, String status) onEmploymentAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final id = _stringValue(record, ['id']);
-    final firstName = _stringValue(record, ['firstName']) ?? '';
-    final lastName = _stringValue(record, ['lastName']) ?? '';
-    final name = '$firstName $lastName'.trim();
-    final status = _stringValue(record, ['employmentStatus']) ?? 'Active';
-    final employmentType = _stringValue(record, ['employmentType']);
-    final title = _stringValue(record, ['positionTitle']);
-    final roles = record['operationalRoles'];
-    final roleNames = roles is List
-        ? roles
-              .whereType<Map>()
-              .map((role) => role['name'])
-              .whereType<String>()
-              .join(', ')
-        : '';
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: const Color(0xFFEDF1FF),
-                  foregroundColor: indigo,
-                  child: Text(
-                    '${firstName.isEmpty ? '' : firstName[0]}'
-                    '${lastName.isEmpty ? '' : lastName[0]}',
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name.isEmpty ? 'Staff member' : name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: enamel,
-                        ),
-                      ),
-                      if (_stringValue(record, ['email']) case final email?)
-                        Text(
-                          email,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Staff actions',
-                  onSelected: (action) {
-                    if (action == 'edit') onEdit();
-                    if (id != null && action == 'terminate') {
-                      onEmploymentAction(id, 'Terminated');
-                    }
-                    if (id != null && action == 'rehire') {
-                      onEmploymentAction(id, 'Active');
-                    }
-                  },
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: Text('Edit profile'),
-                    ),
-                    if (status == 'Terminated')
-                      const PopupMenuItem(
-                        value: 'rehire',
-                        child: Text('Rehire'),
-                      )
-                    else
-                      const PopupMenuItem(
-                        value: 'terminate',
-                        child: Text('Terminate'),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 7,
-              runSpacing: 6,
-              children: [
-                _StatusChip(_staffStatusLabel(status)),
-                if (employmentType != null)
-                  _StatusChip(_staffEmploymentTypeLabel(employmentType)),
-                if (title != null && title.isNotEmpty) _StatusChip(title),
-                if (roleNames.isNotEmpty) _StatusChip(roleNames),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class StaffEditorScreen extends StatefulWidget {
-  const StaffEditorScreen({
-    super.key,
-    required this.session,
-    required this.venues,
-    required this.initialVenueId,
-    this.record,
-  });
-
-  final MobileSession session;
-  final List<Map<String, dynamic>> venues;
-  final String? initialVenueId;
-  final Map<String, dynamic>? record;
-
-  @override
-  State<StaffEditorScreen> createState() => _StaffEditorScreenState();
-}
-
-class _StaffEditorScreenState extends State<StaffEditorScreen> {
-  final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _firstName;
-  late final TextEditingController _lastName;
-  late final TextEditingController _email;
-  late final TextEditingController _positionTitle;
-  late final Future<List<Map<String, dynamic>>> _roles;
-  late String? _venueId;
-  late String _employmentType;
-  DateTime? _hireDate;
-  final Set<String> _selectedRoleIds = {};
-  bool _saving = false;
-  String? _error;
-
-  bool get _editing => widget.record != null;
-
-  @override
-  void initState() {
-    super.initState();
-    final record = widget.record;
-    _firstName = TextEditingController(
-      text: _stringValue(record ?? {}, ['firstName']) ?? '',
-    );
-    _lastName = TextEditingController(
-      text: _stringValue(record ?? {}, ['lastName']) ?? '',
-    );
-    _email = TextEditingController(
-      text: _stringValue(record ?? {}, ['email']) ?? '',
-    );
-    _positionTitle = TextEditingController(
-      text: _stringValue(record ?? {}, ['positionTitle']) ?? '',
-    );
-    _venueId = widget.initialVenueId;
-    _employmentType =
-        _stringValue(record ?? {}, ['employmentType']) ?? 'FullTime';
-    final hireDate = _stringValue(record ?? {}, ['hireDate']);
-    _hireDate = hireDate == null ? null : DateTime.tryParse(hireDate);
-    final roles = record?['operationalRoles'];
-    if (roles is List) {
-      _selectedRoleIds.addAll(
-        roles.whereType<Map>().map((role) => role['id']).whereType<String>(),
-      );
-    }
-    _roles = hospitalityApi.getRows(
-      'staff-members/operational-roles',
-      principal: ApiPrincipal.tenant,
-      tenant: widget.session.tenant,
-    );
-  }
-
-  @override
-  void dispose() {
-    _firstName.dispose();
-    _lastName.dispose();
-    _email.dispose();
-    _positionTitle.dispose();
-    super.dispose();
-  }
-
-  Future<void> _chooseHireDate() async {
-    final today = DateTime.now();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _hireDate ?? today,
-      firstDate: DateTime(today.year - 80),
-      lastDate: DateTime(today.year + 5),
-    );
-    if (date != null) setState(() => _hireDate = date);
-  }
-
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
-    if (!_editing && _venueId == null) {
-      setState(() => _error = 'Choose a venue for this staff member.');
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    final profile = StaffProfileInput(
-      firstName: _firstName.text,
-      lastName: _lastName.text,
-      email: _email.text,
-      employmentType: _employmentType,
-      positionTitle: _positionTitle.text,
-      hireDate: _hireDate,
-      operationalRoleIds: _selectedRoleIds,
-    );
-    try {
-      if (_editing) {
-        await hospitalityApi.putJson(
-          'staff-members/${_stringValue(widget.record!, ['id'])}',
-          principal: ApiPrincipal.tenant,
-          tenant: widget.session.tenant,
-          body: profile.updateJson(),
-        );
-        if (!mounted) return;
-        Navigator.pop(
-          context,
-          const _StaffSaveResult(
-            saved: true,
-            message: 'Staff profile updated.',
-          ),
-        );
-        return;
-      }
-
-      final response = await hospitalityApi.postJson(
-        'staff-members',
-        principal: ApiPrincipal.tenant,
-        tenant: widget.session.tenant,
-        body: profile.createJson(_venueId!),
-      );
-      final staffId = response is Map
-          ? _stringValue(Map<String, dynamic>.from(response), ['id'])
-          : null;
-      if (staffId == null) {
-        throw const ApiFailure(
-          'The staff profile was created, but the response did not include its ID.',
-        );
-      }
-      try {
-        await hospitalityApi.postJson(
-          'auth/users',
-          principal: ApiPrincipal.tenant,
-          tenant: widget.session.tenant,
-          body: {'email': _email.text.trim(), 'staffMemberId': staffId},
-        );
-      } on ApiFailure catch (error) {
-        if (!mounted) return;
-        Navigator.pop(
-          context,
-          _StaffSaveResult(
-            saved: true,
-            message:
-                'Staff profile created, but the invitation could not be sent. '
-                'Finish setup from User Access: ${error.message}',
-          ),
-        );
-        return;
-      } catch (error) {
-        if (!mounted) return;
-        Navigator.pop(
-          context,
-          _StaffSaveResult(
-            saved: true,
-            message:
-                'Staff profile created, but the invitation could not be sent. '
-                'Finish setup from User Access: $error',
-          ),
-        );
-        return;
-      }
-      if (!mounted) return;
-      Navigator.pop(
-        context,
-        const _StaffSaveResult(
-          saved: true,
-          message: 'Staff profile created and invitation sent.',
-        ),
-      );
-    } on ApiFailure catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    } catch (error) {
-      if (mounted) {
-        setState(() => _error = 'Could not save staff profile: $error');
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(_editing ? 'Edit staff profile' : 'Add staff member'),
-    ),
-    body: Form(
-      key: _formKey,
-      child: ListView(
-        padding: const EdgeInsets.all(18),
-        children: [
-          TextFormField(
-            controller: _firstName,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(labelText: 'First name'),
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Enter a first name.'
-                : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _lastName,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(labelText: 'Last name'),
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Enter a last name.'
-                : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(labelText: 'Email'),
-            validator: (value) {
-              final email = value?.trim() ?? '';
-              if (email.isEmpty) return 'Enter an email address.';
-              if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-                return 'Enter a valid email address.';
-              }
-              return null;
-            },
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _positionTitle,
-            textCapitalization: TextCapitalization.words,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(labelText: 'Position title'),
-          ),
-          if (!_editing) ...[
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _venueId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Venue'),
-              items: [
-                for (final venue in widget.venues)
-                  if (_stringValue(venue, ['id', 'venueId']) case final id?)
-                    DropdownMenuItem(
-                      value: id,
-                      child: Text(
-                        _stringValue(venue, ['name', 'displayName']) ?? 'Venue',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-              ],
-              onChanged: (value) => setState(() => _venueId = value),
-              validator: (value) => value == null ? 'Choose a venue.' : null,
-            ),
-          ],
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _employmentType,
-            decoration: const InputDecoration(labelText: 'Employment type'),
-            items: const [
-              DropdownMenuItem(value: 'FullTime', child: Text('Full time')),
-              DropdownMenuItem(value: 'PartTime', child: Text('Part time')),
-              DropdownMenuItem(value: 'Seasonal', child: Text('Seasonal')),
-              DropdownMenuItem(value: 'Contractor', child: Text('Contractor')),
-            ],
-            onChanged: (value) {
-              if (value != null) setState(() => _employmentType = value);
-            },
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _chooseHireDate,
-            icon: const Icon(Icons.calendar_today_outlined),
-            label: Text(
-              _hireDate == null
-                  ? 'Add hire date (optional)'
-                  : 'Hire date · ${_dateOnly(_hireDate!)}',
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Operational roles',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Choose the roles this person performs at the venue.',
-            style: TextStyle(color: Color(0xFF667085)),
-          ),
-          const SizedBox(height: 8),
-          FutureBuilder<List<Map<String, dynamic>>>(
-            future: _roles,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: LinearProgressIndicator(),
-                );
-              }
-              if (snapshot.hasError) {
-                return _InlineError(
-                  'Could not load operational roles: ${snapshot.error}',
-                );
-              }
-              final roles = snapshot.data ?? [];
-              if (roles.isEmpty) {
-                return const Text('No operational roles are configured.');
-              }
-              return Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final role in roles)
-                    if (_stringValue(role, ['id']) case final id?)
-                      FilterChip(
-                        label: Text(_stringValue(role, ['name']) ?? 'Role'),
-                        selected: _selectedRoleIds.contains(id),
-                        onSelected: (selected) => setState(() {
-                          if (selected) {
-                            _selectedRoleIds.add(id);
-                          } else {
-                            _selectedRoleIds.remove(id);
-                          }
-                        }),
-                      ),
-                ],
-              );
-            },
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 12),
-            _InlineError(_error!),
-          ],
-        ],
-      ),
-    ),
-    bottomNavigationBar: SafeArea(
-      minimum: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-      child: FilledButton.icon(
-        onPressed: _saving ? null : _save,
-        icon: _saving
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.save_outlined),
-        label: Text(_saving ? 'Saving…' : 'Save staff profile'),
-      ),
-    ),
-  );
-}
-
-String _staffStatusLabel(String status) => switch (status) {
-  'OnLeave' => 'On leave',
-  _ => status,
-};
-
-String _staffEmploymentTypeLabel(String employmentType) =>
-    switch (employmentType) {
-      'FullTime' => 'Full time',
-      'PartTime' => 'Part time',
-      _ => employmentType,
-    };
-
-String _dateOnly(DateTime date) =>
-    '${date.year.toString().padLeft(4, '0')}-'
-    '${date.month.toString().padLeft(2, '0')}-'
-    '${date.day.toString().padLeft(2, '0')}';
 
 class _RecordCard extends StatelessWidget {
   const _RecordCard({required this.record, required this.index});

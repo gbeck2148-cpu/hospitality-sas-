@@ -101,4 +101,29 @@ void main() {
     expect(timeOff.first.body, {'approve': true});
     expect(timeOff.last.body, {'approve': false});
   });
+
+  test('shift assignment actions match manager lifecycle endpoints', () {
+    final actions = tenantWorkflowActions('Shift assignments', {
+      'id': 'assignment-1',
+      'status': 'Scheduled',
+    });
+
+    expect(actions.map((action) => action.label), [
+      'Complete',
+      'No-show',
+      'Cancel',
+    ]);
+    expect(actions.first.path, 'shift-assignments/assignment-1');
+    expect(actions.first.method, 'PUT');
+    expect(actions.first.body, {'status': 'Completed'});
+    expect(actions[1].body, {'status': 'NoShow'});
+    expect(actions.last.path, 'shift-assignments/assignment-1/cancel');
+    expect(
+      tenantWorkflowActions('Shift assignments', {
+        'id': 'assignment-1',
+        'status': 'Completed',
+      }),
+      isEmpty,
+    );
+  });
 }

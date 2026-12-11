@@ -30,17 +30,34 @@ simulator development only.
 
 ## Current coverage
 
-- Tenant sign-in, MFA challenge, venue selection, overview, and tenant module
-  records. Endpoint-backed actions cover order and kitchen status transitions,
-  reservation lifecycle, waitlist creation/seating, delivery assignment/status,
-  table status, inventory adjustments/waste, inventory-count lines/submission/
-  approval, menu availability, and time-off review. Staff management supports
-  searching/filtering the roster, creating and editing profiles, assigning
-  operational roles, sending account invitations, and terminating or rehiring
-  staff. JSON create/edit/delete is limited to tables, shifts, menu
-  items/categories, and inventory items; remaining modules are read-only until
-  their workflows are implemented. Venue-bound screens use the selected venue,
-  which is also supplied to create payloads where required.
+- Tenant sign-in, MFA challenge, venue selection, overview, and mobile
+  workspaces corresponding to the tenant web navigation: service, people,
+  catalog and stock, business, guest services, and administration. Lists load
+  tenant-scoped API data with search, refresh, record detail, loading, empty,
+  and error states. Dedicated workflows cover staff profiles and roles, shift
+  assignments and swaps, location-verified time clock actions and approval,
+  storefront signup review, storefront account/team operations, storefront
+  settings, supplier directory search and creation, and catalog CSV validation
+  and application.
+- Other modules expose their corresponding tenant API data and supported
+  lifecycle actions. Current workflows include order and kitchen status
+  transitions, reservation lifecycle, waitlist creation/seating, delivery
+  assignment/status, table status, inventory adjustments/waste/counts,
+  menu availability, shift-swap requests, notification inbox actions, and
+  per-category notification preferences. Time off has a dedicated request flow
+  with inclusive date ranges, status filters, conflict checks, manager review,
+  and role-aware cancellation. User access supports invitations, staff-account
+  linking, and role changes; tax rates support create, update, and deactivate;
+  integrations supports API-key and webhook management. Create/edit/delete is
+  limited to resources with compatible mobile forms; modules without those
+  forms are explicitly read-only rather than sending guessed payloads.
+- The supplier workspace includes purchase-order draft creation, submission,
+  cancellation, idempotent goods receipt, requisition drafting/submission, and
+  eligible-manager approvals. Approval-rule administration/delegations and
+  supplier beneficiary changes still need dedicated mobile workflows.
+- Venue-bound modules use the selected venue and pass it to the relevant API
+  requests. Backend authorization remains authoritative; mobile does not
+  bypass tenant scoping or the API's role checks.
 - Customer marketplace discovery, menu search and category filters, cart,
   cash/card/mobile-money payment initiation, reservations with availability
   checks and cancellation, order history, account sign-in/creation, and
@@ -54,7 +71,9 @@ The mobile app uses the existing `/api/v1` backend. Tenant requests send
 `tenant` query parameter. Access and refresh tokens are stored separately per
 principal and tenant using platform secure storage.
 
-Push notifications and Firebase are intentionally not included.
+Push notifications and Firebase are intentionally not included. Catalog import
+on mobile currently accepts pasted CSV text; the web app's XLSX/PDF parsing and
+registration-file download/review are not yet available in the mobile client.
 
 ## Store signing
 
@@ -79,13 +98,7 @@ flutter build apk --debug
 flutter build ios --simulator --no-codesign
 ```
 
-The iOS simulator project supports simulator and device platforms. This
-machine has the iOS 26.5 SDK and iOS 26.2/26.4 simulator runtimes, but Xcode
-reports `iOS 26.5 Platform Not Installed` when compiling the iOS storyboards.
-Xcode's platform download reports 26.5 as unavailable, so an iOS simulator
-build remains blocked until Apple provides a compatible platform component or
-Xcode installation. Lowering `IPHONEOS_DEPLOYMENT_TARGET` to 26.4 does not
-resolve this; Xcode still compiles the storyboards with the 26.5 SDK. Store
-release signing is also owner-provided: Android requires the local
-`android/key.properties` and keystore described above, and iOS distribution
-requires the owner's Apple Developer team and provisioning.
+The Android debug APK and iOS simulator app build successfully with the
+commands above. Store release signing is owner-provided: Android requires the
+local `android/key.properties` and keystore described above, and iOS
+distribution requires the owner's Apple Developer team and provisioning.
