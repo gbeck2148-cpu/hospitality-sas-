@@ -65,18 +65,26 @@ function MfaPrompt({ challengeToken, onCancel }: { challengeToken: string; onCan
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitCode = async (verificationCode: string) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setError('');
     setLoading(true);
     try {
-      await verifyMfa(challengeToken, code);
+      await verifyMfa(challengeToken, verificationCode);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid code');
     } finally {
+      submitting.current = false;
       setLoading(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitCode(code);
   };
 
   return (
@@ -92,8 +100,16 @@ function MfaPrompt({ challengeToken, onCancel }: { challengeToken: string; onCan
         <input
           id={verificationCodeId}
           autoFocus
+          autoComplete="one-time-code"
+          disabled={loading}
+          inputMode="numeric"
           value={code}
-          onChange={e => setCode(e.target.value)}
+          onChange={e => {
+            const value = e.target.value;
+            setCode(value);
+            setError('');
+            if (/^\d{6}$/.test(value)) void submitCode(value);
+          }}
           className="input-field text-center text-lg tracking-widest"
           placeholder="123456"
           maxLength={9}
