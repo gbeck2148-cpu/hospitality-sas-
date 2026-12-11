@@ -47,7 +47,7 @@ public class EganowPaymentGatewayTests
         var tokenRequest = Assert.Single(requests, request => request.Path == "/api/auth/token");
         Assert.Equal(HttpMethod.Get, tokenMethod);
         Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("collection-user:collection-password")), tokenRequest.Authorization);
-        Assert.Equal("collection-secret", tokenRequest.XAuth);
+        Assert.Null(tokenRequest.XAuth);
         Assert.Equal(
             partnerType == "CARD"
                 ? new[] { "/api/auth/token", "/api/transactions/card/collect" }
@@ -314,7 +314,7 @@ public class EganowPaymentGatewayTests
         Assert.Equal("pending", result.Status);
         var tokenRequest = Assert.Single(requests, request => request.Path == "/api/auth/token");
         Assert.StartsWith("Basic ", tokenRequest.Authorization);
-        Assert.Equal("collection-secret", tokenRequest.XAuth);
+        Assert.Null(tokenRequest.XAuth);
         var kycRequest = Assert.Single(requests, request => request.Path == "/api/vas/kyc");
         Assert.Equal("Bearer test-token", kycRequest.Authorization);
         Assert.Equal("collection-secret", kycRequest.XAuth);
@@ -325,6 +325,8 @@ public class EganowPaymentGatewayTests
             Assert.Equal("GH0233", kycBody.RootElement.GetProperty("countryCode").GetString());
         }
         var collectionRequest = Assert.Single(requests, request => request.Path == "/api/transactions/collection");
+        Assert.Equal("Bearer test-token", collectionRequest.Authorization);
+        Assert.Equal("collection-secret", collectionRequest.XAuth);
         using var collectionBody = JsonDocument.Parse(collectionRequest.Body);
         Assert.Equal("Ama Mensah", collectionBody.RootElement.GetProperty("accountName").GetString());
         Assert.Equal("https://callback.example.test/eganow", collectionBody.RootElement.GetProperty("callback").GetString());

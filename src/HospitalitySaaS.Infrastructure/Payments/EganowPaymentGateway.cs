@@ -677,7 +677,6 @@ public sealed class EganowPaymentGateway : IPaymentGateway
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, "api/auth/token"));
         var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{credentials.Username}:{credentials.Password}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", basic);
-        request.Headers.TryAddWithoutValidation("x-Auth", credentials.XAuth);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var response = await _http.SendAsync(request, ct);
         if (!response.IsSuccessStatusCode)
