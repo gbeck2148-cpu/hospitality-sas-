@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using HospitalitySaaS.Infrastructure.Payments;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace HospitalitySaaS.Tests;
@@ -264,6 +265,47 @@ public class EganowPaymentGatewayTests
         Assert.False(result.UpstreamFailure);
         Assert.Contains("401", result.Error);
         Assert.Equal(new[] { "/api/auth/token" }, paths);
+    }
+
+    [Fact]
+    public async Task HttpRequestsAndResponsesAreLoggedWithoutSensitiveValues()
+    {
+        var logMessages = new List<string>();
+        var logger = new CapturingLogger<EganowPaymentGateway>(logMessages);
+        var gateway = CreateGateway(request => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/auth/token" => JsonResponse("""{"developerJwtToken":"provider-token-secret"}"""),
+            "/api/vas/kyc" => JsonResponse("""{"isSuccess":true,"accountName":"Ama Mensah"}"""),
+            "/api/transactions/collection" => new HttpResponseMessage(HttpStatusCode.Forbidden)
+            {
+                Content = new StringContent(
+                    """{"isSuccess":false,"message":"Service is not enabled","accountNoOrCardNoOrMSISDN":"233200664631"}""",
+                    Encoding.UTF8,
+                    "application/json")
+            },
+            _ => throw new InvalidOperationException($"Unexpected request path: {request.RequestUri.AbsolutePath}")
+        }, logger: logger);
+
+        var result = await gateway.CreatePaymentIntentAsync(
+            10m, "GHS", Guid.NewGuid(), Guid.NewGuid(),
+            new EganowCollectionDetails(
+                "MTNGH", "0200664631", "Ama Mensah", null, TransactionId: "private-transaction-id"),
+            CancellationToken.None);
+
+        Assert.False(result.Success);
+        Assert.Contains(logMessages, message => message.Contains("Eganow HTTP request", StringComparison.Ordinal)
+            && message.Contains("/api/transactions/collection", StringComparison.Ordinal));
+        Assert.Contains(logMessages, message => message.Contains("Eganow HTTP response", StringComparison.Ordinal)
+            && message.Contains("status=403", StringComparison.Ordinal)
+            && message.Contains("Service is not enabled", StringComparison.Ordinal));
+        var allLogs = string.Join(Environment.NewLine, logMessages);
+        Assert.DoesNotContain("collection-user", allLogs);
+        Assert.DoesNotContain("collection-password", allLogs);
+        Assert.DoesNotContain("collection-secret", allLogs);
+        Assert.DoesNotContain("provider-token-secret", allLogs);
+        Assert.DoesNotContain("Ama Mensah", allLogs);
+        Assert.DoesNotContain("233200664631", allLogs);
+        Assert.DoesNotContain("private-transaction-id", allLogs);
     }
 
     [Fact]
@@ -596,7 +638,8 @@ public class EganowPaymentGatewayTests
 
     private static EganowPaymentGateway CreateGateway(
         Func<HttpRequestMessage, HttpResponseMessage> responder,
-        string? payoutXAuth = null)
+        string? payoutXAuth = null,
+        ILogger<EganowPaymentGateway>? logger = null)
     {
         var config = new PluggableGatewayConfig(
             Guid.NewGuid(),
@@ -606,7 +649,7 @@ public class EganowPaymentGatewayTests
             "https://callback.example.test/eganow",
             "https://api.example.test",
             PayoutXAuth: payoutXAuth);
-        return new EganowPaymentGateway(config, new HttpClient(new StubHttpMessageHandler(responder)));
+        return new EganowPaymentGateway(config, new HttpClient(new StubHttpMessageHandler(responder)), logger);
     }
 
     private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
@@ -620,5 +663,20 @@ public class EganowPaymentGatewayTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(responder(request));
+    }
+
+    private sealed class CapturingLogger<T>(List<string> messages) : ILogger<T>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter) =>
+            messages.Add(formatter(state, exception));
     }
 }

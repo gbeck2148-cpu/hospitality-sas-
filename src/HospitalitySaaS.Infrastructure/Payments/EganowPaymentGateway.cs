@@ -5,6 +5,8 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 
 namespace HospitalitySaaS.Infrastructure.Payments;
@@ -13,6 +15,32 @@ public sealed class EganowPaymentGateway : IPaymentGateway
 {
     private static readonly ConcurrentDictionary<string, (string Token, DateTimeOffset ExpiresAt)> TokenCache = new();
     private static readonly TimeSpan TokenCacheTtl = TimeSpan.FromMinutes(50);
+    private static readonly HashSet<string> SafeBodyFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "isSuccess", "message", "error", "errorCode", "code", "status", "transactionStatus",
+        "transactionstatus", "providerStatus", "paypartnerCode", "transCurrencyIso", "countryCode",
+        "languageId"
+    };
+    private static readonly HashSet<string> SafeHeaderFields = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "accept", "content-type", "date", "retry-after", "x-request-id", "request-id"
+    };
+    private static readonly Regex AuthValuePattern = new(
+        @"(?i)\b(Basic|Bearer)\s+[A-Za-z0-9+/=_\-.]+|((?:x-?auth|authorization|password|secret|token)\s*[:=]\s*)[^\s,;]+",
+        RegexOptions.Compiled);
+    private static readonly Regex EmailPattern = new(
+        @"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex LongNumberPattern = new(
+        @"(?<!\d)\+?\d[\d\s().-]{5,}\d(?!\d)",
+        RegexOptions.Compiled);
+    private static readonly Regex NamePattern = new(
+        @"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b",
+        RegexOptions.Compiled);
+    private static readonly Regex LongTokenPattern = new(
+        @"(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_+/=-]{32,}(?![A-Za-z0-9_+/=-])",
+        RegexOptions.Compiled);
+    private const int MaxLoggedBodyLength = 4096;
 
     private readonly PluggableGatewayConfig _config;
     private readonly HttpClient _http;
@@ -654,7 +682,7 @@ public sealed class EganowPaymentGateway : IPaymentGateway
         try
         {
             onRequestSending?.Invoke();
-            return await _http.SendAsync(request, ct);
+            return await SendAndLogAsync(request, ct);
         }
         finally
         {
@@ -678,7 +706,7 @@ public sealed class EganowPaymentGateway : IPaymentGateway
         var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{credentials.Username}:{credentials.Password}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", basic);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        using var response = await _http.SendAsync(request, ct);
+        using var response = await SendAndLogAsync(request, ct);
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException(
                 $"Eganow token request failed ({(int)response.StatusCode}).",
@@ -693,6 +721,156 @@ public sealed class EganowPaymentGateway : IPaymentGateway
         TokenCache[cacheKey] = (token, DateTimeOffset.UtcNow + TokenCacheTtl);
         return token;
     }
+
+    private async Task<HttpResponseMessage> SendAndLogAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var uri = request.RequestUri?.GetLeftPart(UriPartial.Path) ?? "(unknown URI)";
+        var requestHeaders = FormatHeaders(request.Headers, request.Content?.Headers);
+        var requestBody = request.Content is null
+            ? "(empty)"
+            : SanitizeBody(await request.Content.ReadAsStringAsync(ct), request.Content.Headers.ContentType?.MediaType);
+        _logger?.LogInformation(
+            "Eganow HTTP request {Method} {Uri} headers={Headers} body={Body}",
+            request.Method, uri, requestHeaders, requestBody);
+
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            var response = await _http.SendAsync(request, ct);
+            var responseContent = response.Content;
+            var contentType = responseContent.Headers.ContentType?.MediaType;
+            var responseHeaders = FormatHeaders(response.Headers, responseContent.Headers);
+            var responseBytes = await responseContent.ReadAsByteArrayAsync(ct);
+            var replayContent = new ByteArrayContent(responseBytes);
+            foreach (var header in responseContent.Headers)
+                replayContent.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            response.Content = replayContent;
+            responseContent.Dispose();
+
+            var responseBody = SanitizeBody(
+                Encoding.UTF8.GetString(responseBytes),
+                contentType);
+            _logger?.LogInformation(
+                "Eganow HTTP response {Method} {Uri} status={StatusCode} reason={ReasonPhrase} elapsedMs={ElapsedMilliseconds} headers={Headers} body={Body}",
+                request.Method, uri, (int)response.StatusCode, response.ReasonPhrase,
+                stopwatch.ElapsedMilliseconds, responseHeaders, responseBody);
+            return response;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            _logger?.LogWarning(ex,
+                "Eganow HTTP request failed {Method} {Uri} elapsedMs={ElapsedMilliseconds}",
+                request.Method, uri, stopwatch.ElapsedMilliseconds);
+            throw;
+        }
+    }
+
+    private static string FormatHeaders(
+        System.Net.Http.Headers.HttpHeaders headers,
+        System.Net.Http.Headers.HttpHeaders? contentHeaders = null)
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        AddHeaders(headers);
+        if (contentHeaders is not null)
+            AddHeaders(contentHeaders);
+        return JsonSerializer.Serialize(values);
+
+        void AddHeaders(System.Net.Http.Headers.HttpHeaders source)
+        {
+            foreach (var header in source)
+                values[header.Key] = SafeHeaderFields.Contains(header.Key)
+                    ? string.Join(",", header.Value)
+                    : "[REDACTED]";
+        }
+    }
+
+    private static string SanitizeBody(string body, string? mediaType)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return "(empty)";
+
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            using var output = new MemoryStream();
+            using (var writer = new Utf8JsonWriter(output))
+                WriteSanitizedJson(document.RootElement, writer, null);
+            return TruncateForLog(Encoding.UTF8.GetString(output.ToArray()));
+        }
+        catch (JsonException)
+        {
+            if (mediaType is null
+                || !(mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase)
+                    || mediaType.Contains("json", StringComparison.OrdinalIgnoreCase)))
+                return $"[non-text body omitted; {Encoding.UTF8.GetByteCount(body)} bytes]";
+
+            var sanitized = AuthValuePattern.Replace(body, "$1$2[REDACTED]");
+            sanitized = EmailPattern.Replace(sanitized, "[REDACTED_EMAIL]");
+            sanitized = LongNumberPattern.Replace(sanitized, "[REDACTED_NUMBER]");
+            sanitized = NamePattern.Replace(sanitized, "[REDACTED_NAME]");
+            sanitized = LongTokenPattern.Replace(sanitized, "[REDACTED_TOKEN]");
+            return TruncateForLog(sanitized);
+        }
+    }
+
+    private static void WriteSanitizedJson(JsonElement element, Utf8JsonWriter writer, string? propertyName)
+    {
+        if (propertyName is not null && !SafeBodyFields.Contains(propertyName))
+        {
+            writer.WriteStringValue("[REDACTED]");
+            return;
+        }
+
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject())
+                {
+                    writer.WritePropertyName(property.Name);
+                    WriteSanitizedJson(property.Value, writer, property.Name);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                    WriteSanitizedJson(item, writer, propertyName);
+                writer.WriteEndArray();
+                break;
+            case JsonValueKind.String:
+                writer.WriteStringValue(propertyName is not null && SafeBodyFields.Contains(propertyName)
+                    ? SanitizeDiagnosticText(element.GetString() ?? string.Empty)
+                    : "[REDACTED]");
+                break;
+            case JsonValueKind.True:
+                writer.WriteBooleanValue(element.GetBoolean());
+                break;
+            case JsonValueKind.False:
+                writer.WriteBooleanValue(element.GetBoolean());
+                break;
+            case JsonValueKind.Null:
+                writer.WriteNullValue();
+                break;
+            default:
+                writer.WriteStringValue("[REDACTED]");
+                break;
+        }
+    }
+
+    private static string SanitizeDiagnosticText(string value)
+    {
+        var sanitized = AuthValuePattern.Replace(value, "$1$2[REDACTED]");
+        sanitized = EmailPattern.Replace(sanitized, "[REDACTED_EMAIL]");
+        sanitized = LongNumberPattern.Replace(sanitized, "[REDACTED_NUMBER]");
+        sanitized = NamePattern.Replace(sanitized, "[REDACTED_NAME]");
+        return LongTokenPattern.Replace(sanitized, "[REDACTED_TOKEN]");
+    }
+
+    private static string TruncateForLog(string value) =>
+        value.Length <= MaxLoggedBodyLength
+            ? value
+            : $"{value[..MaxLoggedBodyLength]}...[truncated]";
 
     private Credentials SharedCredentials() => new(
         _config.ApiUsername,
