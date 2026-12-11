@@ -79,10 +79,10 @@ public sealed class PlatformAdminAnalyticsService
             .ToListAsync(ct);
 
         var subscriptionSales = await _db.Database.SqlQuery<SubscriptionSalesRow>($"""
-            SELECT (paid_at AT TIME ZONE 'UTC')::date AS "Date",
-                   currency AS "CurrencyCode",
-                   SUM(amount) AS "PaidAmount",
-                   COUNT(*)::int AS "InvoiceCount"
+            SELECT (paid_at AT TIME ZONE 'UTC')::date AS date,
+                   currency AS currency_code,
+                   SUM(amount) AS paid_amount,
+                   COUNT(*)::int AS invoice_count
             FROM platform_subscription_invoices
             WHERE status = 'paid'
               AND paid_at IS NOT NULL

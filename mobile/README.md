@@ -34,11 +34,13 @@ simulator development only.
   records. Endpoint-backed actions cover order and kitchen status transitions,
   reservation lifecycle, waitlist creation/seating, delivery assignment/status,
   table status, inventory adjustments/waste, inventory-count lines/submission/
-  approval, menu availability, and time-off review. JSON create/edit/delete is
-  limited to tables, shifts, menu items/categories, and inventory items;
-  remaining modules are read-only until their workflows are implemented.
-  Venue-bound screens use the selected venue, which is also supplied to create
-  payloads where required.
+  approval, menu availability, and time-off review. Staff management supports
+  searching/filtering the roster, creating and editing profiles, assigning
+  operational roles, sending account invitations, and terminating or rehiring
+  staff. JSON create/edit/delete is limited to tables, shifts, menu
+  items/categories, and inventory items; remaining modules are read-only until
+  their workflows are implemented. Venue-bound screens use the selected venue,
+  which is also supplied to create payloads where required.
 - Customer marketplace discovery, menu search and category filters, cart,
   cash/card/mobile-money payment initiation, reservations with availability
   checks and cancellation, order history, account sign-in/creation, and
