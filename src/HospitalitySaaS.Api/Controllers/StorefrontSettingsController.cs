@@ -157,6 +157,30 @@ public class StorefrontSettingsController : ControllerBase
         return Ok(new { bannerImageUrl = result.Url });
     }
 
+    [HttpPost("page-builder-image")]
+    [Authorize(Roles = "Owner,Manager")]
+    [RequireModuleEntitlement("storefront_online_ordering")]
+    [RequestSizeLimit(10 * 1024 * 1024)]
+    public async Task<IActionResult> UploadPageBuilderImage(IFormFile file, CancellationToken ct)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new { error = "Choose a page-builder image to upload." });
+        if (!IsSupportedImage(file))
+            return BadRequest(new { error = "Page-builder images must be a JPEG, PNG, WebP, or GIF image." });
+
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        Guid? uploadedBy = Guid.TryParse(userIdClaim, out var userId) ? userId : null;
+        await using var stream = file.OpenReadStream();
+        var result = await _fileUploadService.UploadAsync(
+            uploadedBy, file.FileName, file.ContentType, file.Length, stream, ct);
+        if (!result.Success || result.Url is null)
+            return result.QuotaExceeded
+                ? StatusCode(StatusCodes.Status413PayloadTooLarge, new { error = result.Error })
+                : BadRequest(new { error = result.Error ?? "Page-builder image upload failed." });
+
+        return Ok(new { imageUrl = result.Url });
+    }
+
     private static bool IsSupportedImage(IFormFile file) =>
         file.ContentType is "image/jpeg" or "image/png" or "image/webp" or "image/gif";
 }

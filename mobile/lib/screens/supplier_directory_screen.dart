@@ -5,6 +5,7 @@ import '../data/hospitality_api.dart';
 import '../data/supplier.dart';
 import 'purchase_orders_screen.dart';
 import 'procurement_requisitions_screen.dart';
+import 'procurement_policies_screen.dart';
 
 class SupplierDirectoryScreen extends StatefulWidget {
   const SupplierDirectoryScreen({
@@ -242,6 +243,28 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => ProcurementRequisitionsScreen(
+                    session: widget.session,
+                    venueId: widget.venueId,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFFFFF4D6),
+                child: Icon(Icons.rule_outlined, color: Color(0xFF8A5A00)),
+              ),
+              title: const Text('Approval rules & delegations'),
+              subtitle: const Text(
+                'Configure procurement approval thresholds and delegates',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ProcurementPoliciesScreen(
                     session: widget.session,
                     venueId: widget.venueId,
                   ),

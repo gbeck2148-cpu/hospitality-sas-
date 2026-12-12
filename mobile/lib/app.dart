@@ -14,9 +14,33 @@ import 'screens/notifications_screen.dart';
 import 'screens/time_clock_screen.dart';
 import 'screens/catalog_imports_screen.dart';
 import 'screens/storefront_admin_screen.dart';
+import 'screens/meal_booking_screen.dart';
 import 'screens/admin_settings_screens.dart';
 import 'screens/time_off_screen.dart';
 import 'screens/supplier_directory_screen.dart';
+import 'screens/operational_shifts_screen.dart';
+import 'screens/shift_assignments_screen.dart';
+import 'screens/payroll_screen.dart';
+import 'screens/finance_screen.dart';
+import 'screens/reports_screen.dart';
+import 'screens/audit_logs_screen.dart';
+import 'screens/security_screen.dart';
+import 'screens/subscription_screen.dart';
+import 'screens/automations_screen.dart';
+import 'screens/hotel_pms_screen.dart';
+import 'screens/tourism_screen.dart';
+import 'screens/tourism_partner_screen.dart';
+import 'screens/orders_screen.dart';
+import 'screens/kitchen_screen.dart';
+import 'screens/dining_reservations_screen.dart';
+import 'screens/waitlist_screen.dart';
+import 'screens/deliveries_screen.dart';
+import 'screens/menu_catalog_screen.dart';
+import 'screens/inventory_counts_screen.dart';
+import 'screens/inventory_cost_control_screen.dart';
+import 'screens/payments_screen.dart';
+import 'screens/crm_screen.dart';
+import 'screens/fleet_screen.dart';
 import 'data/tenant_workflows.dart';
 
 class HospitalityMobileApp extends StatefulWidget {
@@ -28,13 +52,19 @@ class HospitalityMobileApp extends StatefulWidget {
 
 class _HospitalityMobileAppState extends State<HospitalityMobileApp> {
   final _appLinks = AppLinks();
+  final _navigatorKey = GlobalKey<NavigatorState>();
   StreamSubscription<Uri>? _linkSubscription;
 
   @override
   void initState() {
     super.initState();
+    unawaited(loadMobileThemePreference());
     _handleInitialLink();
-    _linkSubscription = _appLinks.uriLinkStream.listen(_openLinkedStorefront);
+    _linkSubscription = _appLinks.uriLinkStream.listen(
+      _handleAppLink,
+      onError: (Object error) =>
+          _showAppMessage('Could not process the sign-in link: $error'),
+    );
   }
 
   @override
@@ -46,8 +76,59 @@ class _HospitalityMobileAppState extends State<HospitalityMobileApp> {
   Future<void> _handleInitialLink() async {
     try {
       final uri = await _appLinks.getInitialLink();
-      if (uri != null) _openLinkedStorefront(uri);
-    } catch (_) {}
+      if (uri != null) _handleAppLink(uri);
+    } catch (error) {
+      _showAppMessage('Could not read the app link: $error');
+    }
+  }
+
+  void _handleAppLink(Uri uri) {
+    if (uri.scheme == 'hospitalityos' &&
+        uri.host == 'auth' &&
+        uri.path == '/link-callback/google') {
+      unawaited(_completeGoogleLink(uri));
+      return;
+    }
+    _openLinkedStorefront(uri);
+  }
+
+  Future<void> _completeGoogleLink(Uri uri) async {
+    final providerError = uri.queryParameters['error'];
+    if (providerError != null) {
+      _showAppMessage('Google account connection failed: $providerError');
+      return;
+    }
+    final code = uri.queryParameters['code'];
+    final state = uri.queryParameters['state'];
+    if (code == null || state == null) {
+      _showAppMessage('Google did not return a valid account-link response.');
+      return;
+    }
+    try {
+      final tenant = await hospitalityApi.savedTenant(ApiPrincipal.tenant);
+      if (tenant == null || tenant.isEmpty) {
+        throw const ApiFailure(
+          'Sign in to your tenant again before completing Google account linking.',
+        );
+      }
+      await hospitalityApi.postJson(
+        'auth/oauth/google/link/callback',
+        principal: ApiPrincipal.tenant,
+        tenant: tenant,
+        body: {'code': code, 'state': state},
+      );
+      _showAppMessage('Google account connected. Refresh Security to see it.');
+    } catch (error) {
+      _showAppMessage('Could not connect Google account: $error');
+    }
+  }
+
+  void _showAppMessage(String message) {
+    final appContext = _navigatorKey.currentContext;
+    if (appContext == null) return;
+    ScaffoldMessenger.maybeOf(
+      appContext,
+    )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _openLinkedStorefront(Uri uri) {
@@ -57,7 +138,7 @@ class _HospitalityMobileAppState extends State<HospitalityMobileApp> {
         (uri.host.contains('.') ? null : uri.host);
     if (tenant == null || tenant.trim().isEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Navigator.of(context).pushAndRemoveUntil(
+      _navigatorKey.currentState?.pushAndRemoveUntil(
         MaterialPageRoute(
           builder: (_) => CustomerShell(initialTenant: tenant.trim()),
         ),
@@ -67,70 +148,97 @@ class _HospitalityMobileAppState extends State<HospitalityMobileApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'HospitalityOS',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      useMaterial3: true,
-      scaffoldBackgroundColor: ground,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: indigo,
-        primary: indigo,
-        secondary: teal,
-        surface: Colors.white,
-        error: const Color(0xFFB42318),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: enamel,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: false,
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFEDF1FF),
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => TextStyle(
-            color: states.contains(WidgetState.selected) ? indigo : ink,
-            fontSize: 11,
-            fontWeight: states.contains(WidgetState.selected)
-                ? FontWeight.w700
-                : FontWeight.w500,
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: mobileThemeMode,
+    builder: (context, themeMode, _) => MaterialApp(
+      title: 'HospitalityOS',
+      debugShowCheckedModeBanner: false,
+      navigatorKey: _navigatorKey,
+      themeMode: themeMode,
+      theme: ThemeData(
+        useMaterial3: true,
+        scaffoldBackgroundColor: ground,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: indigo,
+          primary: indigo,
+          secondary: teal,
+          surface: Colors.white,
+          error: const Color(0xFFB42318),
+        ),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: enamel,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          centerTitle: false,
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: Colors.white,
+          indicatorColor: const Color(0xFFEDF1FF),
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
+              color: states.contains(WidgetState.selected) ? indigo : ink,
+              fontSize: 11,
+              fontWeight: states.contains(WidgetState.selected)
+                  ? FontWeight.w700
+                  : FontWeight.w500,
+            ),
+          ),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 13,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: line),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: line),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: indigo, width: 1.5),
+          ),
+        ),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: const BorderSide(color: line),
           ),
         ),
       ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 13,
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFF111827),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: indigo,
+          brightness: Brightness.dark,
         ),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: line),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF142B43),
+          foregroundColor: Colors.white,
+          elevation: 0,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: line),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: indigo, width: 1.5),
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: Colors.white,
-        elevation: 0,
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: const BorderSide(color: line),
+        cardTheme: CardThemeData(
+          color: const Color(0xFF1E2937),
+          elevation: 0,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: const BorderSide(color: Color(0xFF334155)),
+          ),
         ),
       ),
+      builder: (context, child) => _ConnectivityBanner(child: child),
+      home: const WelcomeScreen(),
     ),
-    builder: (context, child) => _ConnectivityBanner(child: child),
-    home: const WelcomeScreen(),
   );
 }
 
@@ -680,12 +788,7 @@ class _TenantShellState extends State<TenantShell> {
         venueId: _venueId,
         onOpenModule: _openModule,
       ),
-      ApiRecordsScreen(
-        title: 'Customers',
-        path: 'customers?page=1&pageSize=30',
-        session: widget.session,
-        emptyMessage: 'No customer records are available for this tenant.',
-      ),
+      CrmScreen(session: widget.session, venueId: _venueId, initialTab: 0),
       TenantMoreTab(session: widget.session, onSignOut: _signOut),
     ];
     return Scaffold(
@@ -775,6 +878,108 @@ class _TenantShellState extends State<TenantShell> {
       _showMessage(context, 'Select a venue before opening this module.');
       return;
     }
+    if (module.title == 'Orders') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              OrdersScreen(session: widget.session, initialVenueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Kitchen') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              KitchenScreen(session: widget.session, initialVenueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Menu' || module.title == 'Menu categories') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => MenuCatalogScreen(
+            session: widget.session,
+            initialVenueId: _venueId,
+          ),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Tables' || module.title == 'Reservations') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => DiningReservationsScreen(
+            session: widget.session,
+            initialVenueId: _venueId,
+          ),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Waitlist') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              WaitlistScreen(session: widget.session, initialVenueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Deliveries') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => DeliveriesScreen(
+            session: widget.session,
+            initialVenueId: _venueId,
+          ),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Shifts') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => OperationalShiftsScreen(
+            session: widget.session,
+            venueId: _venueId!,
+          ),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Shift assignments') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ShiftAssignmentsScreen(
+            session: widget.session,
+            venueId: _venueId!,
+          ),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Waitlist') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              WaitlistScreen(session: widget.session, initialVenueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Deliveries') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => DeliveriesScreen(
+            session: widget.session,
+            initialVenueId: _venueId,
+          ),
+        ),
+      );
+      return;
+    }
     if (module.title == 'Staff') {
       Navigator.of(context).push(
         MaterialPageRoute(
@@ -814,6 +1019,44 @@ class _TenantShellState extends State<TenantShell> {
       );
       return;
     }
+    if (module.title == 'Payroll') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PayrollScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Finance') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => FinanceScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Payments' ||
+        module.title == 'Transactions' ||
+        module.title == 'Payouts' ||
+        module.title == 'Settlements' ||
+        module.title == 'Payment accounts') {
+      final initialTab = switch (module.title) {
+        'Transactions' => 2,
+        'Payouts' => 3,
+        'Settlements' => 4,
+        _ => 0,
+      };
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PaymentsScreen(
+            session: widget.session,
+            initialTab: initialTab,
+            accountManagement: module.title == 'Payment accounts',
+          ),
+        ),
+      );
+      return;
+    }
     if (module.title == 'Suppliers') {
       Navigator.of(context).push(
         MaterialPageRoute(
@@ -830,6 +1073,25 @@ class _TenantShellState extends State<TenantShell> {
         MaterialPageRoute(
           builder: (_) =>
               CatalogImportsScreen(session: widget.session, venueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Inventory counts') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => InventoryCountsScreen(
+            session: widget.session,
+            initialVenueId: _venueId,
+          ),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Cost control') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => InventoryCostControlScreen(session: widget.session),
         ),
       );
       return;
@@ -851,11 +1113,26 @@ class _TenantShellState extends State<TenantShell> {
       );
       return;
     }
-    if (module.title == 'Storefront operations' ||
-        module.title == 'Storefront dashboard') {
+    if (module.title == 'Storefront dashboard') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => StorefrontDashboardScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Storefront operations') {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => StorefrontOperationsScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Meal booking') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => MealBookingScreen(session: widget.session),
         ),
       );
       return;
@@ -876,11 +1153,131 @@ class _TenantShellState extends State<TenantShell> {
       );
       return;
     }
-    if (module.title == 'Tax rates' || module.title == 'Settings') {
+    if (module.title == 'Settings') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SettingsScreen(
+            onOpenTaxRates: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) =>
+                    TaxRatesScreen(session: widget.session, venueId: _venueId),
+              ),
+            ),
+            onOpenIntegrations: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => IntegrationsScreen(session: widget.session),
+              ),
+            ),
+            onOpenSubscription: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => SubscriptionScreen(session: widget.session),
+              ),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Tax rates') {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) =>
               TaxRatesScreen(session: widget.session, venueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Reports') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              ReportsScreen(session: widget.session, venueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Customers' ||
+        module.title == 'Communications' ||
+        module.title == 'Gift cards' ||
+        module.title == 'Loyalty' ||
+        module.title == 'Promotions') {
+      final initialTab = switch (module.title) {
+        'Communications' => 1,
+        'Gift cards' => 2,
+        'Loyalty' => 3,
+        'Promotions' => 4,
+        _ => 0,
+      };
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => CrmScreen(
+            session: widget.session,
+            venueId: _venueId,
+            initialTab: initialTab,
+          ),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Fleet') {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => FleetScreen(session: widget.session)),
+      );
+      return;
+    }
+    if (module.title == 'Audit logs') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AuditLogsScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Security') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SecurityScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Subscription') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SubscriptionScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Automations') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AutomationsScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Hotel PMS') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) =>
+              HotelPmsScreen(session: widget.session, initialVenueId: _venueId),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Tourism') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TourismScreen(session: widget.session),
+        ),
+      );
+      return;
+    }
+    if (module.title == 'Tourism partners') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TourismPartnerScreen(session: widget.session),
         ),
       );
       return;
@@ -901,10 +1298,30 @@ class _TenantShellState extends State<TenantShell> {
       );
       return;
     }
-    final query = <String, String>{...module.query};
-    if (module.title == 'Meal booking') {
-      query['date'] = DateTime.now().toIso8601String().substring(0, 10);
+    if (module.title == 'Notification templates') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => IntegrationsScreen(
+            session: widget.session,
+            initialTab: 'templates',
+          ),
+        ),
+      );
+      return;
     }
+    if (module.title == 'API keys') {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => IntegrationsScreen(
+            session: widget.session,
+            initialTab: 'api-keys',
+            apiKeysOnly: true,
+          ),
+        ),
+      );
+      return;
+    }
+    final query = <String, String>{...module.query};
     if (module.requiresVenue && _venueId != null) {
       query['venueId'] = _venueId!;
     }
@@ -1342,7 +1759,6 @@ const tenantModules = <ModuleSpec>[
     'Operational schedules',
     Icons.calendar_month_outlined,
     requiresVenue: true,
-    supportsCrud: true,
   ),
   ModuleSpec(
     'Shift assignments',
@@ -1739,11 +2155,7 @@ class TenantMoreTab extends StatelessWidget {
         subtitle: 'Plan, billing and module access',
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => ApiRecordsScreen(
-              title: 'Subscription',
-              path: 'subscription',
-              session: session,
-            ),
+            builder: (_) => SubscriptionScreen(session: session),
           ),
         ),
       ),
@@ -1754,10 +2166,10 @@ class TenantMoreTab extends StatelessWidget {
         subtitle: 'Configured collection and payout accounts',
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => ApiRecordsScreen(
-              title: 'Payment accounts',
-              path: 'payment-accounts',
+            builder: (_) => PaymentsScreen(
               session: session,
+              initialTab: 0,
+              accountManagement: true,
             ),
           ),
         ),

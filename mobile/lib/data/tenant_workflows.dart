@@ -61,9 +61,11 @@ List<TenantWorkflowAction> tenantWorkflowActions(
           TenantWorkflowAction('Complete', 'orders/$id/status', {
             'newStatus': 'Completed',
           }),
-          TenantWorkflowAction('Dispatch', 'orders/$id/status', {
-            'newStatus': 'OutForDelivery',
-          }),
+          if ((record['fulfillmentType']?.toString() ?? '').toLowerCase() ==
+              'delivery')
+            TenantWorkflowAction('Dispatch', 'orders/$id/status', {
+              'newStatus': 'OutForDelivery',
+            }),
         ],
         'outfordelivery' => [
           TenantWorkflowAction('Complete delivery', 'orders/$id/status', {

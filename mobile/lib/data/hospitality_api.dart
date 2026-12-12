@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 enum ApiPrincipal { tenant, customer }
 
@@ -108,6 +109,43 @@ class HospitalityApi {
     authenticated: authenticated,
   );
 
+  Future<dynamic> postMultipart(
+    String path, {
+    required ApiPrincipal principal,
+    required String tenant,
+    required Uint8List bytes,
+    required String filename,
+    required String contentType,
+    Map<String, String> query = const {},
+    bool authenticated = true,
+  }) => _multipartRequest(
+    path,
+    principal: principal,
+    tenant: tenant,
+    bytes: bytes,
+    filename: filename,
+    contentType: contentType,
+    query: query,
+    authenticated: authenticated,
+  );
+
+  Future<dynamic> postJsonList(
+    String path, {
+    required ApiPrincipal principal,
+    required String tenant,
+    required List<Map<String, dynamic>> body,
+    Map<String, String> query = const {},
+    bool authenticated = true,
+  }) => _request(
+    path,
+    method: 'POST',
+    principal: principal,
+    tenant: tenant,
+    query: query,
+    body: body,
+    authenticated: authenticated,
+  );
+
   Future<dynamic> putJson(
     String path, {
     required ApiPrincipal principal,
@@ -121,11 +159,48 @@ class HospitalityApi {
     body: body,
   );
 
+  Future<dynamic> patchJson(
+    String path, {
+    required ApiPrincipal principal,
+    required String tenant,
+    required Map<String, dynamic> body,
+    bool authenticated = true,
+  }) => _request(
+    path,
+    method: 'PATCH',
+    principal: principal,
+    tenant: tenant,
+    body: body,
+    authenticated: authenticated,
+  );
+
+  Future<dynamic> putJsonList(
+    String path, {
+    required ApiPrincipal principal,
+    required String tenant,
+    required List<Map<String, dynamic>> body,
+    bool authenticated = true,
+  }) => _request(
+    path,
+    method: 'PUT',
+    principal: principal,
+    tenant: tenant,
+    body: body,
+    authenticated: authenticated,
+  );
+
   Future<dynamic> deleteJson(
     String path, {
     required ApiPrincipal principal,
     required String tenant,
-  }) => _request(path, method: 'DELETE', principal: principal, tenant: tenant);
+    Map<String, String> query = const {},
+  }) => _request(
+    path,
+    method: 'DELETE',
+    principal: principal,
+    tenant: tenant,
+    query: query,
+  );
 
   Future<List<Map<String, dynamic>>> getRows(
     String path, {
@@ -158,7 +233,7 @@ class HospitalityApi {
     required ApiPrincipal principal,
     required String tenant,
     Map<String, String> query = const {},
-    Map<String, dynamic>? body,
+    Object? body,
     bool authenticated = true,
     bool retry = true,
   }) async {
@@ -189,6 +264,70 @@ class HospitalityApi {
           tenant: tenant,
           query: query,
           body: body,
+          authenticated: authenticated,
+          retry: false,
+        );
+      }
+      await clearTokens(principal, tenant);
+      throw const ApiFailure(
+        'Your session expired. Sign in again.',
+        statusCode: 401,
+      );
+    }
+
+    final payload = _decode(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiFailure(
+        _errorMessage(payload, response.reasonPhrase, response.statusCode),
+        statusCode: response.statusCode,
+      );
+    }
+    return payload;
+  }
+
+  Future<dynamic> _multipartRequest(
+    String path, {
+    required ApiPrincipal principal,
+    required String tenant,
+    required Uint8List bytes,
+    required String filename,
+    required String contentType,
+    Map<String, String> query = const {},
+    bool authenticated = true,
+    bool retry = true,
+  }) async {
+    final request =
+        http.MultipartRequest('POST', _uri(path, principal, tenant, query))
+          ..headers['Accept'] = 'application/json'
+          ..files.add(
+            http.MultipartFile.fromBytes(
+              'file',
+              bytes,
+              filename: filename,
+              contentType: MediaType.parse(contentType),
+            ),
+          );
+    if (principal == ApiPrincipal.tenant && tenant.isNotEmpty) {
+      request.headers['X-Tenant-ID'] = tenant;
+    }
+    if (authenticated) {
+      final token = await accessToken(principal, tenant);
+      if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    }
+
+    final streamed = await _client.send(request);
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode == 401 && authenticated && retry) {
+      final refreshed = await _refresh(principal, tenant);
+      if (refreshed) {
+        return _multipartRequest(
+          path,
+          principal: principal,
+          tenant: tenant,
+          bytes: bytes,
+          filename: filename,
+          contentType: contentType,
+          query: query,
           authenticated: authenticated,
           retry: false,
         );

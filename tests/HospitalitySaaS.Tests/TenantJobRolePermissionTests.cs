@@ -54,6 +54,7 @@ public sealed class TenantJobRolePermissionTests
     [InlineData("StorefrontSettings", "UploadLogo", "POST", true)]
     [InlineData("StorefrontSettings", "UploadWallpaper", "POST", true)]
     [InlineData("StorefrontSettings", "UploadBanner", "POST", true)]
+    [InlineData("StorefrontSettings", "UploadPageBuilderImage", "POST", true)]
     [InlineData("StorefrontSettings", "Delete", "DELETE", false)]
     [InlineData("StorefrontChannels", "GetChannels", "GET", true)]
     [InlineData("StorefrontChannels", "Approve", "POST", true)]

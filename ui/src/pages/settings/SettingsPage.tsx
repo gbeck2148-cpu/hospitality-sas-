@@ -26,7 +26,7 @@ export function SettingsPage() {
     setSaving(true);
     setSaveMessage(null);
     try {
-      await taxRatesApi.set(venueId, category, ratePercentage);
+      await taxRatesApi.set(venueId, category, ratePercentage / 100);
       setSaveMessage('Tax rate saved successfully');
       refresh();
     } catch (err) {
@@ -151,7 +151,7 @@ export function SettingsPage() {
 
 function TaxRateRow({ rate, onSave, saving }: { rate: TaxRateDto; onSave: (rate: number) => void; saving: boolean }) {
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(rate.ratePercentage.toFixed(2));
+  const [value, setValue] = useState((rate.ratePercentage * 100).toFixed(2));
 
   return (
     <div className="flex items-center gap-4 p-4 bg-gray-50 rounded-lg">
@@ -166,11 +166,11 @@ function TaxRateRow({ rate, onSave, saving }: { rate: TaxRateDto; onSave: (rate:
             <span className="text-sm text-gray-500">%</span>
           </div>
           <button onClick={() => { onSave(parseFloat(value)); setEditing(false); }} disabled={saving} className="btn-primary text-xs py-2">{saving ? '...' : 'Save'}</button>
-          <button onClick={() => { setValue(rate.ratePercentage.toFixed(2)); setEditing(false); }} className="btn-ghost text-xs py-2">Cancel</button>
+          <button onClick={() => { setValue((rate.ratePercentage * 100).toFixed(2)); setEditing(false); }} className="btn-ghost text-xs py-2">Cancel</button>
         </>
       ) : (
         <button onClick={() => setEditing(true)} className="text-sm font-medium text-brand-600 hover:text-brand-700">
-          {rate.ratePercentage.toFixed(2)}%
+          {(rate.ratePercentage * 100).toFixed(2)}%
         </button>
       )}
       {!rate.isActive && <span className="badge bg-gray-100 text-gray-500">Inactive</span>}

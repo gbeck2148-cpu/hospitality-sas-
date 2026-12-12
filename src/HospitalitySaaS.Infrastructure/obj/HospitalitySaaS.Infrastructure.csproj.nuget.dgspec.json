@@ -383,35 +383,39 @@
           "dependencies": {
             "AWSSDK.S3": {
               "target": "Package",
-              "version": "[4.1.2, )"
+              "version": "[4.1.4.2, )"
             },
             "EFCore.NamingConventions": {
               "target": "Package",
-              "version": "[9.0.0, )"
+              "version": "[10.0.1, )"
+            },
+            "Microsoft.Bcl.Cryptography": {
+              "target": "Package",
+              "version": "[10.0.16, )"
             },
             "Microsoft.EntityFrameworkCore": {
               "target": "Package",
-              "version": "[9.0.1, )"
+              "version": "[10.0.16, )"
             },
             "Npgsql.EntityFrameworkCore.PostgreSQL": {
               "target": "Package",
-              "version": "[9.0.4, )"
+              "version": "[10.0.4, )"
             },
             "Serilog": {
               "target": "Package",
-              "version": "[4.1.0, )"
+              "version": "[4.4.2, )"
             },
             "Stripe.net": {
               "target": "Package",
-              "version": "[47.4.0, )"
+              "version": "[53.2.1, )"
             },
             "System.IdentityModel.Tokens.Jwt": {
               "target": "Package",
-              "version": "[8.2.1, )"
+              "version": "[8.25.0, )"
             },
             "Twilio": {
               "target": "Package",
-              "version": "[7.7.0, )"
+              "version": "[8.3.0, )"
             }
           },
           "imports": [

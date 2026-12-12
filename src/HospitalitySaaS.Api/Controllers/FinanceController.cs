@@ -540,6 +540,11 @@ public sealed class FinanceController : ControllerBase
         var period = await _db.AccountingPeriods.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
         if (period is null)
             return NotFound();
+        var proposal = await _db.ErpProposals.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == validProposalId, ct);
+        if (proposal is null ||
+            !ProposalTargetsAccountingPeriod(proposal.TargetType, proposal.TargetId, period.Id))
+            return Conflict(new { error = "The approved proposal must target this accounting period." });
         var gate = await _automations.ValidateHumanApprovalGateAsync(
             validProposalId, actorId, "PeriodClose", period.VenueId, null, null, ct);
         if (!gate.Success)
@@ -593,6 +598,11 @@ public sealed class FinanceController : ControllerBase
         var period = await _db.AccountingPeriods.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
         if (period is null)
             return NotFound();
+        var proposal = await _db.ErpProposals.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == proposalId, ct);
+        if (proposal is null ||
+            !ProposalTargetsAccountingPeriod(proposal.TargetType, proposal.TargetId, period.Id))
+            return Conflict(new { error = "The approved proposal must target this accounting period." });
         var gate = await _automations.ValidateHumanApprovalGateAsync(
             proposalId, actorId, "PeriodReopen", period.VenueId, null, null, ct);
         if (!gate.Success)
@@ -721,6 +731,11 @@ public sealed class FinanceController : ControllerBase
         var journal = await _db.JournalEntries.AsNoTracking().FirstOrDefaultAsync(item => item.Id == id, ct);
         if (journal is null)
             return NotFound();
+        var proposal = await _db.ErpProposals.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == validProposalId, ct);
+        if (proposal is null ||
+            !ProposalTargetsJournal(proposal.TargetType, proposal.TargetId, journal.Id))
+            return Conflict(new { error = "The approved proposal must target this journal entry." });
         var journalAmount = await _db.JournalLines.AsNoTracking()
             .Where(line => line.JournalEntryId == id)
             .SumAsync(line => line.Debit, ct);
@@ -743,6 +758,18 @@ public sealed class FinanceController : ControllerBase
         }
         return OperationResult(result);
     }
+
+    internal static bool ProposalTargetsJournal(
+        string? proposalTargetType,
+        Guid? proposalTargetId,
+        Guid journalId) =>
+        proposalTargetType == "JournalEntry" && proposalTargetId == journalId;
+
+    internal static bool ProposalTargetsAccountingPeriod(
+        string? proposalTargetType,
+        Guid? proposalTargetId,
+        Guid periodId) =>
+        proposalTargetType == "AccountingPeriod" && proposalTargetId == periodId;
 
     [HttpDelete("journals/{id:guid}")]
     public async Task<IActionResult> DeleteJournalDraft(Guid id, CancellationToken ct)

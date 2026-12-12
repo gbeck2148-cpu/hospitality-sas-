@@ -23,7 +23,11 @@ export function TaxRatesPage() {
     setCreating(true);
     setFormError(null);
     try {
-      await taxRatesApi.set(venueId, form.category || null, parseFloat(form.ratePercentage) || 0);
+      await taxRatesApi.set(
+        venueId,
+        form.category || null,
+        (parseFloat(form.ratePercentage) || 0) / 100,
+      );
       setShowModal(false);
       setForm({ category: '', ratePercentage: '' });
       setSuccessMsg('Tax rate created');
@@ -37,7 +41,7 @@ export function TaxRatesPage() {
   };
 
   const handleDeactivate = async (rate: TaxRateDto) => {
-    if (!await confirmAction(`Deactivate this ${rate.category || 'default'} tax rate (${rate.ratePercentage}%)?`)) return;
+    if (!await confirmAction(`Deactivate this ${rate.category || 'default'} tax rate (${(rate.ratePercentage * 100).toFixed(2)}%)?`)) return;
     try {
       await taxRatesApi.deactivate(rate.id);
       setSuccessMsg('Tax rate deactivated');
@@ -86,7 +90,7 @@ export function TaxRatesPage() {
                 <span className="badge bg-green-100 text-green-800">Active</span>
               </div>
               <p className="text-sm text-gray-500 mb-1">{rate.category || 'Default Rate'}</p>
-              <p className="text-3xl font-bold text-gray-900">{rate.ratePercentage}%</p>
+              <p className="text-3xl font-bold text-gray-900">{(rate.ratePercentage * 100).toFixed(2)}%</p>
               <div className="mt-4 pt-3 border-t border-gray-100">
                 <button onClick={() => handleDeactivate(rate)} className="btn-ghost text-xs py-1.5 text-red-600 flex items-center gap-1"><Trash2 size={12} /> Deactivate</button>
               </div>
@@ -105,7 +109,7 @@ export function TaxRatesPage() {
                   <p className="text-sm text-gray-500">{rate.category || 'Default Rate'}</p>
                   <span className="badge bg-gray-100 text-gray-600">Inactive</span>
                 </div>
-                <p className="text-xl font-bold text-gray-700 mt-1">{rate.ratePercentage}%</p>
+                <p className="text-xl font-bold text-gray-700 mt-1">{(rate.ratePercentage * 100).toFixed(2)}%</p>
               </div>
             ))}
           </div>

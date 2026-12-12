@@ -34,11 +34,14 @@ simulator development only.
   workspaces corresponding to the tenant web navigation: service, people,
   catalog and stock, business, guest services, and administration. Lists load
   tenant-scoped API data with search, refresh, record detail, loading, empty,
-  and error states. Dedicated workflows cover staff profiles and roles, shift
-  assignments and swaps, location-verified time clock actions and approval,
+  and error states. Dedicated workflows cover staff profiles and roles,
+  shift-template creation, editing and deletion with staffing targets and
+  operational-role requirements, searchable and status-filtered shift
+  assignments with an active-staff roster and manager-only actions, and swaps,
+  location-verified time clock actions and approval,
   storefront signup review, storefront account/team operations, storefront
-  settings, supplier directory search and creation, and catalog CSV validation
-  and application.
+  settings with page-builder section/block editing and image uploads, supplier
+  directory search and creation, and catalog CSV validation and application.
 - Other modules expose their corresponding tenant API data and supported
   lifecycle actions. Current workflows include order and kitchen status
   transitions, reservation lifecycle, waitlist creation/seating, delivery
@@ -46,15 +49,81 @@ simulator development only.
   menu availability, shift-swap requests, notification inbox actions, and
   per-category notification preferences. Time off has a dedicated request flow
   with inclusive date ranges, status filters, conflict checks, manager review,
-  and role-aware cancellation. User access supports invitations, staff-account
-  linking, and role changes; tax rates support create, update, and deactivate;
-  integrations supports API-key and webhook management. Create/edit/delete is
+  and role-aware cancellation. User access supports searchable, paginated
+  accounts, invitations with operational-role assignment, staff-account
+  linking, account-role changes, and custom-role permission management. Tax
+  rates support create, update, and deactivate; integrations supports API-key
+  and webhook management. Create/edit/delete is
   limited to resources with compatible mobile forms; modules without those
   forms are explicitly read-only rather than sending guessed payloads.
+- Payroll currently supports run listing, draft calculation, run details and
+  payslip summaries, draft deletion/voiding, and overtime-rule review and
+  owner-only editing. Finalization and salary payout still require approved
+  automation proposals; payroll beneficiaries, filings, compliance workflows,
+  and payslip PDF downloads are not yet available on mobile.
+- Finance currently supports Journal ledger, Chart of accounts, Accounting
+  periods, FX & settings, and Trial balance: balanced journal drafts with separate-user proposal approval and
+  proposal-gated posting; property-scoped accounts with parent and activation
+  controls; tenant-wide period creation, close-checklist review,
+  proposal-gated close/reopen, owner-only locking/reopening, FX & settings.
+  The FX tab supports owner-only finance settings, effective-dated exchange
+  rate drafts, and Draft exchange-rate approval/rejection. Trial balance supports
+  date range and property scope, posted-ledger totals, and balance warnings.
+  AR/AP & banking supports customer and supplier invoice creation/listing,
+  invoice settlement, bank-account creation, and reconciliation creation.
+  Data readiness supports period and property scoping, latest-assessment
+  loading, evaluation, stale-status detection, and expandable evidence checks.
+  Planning supports budget listing/creation, line entry, variance, submission,
+  owner decisions and locking, forecast creation/listing, scenario creation,
+  labor analysis, and Financial audit ledger integrity checks, audit plans,
+  findings, management responses, independent sign-off, and evidence links.
+- Tax rates support venue-scoped decimal-to-percentage display, create/update,
+  and deactivation.
+- Reports supports operational report selection, date/property scope, saved-report
+  CRUD, and loading current report payloads. Report file downloads are not yet
+  available in the mobile client.
+- Audit log supports owner/manager/auditor access, tenant-scoped filtering,
+  pagination, operation/table summaries, and before/after JSON details.
+- Integrations supports owner-only API keys, webhook create/delete,
+  notification-template effective-listing/edit-preview/remove override, and
+  storefront sales-channel/review status display.
+- Security supports MFA TOTP enrollment/confirmation, disablement with password,
+  backup-code regeneration, linked-provider listing, Google unlink restrictions,
+  and Google authorization launch.
+- Subscription & billing supports current-plan, entitlement, usage, add-on, and
+  invoice review, plus explicit free/trial activation, cancellation, auto-renew,
+  and add-on scheduling actions.
+- Notifications supports inbox read/remove/read-all actions, per-category
+  channel preferences, and push-device status for the signed-in account.
+- Automations supports agent listing/create/run/enable/delete, task actions and
+  feedback, proposal approval/rejection, issue review, controls, and improvement
+  suggestions.
+- Hotel PMS supports property-scoped room types and rooms, room-status changes,
+  guest creation, reservation creation and lifecycle actions, and housekeeping
+  task/status management.
+- Tourism supports overview metrics, destinations, package creation/publish/retire,
+  departure creation and lifecycle actions.
+- Tourism partners supports availability, partner booking creation, own bookings,
+  vouchers, invoices, and commission statements.
+- Orders supports property-scoped queue listing, status filters, detail view,
+  order placement, and lifecycle transitions with delivery-aware dispatch.
+- Kitchen supports property/station filters, ticket start/ready/bump/void actions,
+  manual tickets, status changes, and team-message review.
+- Menu supports property-scoped items, category assignment, availability toggles,
+  creation/deactivation, and dedicated menu-category create/edit/delete.
+- Tables and reservations support property-scoped table creation/status, reservation
+  creation, and confirm/seat/complete/cancel/no-show lifecycle actions.
+- Waitlist supports join, notify, seat, and cancel actions.
+- Deliveries supports ready-order creation, rider/staff assignment, rider application
+  review, and delivery status transitions.
+- Staff supports profiles, employment status, and owner-only compensation history.
+- Shift templates and assignments support create/edit/delete templates and assign,
+  confirm, complete, no-show, and cancel assignment actions.
 - The supplier workspace includes purchase-order draft creation, submission,
   cancellation, idempotent goods receipt, requisition drafting/submission, and
-  eligible-manager approvals. Approval-rule administration/delegations and
-  supplier beneficiary changes still need dedicated mobile workflows.
+  eligible-manager approvals. Owners can configure procurement approval rules
+  and create or end approval delegations. Supplier beneficiary changes still
+  need a dedicated mobile workflow.
 - Venue-bound modules use the selected venue and pass it to the relevant API
   requests. Backend authorization remains authoritative; mobile does not
   bypass tenant scoping or the API's role checks.

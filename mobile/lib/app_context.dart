@@ -1,8 +1,39 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'data/hospitality_api.dart';
 
 final HospitalityApi hospitalityApi = HospitalityApi();
+final ValueNotifier<ThemeMode> mobileThemeMode = ValueNotifier(
+  ThemeMode.system,
+);
+final ValueNotifier<String?> mobileThemePreferenceError = ValueNotifier(null);
+const FlutterSecureStorage _themeStorage = FlutterSecureStorage();
+
+Future<void> loadMobileThemePreference() async {
+  try {
+    final saved = await _themeStorage.read(key: 'mobile_theme_mode');
+    mobileThemeMode.value = switch (saved) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+    mobileThemePreferenceError.value = null;
+  } catch (error) {
+    mobileThemePreferenceError.value = error.toString();
+  }
+}
+
+Future<void> setMobileThemeMode(ThemeMode mode) async {
+  try {
+    await _themeStorage.write(key: 'mobile_theme_mode', value: mode.name);
+    mobileThemeMode.value = mode;
+    mobileThemePreferenceError.value = null;
+  } catch (error) {
+    mobileThemePreferenceError.value = error.toString();
+    rethrow;
+  }
+}
 
 const Color enamel = Color(0xFF142B43);
 const Color indigo = Color(0xFF4968BB);

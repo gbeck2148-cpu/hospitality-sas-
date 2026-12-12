@@ -6,10 +6,19 @@ void main() {
     final orderActions = tenantWorkflowActions('Orders', {
       'id': 'order-1',
       'status': 'Ready',
+      'fulfillmentType': 'Delivery',
     });
     expect(orderActions.map((action) => action.body['newStatus']), [
       'Completed',
       'OutForDelivery',
+    ]);
+    final dineInActions = tenantWorkflowActions('Orders', {
+      'id': 'order-2',
+      'status': 'Ready',
+      'fulfillmentType': 'DineIn',
+    });
+    expect(dineInActions.map((action) => action.body['newStatus']), [
+      'Completed',
     ]);
 
     final kitchenActions = tenantWorkflowActions('Kitchen', {

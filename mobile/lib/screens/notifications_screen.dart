@@ -17,6 +17,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   late final TabController _tabs;
   List<Map<String, dynamic>> _notifications = [];
   List<_NotificationPreference> _preferences = [];
+  final List<Map<String, dynamic>> _pushDevices = [];
   int _unreadCount = 0;
   Object? _loadError;
   bool _loading = true;
@@ -27,7 +28,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+    _tabs = TabController(length: 3, vsync: this);
     _tabs.addListener(_onTabChanged);
     _load();
   }
@@ -62,9 +63,20 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           principal: ApiPrincipal.tenant,
           tenant: widget.session.tenant,
         ),
+        hospitalityApi.getRows(
+          'notifications/devices',
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+        ),
       ]);
       final inbox = responses[0];
       final rawPreferences = responses[1];
+      final rawDevices = responses[2];
+      if (rawDevices is! List<Map<String, dynamic>>) {
+        throw const ApiFailure(
+          'The push devices endpoint returned invalid data.',
+        );
+      }
       if (inbox is! Map ||
           inbox['items'] is! List ||
           inbox['unreadCount'] is! num) {
@@ -107,6 +119,9 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         }).toList();
         _unreadCount = (inbox['unreadCount'] as num).toInt();
         _preferences = preferences;
+        _pushDevices
+          ..clear()
+          ..addAll(rawDevices);
         _loading = false;
       });
     } catch (error) {
@@ -256,6 +271,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         tabs: [
           Tab(text: _unreadCount > 0 ? 'Inbox ($_unreadCount)' : 'Inbox'),
           const Tab(text: 'Preferences'),
+          const Tab(text: 'Devices'),
         ],
       ),
     ),
@@ -265,7 +281,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         ? _NotificationsError(error: _loadError!, onRetry: _load)
         : TabBarView(
             controller: _tabs,
-            children: [_buildInbox(), _buildPreferences()],
+            children: [_buildInbox(), _buildPreferences(), _buildDevices()],
           ),
   );
 
@@ -368,6 +384,58 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       ),
     );
   }
+
+  Widget _buildDevices() => RefreshIndicator(
+    onRefresh: _load,
+    child: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        const Text(
+          'Push devices registered to this account.',
+          style: TextStyle(color: Color(0xFF58657A)),
+        ),
+        const SizedBox(height: 12),
+        if (_pushDevices.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'No push devices are registered.',
+                style: TextStyle(color: Color(0xFF667085)),
+              ),
+            ),
+          )
+        else
+          for (final device in _pushDevices) ...[
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  (_value(device, 'platform') ?? '').toLowerCase() == 'ios'
+                      ? Icons.phone_iphone
+                      : Icons.phone_android,
+                  color: indigo,
+                ),
+                title: Text(
+                  _value(device, 'deviceLabel') ??
+                      _value(device, 'platform') ??
+                      'Push device',
+                  style: const TextStyle(
+                    color: enamel,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  '${_value(device, 'provider') ?? 'Provider unavailable'} · '
+                  '${device['isActive'] == true ? 'Active' : 'Inactive'}',
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+      ],
+    ),
+  );
 
   Widget _buildPreferences() {
     if (_preferences.isEmpty) {

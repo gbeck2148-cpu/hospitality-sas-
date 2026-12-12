@@ -31,11 +31,29 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
   late Future<List<Map<String, dynamic>>> _staff;
   String _search = '';
   String _status = 'All';
+  bool _canManageCompensation = false;
 
   @override
   void initState() {
     super.initState();
     _staff = _loadStaff();
+    _loadCompensationAccess();
+  }
+
+  Future<void> _loadCompensationAccess() async {
+    try {
+      final identity = await hospitalityApi.getJson(
+        'auth/me',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+      );
+      if (!mounted || identity is! Map) return;
+      setState(
+        () => _canManageCompensation =
+            _staffValue(Map<String, dynamic>.from(identity), ['role']) ==
+            'Owner',
+      );
+    } catch (_) {}
   }
 
   Future<List<Map<String, dynamic>>> _loadStaff() => hospitalityApi.getRows(
@@ -45,6 +63,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
   );
 
   Future<void> _refresh() async {
+    await _loadCompensationAccess();
     final request = _loadStaff();
     setState(() => _staff = request);
     try {
@@ -123,6 +142,156 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
       if (mounted) {
         _showStaffMessage(context, 'Could not update employment: $error');
       }
+    }
+  }
+
+  Future<void> _openCompensation(Map<String, dynamic> record) async {
+    if (!_canManageCompensation) return;
+    final id = _staffValue(record, ['id']);
+    if (id == null) return;
+    List<Map<String, dynamic>> history = [];
+    try {
+      history = await hospitalityApi.getRows(
+        'staff-members/$id/compensation',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+      );
+    } catch (_) {}
+    if (!mounted) return;
+    var payType = 'Hourly';
+    final hourlyController = TextEditingController();
+    final salaryController = TextEditingController();
+    var effectiveDate = _staffDateOnly(DateTime.now());
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(
+            'Compensation · ${_staffValue(record, ['firstName']) ?? ''} '
+            '${_staffValue(record, ['lastName']) ?? ''}',
+          ),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DropdownButtonFormField<String>(
+                    initialValue: payType,
+                    decoration: const InputDecoration(labelText: 'Pay type'),
+                    items: const [
+                      DropdownMenuItem(value: 'Hourly', child: Text('Hourly')),
+                      DropdownMenuItem(value: 'Salary', child: Text('Salary')),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => payType = value ?? 'Hourly'),
+                  ),
+                  const SizedBox(height: 8),
+                  if (payType == 'Hourly')
+                    TextField(
+                      controller: hourlyController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Hourly rate',
+                      ),
+                    )
+                  else
+                    TextField(
+                      controller: salaryController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Annual salary',
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final selected = await showDatePicker(
+                        context: context,
+                        initialDate:
+                            DateTime.tryParse(effectiveDate) ?? DateTime.now(),
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
+                      if (selected != null) {
+                        setDialogState(
+                          () => effectiveDate = _staffDateOnly(selected),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text('Effective · $effectiveDate'),
+                  ),
+                  if (history.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'History',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    for (final item in history)
+                      Text(
+                        '${_staffValue(item, ['payType']) ?? ''} · '
+                        '${_staffValue(item, ['hourlyRate']) ?? _staffValue(item, ['annualSalary']) ?? ''} · '
+                        '${_staffValue(item, ['effectiveFrom']) ?? ''}',
+                        style: const TextStyle(
+                          color: Color(0xFF667085),
+                          fontSize: 12,
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:
+                  (payType == 'Hourly'
+                          ? double.tryParse(hourlyController.text.trim())
+                          : double.tryParse(salaryController.text.trim())) ==
+                      null
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final hourlyValue = hourlyController.text.trim();
+    final salaryValue = salaryController.text.trim();
+    hourlyController.dispose();
+    salaryController.dispose();
+    if (result != true || !mounted) return;
+    final hourly = double.tryParse(hourlyValue);
+    final salary = double.tryParse(salaryValue);
+    try {
+      await hospitalityApi.postJson(
+        'staff-members/$id/compensation',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+        body: {
+          'payType': payType,
+          'hourlyRate': payType == 'Hourly' ? hourly : null,
+          'annualSalary': payType == 'Salary' ? salary : null,
+          'effectiveFrom': effectiveDate,
+        },
+      );
+      if (!mounted) return;
+      _showStaffMessage(context, 'Compensation saved.');
+    } on ApiFailure catch (error) {
+      if (mounted) _showStaffMessage(context, error.message);
+    } catch (error) {
+      if (mounted) _showStaffMessage(context, error.toString());
     }
   }
 
@@ -301,6 +470,9 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                   _StaffMemberCard(
                     record: record,
                     onEdit: () => _editStaff(record),
+                    onCompensation: _canManageCompensation
+                        ? () => _openCompensation(record)
+                        : null,
                     onEmploymentAction: (id, status) =>
                         _changeEmploymentStatus(id, status),
                   ),
@@ -324,10 +496,12 @@ class _StaffMemberCard extends StatelessWidget {
     required this.record,
     required this.onEdit,
     required this.onEmploymentAction,
+    this.onCompensation,
   });
 
   final Map<String, dynamic> record;
   final VoidCallback onEdit;
+  final VoidCallback? onCompensation;
   final Future<void> Function(String id, String status) onEmploymentAction;
 
   @override
@@ -387,6 +561,9 @@ class _StaffMemberCard extends StatelessWidget {
                   tooltip: 'Staff actions',
                   onSelected: (action) {
                     if (action == 'edit') onEdit();
+                    if (action == 'compensation' && onCompensation != null) {
+                      onCompensation!();
+                    }
                     if (id != null && action == 'terminate') {
                       onEmploymentAction(id, 'Terminated');
                     }
@@ -399,6 +576,11 @@ class _StaffMemberCard extends StatelessWidget {
                       value: 'edit',
                       child: Text('Edit profile'),
                     ),
+                    if (onCompensation != null)
+                      const PopupMenuItem(
+                        value: 'compensation',
+                        child: Text('Compensation'),
+                      ),
                     if (status == 'Terminated')
                       const PopupMenuItem(
                         value: 'rehire',
