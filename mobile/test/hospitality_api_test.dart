@@ -113,6 +113,31 @@ void main() {
     expect(jsonDecode(captured!.body), {'isActive': false});
   });
 
+  test('binary downloads preserve tenant scope and raw bytes', () async {
+    http.Request? captured;
+    final api = HospitalityApi(
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response.bytes(
+          Uint8List.fromList([37, 80, 68, 70]),
+          200,
+          headers: {'content-type': 'application/pdf'},
+        );
+      }),
+    );
+
+    final bytes = await api.getBytes(
+      'payroll/payslips/123/pdf',
+      principal: ApiPrincipal.tenant,
+      tenant: 'harbor-house',
+      authenticated: false,
+    );
+
+    expect(captured!.method, 'GET');
+    expect(captured!.headers['X-Tenant-ID'], 'harbor-house');
+    expect(bytes, Uint8List.fromList([37, 80, 68, 70]));
+  });
+
   test(
     'multipart uploads preserve tenant scope and the file content type',
     () async {

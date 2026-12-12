@@ -92,6 +92,20 @@ class HospitalityApi {
     Map<String, String> query = const {},
   }) => _request(path, principal: principal, tenant: tenant, query: query);
 
+  Future<Uint8List> getBytes(
+    String path, {
+    required ApiPrincipal principal,
+    required String tenant,
+    Map<String, String> query = const {},
+    bool authenticated = true,
+  }) => _bytesRequest(
+    path,
+    principal: principal,
+    tenant: tenant,
+    query: query,
+    authenticated: authenticated,
+  );
+
   Future<dynamic> postJson(
     String path, {
     required ApiPrincipal principal,
@@ -283,6 +297,61 @@ class HospitalityApi {
       );
     }
     return payload;
+  }
+
+  Future<Uint8List> _bytesRequest(
+    String path, {
+    required ApiPrincipal principal,
+    required String tenant,
+    Map<String, String> query = const {},
+    bool retry = true,
+    bool authenticated = true,
+  }) async {
+    final uri = _uri(path, principal, tenant, query);
+    final headers = <String, String>{
+      'Accept': '*/*',
+      if (principal == ApiPrincipal.tenant && tenant.isNotEmpty)
+        'X-Tenant-ID': tenant,
+    };
+    if (authenticated) {
+      final token = await accessToken(principal, tenant);
+      if (token != null) headers['Authorization'] = 'Bearer $token';
+    }
+
+    final response = await _client.get(uri, headers: headers);
+    if (response.statusCode == 401 && authenticated && retry) {
+      final refreshed = await _refresh(principal, tenant);
+      if (refreshed) {
+        return _bytesRequest(
+          path,
+          principal: principal,
+          tenant: tenant,
+          query: query,
+          retry: false,
+          authenticated: authenticated,
+        );
+      }
+      await clearTokens(principal, tenant);
+      throw const ApiFailure(
+        'Your session expired. Sign in again.',
+        statusCode: 401,
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      String message = 'The file could not be downloaded.';
+      try {
+        final payload = _decode(
+          utf8.decode(response.bodyBytes, allowMalformed: true),
+        );
+        message = _errorMessage(
+          payload,
+          response.reasonPhrase,
+          response.statusCode,
+        );
+      } catch (_) {}
+      throw ApiFailure(message, statusCode: response.statusCode);
+    }
+    return response.bodyBytes;
   }
 
   Future<dynamic> _multipartRequest(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
@@ -625,12 +626,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 ),
               if (status == 'Draft')
                 const Text(
-                  'Finalization requires an approved PayrollApproval proposal; proposal approval is not available in mobile yet.',
+                  'Finalization requires an approved PayrollApproval proposal. Manage and approve it in Automations.',
                   style: TextStyle(color: Color(0xFF9A6700)),
                 ),
               if (status == 'Finalized')
                 const Text(
-                  'Salary payout requires an approved PayrollPayout proposal; mobile payout approval is not available yet.',
+                  'Salary payout requires an approved PayrollPayout proposal. Manage and approve it in Automations.',
                   style: TextStyle(color: Color(0xFF667085)),
                 ),
             ],
@@ -767,6 +768,7 @@ class _PayrollRunDetailSheet extends StatefulWidget {
 
 class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
   late final Future<List<dynamic>> _detail;
+  String? _downloadingPayslipId;
 
   @override
   void initState() {
@@ -783,6 +785,43 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
         tenant: widget.session.tenant,
       ),
     ]);
+  }
+
+  Future<void> _downloadPayslip(Map<String, dynamic> payslip) async {
+    final id = _string(payslip, 'id');
+    if (id == null || _downloadingPayslipId != null) return;
+    setState(() => _downloadingPayslipId = id);
+    try {
+      final bytes = await hospitalityApi.getBytes(
+        'payroll/payslips/$id/pdf',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+      );
+      final staffName = (_string(payslip, 'staffName') ?? 'payslip')
+          .trim()
+          .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-+|-+$'), '');
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              bytes,
+              name: 'payslip-${staffName.isEmpty ? id : staffName}.pdf',
+              mimeType: 'application/pdf',
+            ),
+          ],
+          subject: 'Payslip PDF',
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not share payslip: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _downloadingPayslipId = null);
+    }
   }
 
   @override
@@ -883,8 +922,8 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text(
                       run['journalEntryId'] != null
-                          ? 'An accrual journal has posted. Finalization requires an approved PayrollApproval proposal; proposal approval is not available in mobile yet.'
-                          : 'Finalization requires an approved PayrollApproval proposal; proposal approval is not available in mobile yet.',
+                          ? 'An accrual journal has posted. Finalization requires an approved PayrollApproval proposal; manage it in Automations.'
+                          : 'Finalization requires an approved PayrollApproval proposal; manage it in Automations.',
                       style: TextStyle(color: Color(0xFF9A6700)),
                     ),
                   ),
@@ -913,7 +952,7 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  for (final slip in payslips)
+                  for (final slip in payslips) ...[
                     _PayrollDetailLine(
                       label: _string(slip, 'staffName') ?? 'Payslip',
                       value: _money(
@@ -921,14 +960,30 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
                         _string(slip, 'currencyCode'),
                       ),
                     ),
-                  if (payslips.isNotEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 6),
-                      child: Text(
-                        'Payslip PDF downloads are not available in the mobile app yet.',
-                        style: TextStyle(color: Color(0xFF667085)),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        onPressed: _downloadingPayslipId != null
+                            ? null
+                            : () => _downloadPayslip(slip),
+                        icon: _downloadingPayslipId == _string(slip, 'id')
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.picture_as_pdf_outlined),
+                        label: Text(
+                          _downloadingPayslipId == _string(slip, 'id')
+                              ? 'Preparing PDF…'
+                              : 'Share PDF',
+                        ),
                       ),
                     ),
+                    const SizedBox(height: 8),
+                  ],
                 ],
                 if (run['journalEntryId'] != null)
                   const _PayrollDetailLine(

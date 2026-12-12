@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
@@ -40,8 +41,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
   int _ltvTop = 20;
   dynamic _report;
   List<Map<String, dynamic>> _savedReports = [];
+  String _exportFormat = 'csv';
   bool _loading = true;
   bool _saving = false;
+  bool _exporting = false;
   String? _error;
   String? _notice;
 
@@ -283,6 +286,63 @@ class _ReportsScreenState extends State<ReportsScreen> {
     _runReport();
   }
 
+  Future<void> _exportReport() async {
+    final option = _selectedOption;
+    if (_exporting) return;
+    if (option.$4 && widget.venueId == null) {
+      setState(
+        () => _error = 'Select a venue before exporting this property report.',
+      );
+      return;
+    }
+    setState(() {
+      _exporting = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      final query = <String, String>{'format': _exportFormat};
+      if (option.$4 && widget.venueId != null) {
+        query['venueId'] = widget.venueId!;
+      }
+      if (option.$1 != 'customers' &&
+          option.$1 != 'ltv' &&
+          option.$1 != 'stock' &&
+          option.$1 != 'valuation') {
+        query['from'] = _from;
+        query['to'] = _to;
+      }
+      if (option.$1 == 'kitchen') query['slaMinutes'] = '$_slaMinutes';
+      if (option.$1 == 'ltv') query['top'] = '$_ltvTop';
+      final bytes = await hospitalityApi.getBytes(
+        'reports/${option.$3}/export',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+        query: query,
+      );
+      final mime = switch (_exportFormat) {
+        'pdf' => 'application/pdf',
+        'xlsx' =>
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        _ => 'text/csv',
+      };
+      final file = XFile.fromData(
+        bytes,
+        name: '${option.$3}.$_exportFormat',
+        mimeType: mime,
+      );
+      await SharePlus.instance.share(
+        ShareParams(files: [file], subject: '${option.$2} export'),
+      );
+      if (!mounted) return;
+      setState(() => _notice = '${option.$2} export is ready.');
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Could not export report: $error');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   Future<void> _selectDate({required bool from}) async {
     final current = DateTime.tryParse(from ? _from : _to) ?? DateTime.now();
     final selected = await showDatePicker(
@@ -390,6 +450,43 @@ class _ReportsScreenState extends State<ReportsScreen> {
             onPressed: _loading ? null : _runReport,
             icon: const Icon(Icons.play_arrow_outlined),
             label: const Text('Run report'),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  initialValue: _exportFormat,
+                  decoration: const InputDecoration(labelText: 'Export format'),
+                  items: const [
+                    DropdownMenuItem(value: 'csv', child: Text('CSV')),
+                    DropdownMenuItem(value: 'xlsx', child: Text('Excel')),
+                    DropdownMenuItem(value: 'pdf', child: Text('PDF')),
+                  ],
+                  onChanged: _exporting
+                      ? null
+                      : (value) {
+                          if (value != null) {
+                            setState(() => _exportFormat = value);
+                          }
+                        },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _loading || _exporting ? null : _exportReport,
+                  icon: _exporting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.share_outlined),
+                  label: Text(_exporting ? 'Preparing…' : 'Export'),
+                ),
+              ),
+            ],
           ),
           if (_error != null) _ReportBanner(message: _error!, error: true),
           if (_notice != null) _ReportBanner(message: _notice!, error: false),

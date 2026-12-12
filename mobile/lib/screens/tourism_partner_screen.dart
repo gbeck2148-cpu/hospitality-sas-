@@ -182,10 +182,24 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
   Future<void> _uploadTravelers(Map<String, dynamic> booking) async {
     final bookingId = _string(booking, 'id');
     if (bookingId == null || _saving) return;
-    final countController = TextEditingController(text: '1');
-    final firstNameController = TextEditingController();
-    final lastNameController = TextEditingController();
-    final passportController = TextEditingController();
+    final travelerCount =
+        (booking['travelerCount'] is num
+                ? (booking['travelerCount'] as num).toInt()
+                : int.tryParse('${booking['travelerCount'] ?? ''}') ?? 1)
+            .clamp(1, 50)
+            .toInt();
+    final firstNameControllers = List.generate(
+      travelerCount,
+      (_) => TextEditingController(),
+    );
+    final lastNameControllers = List.generate(
+      travelerCount,
+      (_) => TextEditingController(),
+    );
+    final passportControllers = List.generate(
+      travelerCount,
+      (_) => TextEditingController(),
+    );
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -194,28 +208,38 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
-                controller: countController,
-                enabled: false,
-                decoration: const InputDecoration(labelText: 'Traveler count'),
+              Text(
+                '$travelerCount traveler${travelerCount == 1 ? '' : 's'} in this booking',
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: firstNameController,
-                decoration: const InputDecoration(labelText: 'First name'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: lastNameController,
-                decoration: const InputDecoration(labelText: 'Last name'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: passportController,
-                decoration: const InputDecoration(
-                  labelText: 'Passport / ID number',
+              for (var index = 0; index < travelerCount; index++) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Traveler ${index + 1}',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                 ),
-              ),
+                const SizedBox(height: 6),
+                TextField(
+                  controller: firstNameControllers[index],
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'First name'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: lastNameControllers[index],
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Last name'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: passportControllers[index],
+                  decoration: const InputDecoration(
+                    labelText: 'Passport / ID number (optional)',
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -231,14 +255,35 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
         ],
       ),
     );
-    final firstName = firstNameController.text.trim();
-    final lastName = lastNameController.text.trim();
-    final passport = passportController.text.trim();
-    countController.dispose();
-    firstNameController.dispose();
-    lastNameController.dispose();
-    passportController.dispose();
-    if (result != true || firstName.isEmpty || lastName.isEmpty) return;
+    final travelers = <Map<String, dynamic>>[];
+    for (var index = 0; index < travelerCount; index++) {
+      final firstName = firstNameControllers[index].text.trim();
+      final lastName = lastNameControllers[index].text.trim();
+      final passport = passportControllers[index].text.trim();
+      travelers.add({
+        'firstName': firstName,
+        'lastName': lastName,
+        'passportNumber': passport.isEmpty ? null : passport,
+      });
+    }
+    for (final controller in [
+      ...firstNameControllers,
+      ...lastNameControllers,
+      ...passportControllers,
+    ]) {
+      controller.dispose();
+    }
+    if (result != true) return;
+    if (travelers.any(
+      (traveler) =>
+          (traveler['firstName'] as String).isEmpty ||
+          (traveler['lastName'] as String).isEmpty,
+    )) {
+      setState(
+        () => _error = 'Enter a first name and last name for every traveler.',
+      );
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -248,13 +293,7 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
         'tourism-partner/bookings/$bookingId/travelers',
         principal: ApiPrincipal.tenant,
         tenant: widget.session.tenant,
-        body: [
-          {
-            'firstName': firstName,
-            'lastName': lastName,
-            'passportNumber': passport.isEmpty ? null : passport,
-          },
-        ],
+        body: travelers,
       );
       await _load();
       if (mounted) {

@@ -30,6 +30,10 @@ simulator development only.
 
 ## Current coverage
 
+- A shared Material 3 theme keeps buttons, fields, status feedback, dialogs,
+  and bottom sheets consistent across the mobile workspaces. Tenant and
+  customer navigation uses a bottom bar on phones and an adaptive rail on
+  expanded layouts.
 - Tenant sign-in, MFA challenge, venue selection, overview, and mobile
   workspaces corresponding to the tenant web navigation: service, people,
   catalog and stock, business, guest services, and administration. Lists load
@@ -60,7 +64,8 @@ simulator development only.
   payslip summaries, draft deletion/voiding, and overtime-rule review and
   owner-only editing. Finalization and salary payout still require approved
   automation proposals; payroll beneficiaries, filings, compliance workflows,
-  and payslip PDF downloads are not yet available on mobile.
+  and approved proposal management require the Automations workspace. Issued
+  payslip PDFs can be shared from the payroll run detail sheet.
 - Finance currently supports Journal ledger, Chart of accounts, Accounting
   periods, FX & settings, and Trial balance: balanced journal drafts with separate-user proposal approval and
   proposal-gated posting; property-scoped accounts with parent and activation
@@ -80,8 +85,7 @@ simulator development only.
 - Tax rates support venue-scoped decimal-to-percentage display, create/update,
   and deactivation.
 - Reports supports operational report selection, date/property scope, saved-report
-  CRUD, and loading current report payloads. Report file downloads are not yet
-  available in the mobile client.
+  CRUD, loading current report payloads, and sharing CSV, XLSX, or PDF exports.
 - Audit log supports owner/manager/auditor access, tenant-scoped filtering,
   pagination, operation/table summaries, and before/after JSON details.
 - Integrations supports owner-only API keys, webhook create/delete,

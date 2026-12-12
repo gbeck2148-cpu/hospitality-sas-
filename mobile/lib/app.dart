@@ -42,6 +42,8 @@ import 'screens/payments_screen.dart';
 import 'screens/crm_screen.dart';
 import 'screens/fleet_screen.dart';
 import 'data/tenant_workflows.dart';
+import 'ui/mobile_navigation_scaffold.dart';
+import 'ui/mobile_theme.dart';
 
 class HospitalityMobileApp extends StatefulWidget {
   const HospitalityMobileApp({super.key});
@@ -155,87 +157,8 @@ class _HospitalityMobileAppState extends State<HospitalityMobileApp> {
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       themeMode: themeMode,
-      theme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: ground,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: indigo,
-          primary: indigo,
-          secondary: teal,
-          surface: Colors.white,
-          error: const Color(0xFFB42318),
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: enamel,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          centerTitle: false,
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: Colors.white,
-          indicatorColor: const Color(0xFFEDF1FF),
-          labelTextStyle: WidgetStateProperty.resolveWith(
-            (states) => TextStyle(
-              color: states.contains(WidgetState.selected) ? indigo : ink,
-              fontSize: 11,
-              fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w700
-                  : FontWeight.w500,
-            ),
-          ),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 13,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: line),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: line),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: indigo, width: 1.5),
-          ),
-        ),
-        cardTheme: CardThemeData(
-          color: Colors.white,
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: const BorderSide(color: line),
-          ),
-        ),
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFF111827),
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: indigo,
-          brightness: Brightness.dark,
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF142B43),
-          foregroundColor: Colors.white,
-          elevation: 0,
-        ),
-        cardTheme: CardThemeData(
-          color: const Color(0xFF1E2937),
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-            side: const BorderSide(color: Color(0xFF334155)),
-          ),
-        ),
-      ),
+      theme: buildMobileTheme(),
+      darkTheme: buildMobileDarkTheme(),
       builder: (context, child) => _ConnectivityBanner(child: child),
       home: const WelcomeScreen(),
     ),
@@ -791,7 +714,23 @@ class _TenantShellState extends State<TenantShell> {
       CrmScreen(session: widget.session, venueId: _venueId, initialTab: 0),
       TenantMoreTab(session: widget.session, onSignOut: _signOut),
     ];
-    return Scaffold(
+    return MobileNavigationScaffold(
+      selectedIndex: _tab,
+      onDestinationSelected: (index) => setState(() => _tab = index),
+      body: IndexedStack(index: _tab, children: pages),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.home_outlined),
+          selectedIcon: Icon(Icons.home),
+          label: 'Home',
+        ),
+        NavigationDestination(icon: Icon(Icons.work_outline), label: 'Work'),
+        NavigationDestination(
+          icon: Icon(Icons.people_outline),
+          label: 'Customers',
+        ),
+        NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
+      ],
       appBar: AppBar(
         toolbarHeight: 82,
         title: Column(
@@ -850,24 +789,6 @@ class _TenantShellState extends State<TenantShell> {
             onPressed: _loadVenues,
             icon: const Icon(Icons.sync),
           ),
-        ],
-      ),
-      body: IndexedStack(index: _tab, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Home',
-          ),
-          NavigationDestination(icon: Icon(Icons.work_outline), label: 'Work'),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline),
-            label: 'Customers',
-          ),
-          NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
         ],
       ),
     );
@@ -3358,7 +3279,28 @@ class _CustomerShellState extends State<CustomerShell> {
         onSignOut: _signOut,
       ),
     ];
-    return Scaffold(
+    return MobileNavigationScaffold(
+      selectedIndex: _tab,
+      onDestinationSelected: (index) => setState(() => _tab = index),
+      body: IndexedStack(index: _tab, children: pages),
+      destinations: const [
+        NavigationDestination(
+          icon: Icon(Icons.restaurant_menu),
+          label: 'Explore',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.receipt_long_outlined),
+          label: 'Orders',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.event_outlined),
+          label: 'Reservations',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline),
+          label: 'Account',
+        ),
+      ],
       appBar: AppBar(
         title: const Text('HospitalityOS'),
         leading: IconButton(
@@ -3378,29 +3320,6 @@ class _CustomerShellState extends State<CustomerShell> {
               _tab = 0;
             }),
             icon: const Icon(Icons.storefront_outlined),
-          ),
-        ],
-      ),
-      body: IndexedStack(index: _tab, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (index) => setState(() => _tab = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.restaurant_menu),
-            label: 'Explore',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            label: 'Orders',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.event_outlined),
-            label: 'Reservations',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Account',
           ),
         ],
       ),
