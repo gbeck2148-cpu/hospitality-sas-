@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class CrmScreen extends StatefulWidget {
   const CrmScreen({
@@ -52,7 +53,7 @@ class _CrmScreenState extends State<CrmScreen> {
       String? venueId = _venueId;
       if (venueId == null ||
           !venues.any((venue) => _text(venue, 'id') == venueId)) {
-        venueId = venues.isEmpty ? null : _text(venues.first, 'id');
+        venueId = venues.length == 1 ? _text(venues.single, 'id') : null;
       }
       if (venueId == null) {
         setState(() {
@@ -213,7 +214,7 @@ class _CrmScreenState extends State<CrmScreen> {
     final name = TextEditingController();
     final subject = TextEditingController();
     final body = TextEditingController();
-    String channel = 'email';
+    String? channel;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -225,6 +226,7 @@ class _CrmScreenState extends State<CrmScreen> {
               children: [
                 TextField(
                   controller: name,
+                  onChanged: (_) => setDialogState(() {}),
                   decoration: const InputDecoration(labelText: 'Name'),
                 ),
                 DropdownButtonFormField<String>(
@@ -234,8 +236,7 @@ class _CrmScreenState extends State<CrmScreen> {
                     DropdownMenuItem(value: 'email', child: Text('Email')),
                     DropdownMenuItem(value: 'sms', child: Text('SMS')),
                   ],
-                  onChanged: (value) =>
-                      setDialogState(() => channel = value ?? 'email'),
+                  onChanged: (value) => setDialogState(() => channel = value),
                 ),
                 TextField(
                   controller: subject,
@@ -244,6 +245,7 @@ class _CrmScreenState extends State<CrmScreen> {
                 TextField(
                   controller: body,
                   maxLines: 4,
+                  onChanged: (_) => setDialogState(() {}),
                   decoration: const InputDecoration(labelText: 'Message'),
                 ),
               ],
@@ -255,7 +257,12 @@ class _CrmScreenState extends State<CrmScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed:
+                  name.text.trim().isEmpty ||
+                      body.text.trim().isEmpty ||
+                      channel == null
+                  ? null
+                  : () => Navigator.pop(context, true),
               child: const Text('Queue'),
             ),
           ],
@@ -268,7 +275,13 @@ class _CrmScreenState extends State<CrmScreen> {
     for (final controller in [name, subject, body]) {
       controller.dispose();
     }
-    if (confirmed != true || nameValue.isEmpty || bodyValue.isEmpty) return;
+    final selectedChannel = channel;
+    if (confirmed != true ||
+        nameValue.isEmpty ||
+        bodyValue.isEmpty ||
+        selectedChannel == null) {
+      return;
+    }
     await _run(
       () => hospitalityApi.postJson(
         'customer-communications/campaigns',
@@ -276,7 +289,7 @@ class _CrmScreenState extends State<CrmScreen> {
         tenant: widget.session.tenant,
         body: {
           'name': nameValue,
-          'channel': channel,
+          'channel': selectedChannel,
           'subject': subjectValue.isEmpty ? null : subjectValue,
           'body': bodyValue,
         },
@@ -290,40 +303,63 @@ class _CrmScreenState extends State<CrmScreen> {
     final amount = TextEditingController();
     final purchaser = TextEditingController();
     final recipient = TextEditingController();
+    String? paymentMethod;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Issue gift card'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amount,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Issue gift card'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: amount,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                onChanged: (_) => setDialogState(() {}),
+                decoration: const InputDecoration(labelText: 'Amount'),
               ),
-              decoration: const InputDecoration(labelText: 'Amount'),
+              TextField(
+                controller: purchaser,
+                decoration: const InputDecoration(labelText: 'Purchaser name'),
+              ),
+              TextField(
+                controller: recipient,
+                decoration: const InputDecoration(labelText: 'Recipient name'),
+              ),
+              DropdownButtonFormField<String>(
+                initialValue: paymentMethod,
+                decoration: const InputDecoration(
+                  labelText: 'Payment received by',
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'cash', child: Text('Cash')),
+                  DropdownMenuItem(
+                    value: 'bank_transfer',
+                    child: Text('Verified bank transfer'),
+                  ),
+                ],
+                onChanged: (value) =>
+                    setDialogState(() => paymentMethod = value),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
             ),
-            TextField(
-              controller: purchaser,
-              decoration: const InputDecoration(labelText: 'Purchaser name'),
-            ),
-            TextField(
-              controller: recipient,
-              decoration: const InputDecoration(labelText: 'Recipient name'),
+            FilledButton(
+              onPressed:
+                  double.tryParse(amount.text.trim()) == null ||
+                      paymentMethod == null
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: const Text('Issue'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Issue'),
-          ),
-        ],
       ),
     );
     final value = double.tryParse(amount.text.trim());
@@ -332,7 +368,15 @@ class _CrmScreenState extends State<CrmScreen> {
     amount.dispose();
     purchaser.dispose();
     recipient.dispose();
-    if (confirmed != true || value == null || value <= 0) return;
+    if (confirmed != true) return;
+    if (value == null || !value.isFinite || value <= 0) {
+      setState(() => _error = 'Enter a positive gift-card amount.');
+      return;
+    }
+    if (paymentMethod == null) {
+      setState(() => _error = 'Choose how the gift-card payment was received.');
+      return;
+    }
     await _run(
       () => hospitalityApi.postJson(
         'gift-cards',
@@ -343,7 +387,7 @@ class _CrmScreenState extends State<CrmScreen> {
           'amount': value,
           'purchaserName': purchaserValue.isEmpty ? null : purchaserValue,
           'recipientName': recipientValue.isEmpty ? null : recipientValue,
-          'paymentMethod': 'cash',
+          'paymentMethod': paymentMethod,
         },
       ),
       'Gift card issued.',
@@ -355,7 +399,7 @@ class _CrmScreenState extends State<CrmScreen> {
     final code = TextEditingController();
     final description = TextEditingController();
     final discount = TextEditingController();
-    String discountType = 'Percent';
+    String? discountType;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -376,7 +420,7 @@ class _CrmScreenState extends State<CrmScreen> {
                   DropdownMenuItem(value: 'Fixed', child: Text('Fixed amount')),
                 ],
                 onChanged: (value) =>
-                    setDialogState(() => discountType = value ?? 'Percent'),
+                    setDialogState(() => discountType = value),
               ),
               TextField(
                 controller: discount,
@@ -397,7 +441,9 @@ class _CrmScreenState extends State<CrmScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: discountType == null
+                  ? null
+                  : () => Navigator.pop(context, true),
               child: const Text('Create'),
             ),
           ],
@@ -410,10 +456,12 @@ class _CrmScreenState extends State<CrmScreen> {
     code.dispose();
     description.dispose();
     discount.dispose();
+    final selectedDiscountType = discountType;
     if (confirmed != true ||
         codeValue.isEmpty ||
         discountValue == null ||
-        discountValue <= 0) {
+        discountValue <= 0 ||
+        selectedDiscountType == null) {
       return;
     }
     await _run(
@@ -425,7 +473,7 @@ class _CrmScreenState extends State<CrmScreen> {
           'venueId': _venueId,
           'code': codeValue,
           'description': descriptionValue.isEmpty ? null : descriptionValue,
-          'discountType': discountType,
+          'discountType': selectedDiscountType,
           'discountValue': discountValue,
         },
       ),
@@ -465,7 +513,12 @@ class _CrmScreenState extends State<CrmScreen> {
           : Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                  padding: const EdgeInsets.fromLTRB(
+                    MobileSpacing.fieldInset,
+                    MobileSpacing.sm,
+                    MobileSpacing.fieldInset,
+                    0,
+                  ),
                   child: DropdownButtonFormField<String>(
                     initialValue: _venueId,
                     decoration: const InputDecoration(labelText: 'Property'),
@@ -535,7 +588,7 @@ class _CrmScreenState extends State<CrmScreen> {
         Center(child: Text(empty))
       else
         ListView(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(MobileSpacing.fieldInset),
           children: [
             for (final record in records) ...[
               Card(
@@ -550,7 +603,7 @@ class _CrmScreenState extends State<CrmScreen> {
                   subtitle: Text(_recordSubtitle(record)),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
             ],
           ],
         ),
@@ -602,14 +655,18 @@ class _CrmError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
         ],
       ),

@@ -3,6 +3,8 @@ import 'package:image_picker/image_picker.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class StorefrontRegistrationsScreen extends StatefulWidget {
   const StorefrontRegistrationsScreen({super.key, required this.session});
@@ -161,14 +163,19 @@ class _StorefrontRegistrationsScreenState
     body: Column(
       children: [
         SizedBox(
-          height: 54,
+          height: MobileLayout.signupFilterRailHeight,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: MobileSpacing.sm,
+              vertical: MobileSpacing.xxsPlus,
+            ),
             children: [
               for (final status in _statuses)
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: MobileSpacing.xxs,
+                  ),
                   child: ChoiceChip(
                     label: Text(_labels[status]!),
                     selected: _status == status,
@@ -193,9 +200,10 @@ class _StorefrontRegistrationsScreenState
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView.separated(
-                    padding: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
                     itemCount: _registrations.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: MobileSpacing.xs),
                     itemBuilder: (context, index) {
                       final registration = _registrations[index];
                       final id = _text(registration, ['id']);
@@ -215,10 +223,10 @@ class _StorefrontRegistrationsScreenState
                             '$status · ${_text(registration, ['email']) ?? 'No email'}',
                           ),
                           childrenPadding: const EdgeInsets.fromLTRB(
-                            16,
+                            MobileSpacing.md,
                             0,
-                            16,
-                            14,
+                            MobileSpacing.md,
+                            MobileSpacing.fieldInset,
                           ),
                           children: [
                             for (final field in registration.entries)
@@ -231,7 +239,7 @@ class _StorefrontRegistrationsScreenState
                                 ),
                             if (status == 'PendingApproval' && id != null)
                               Wrap(
-                                spacing: 8,
+                                spacing: MobileSpacing.xs,
                                 children: [
                                   OutlinedButton(
                                     onPressed: _busyId == id
@@ -371,7 +379,7 @@ class _StorefrontDashboardScreenState extends State<StorefrontDashboardScreen> {
           : RefreshIndicator(
               onRefresh: _load,
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(MobileSpacing.md),
                 children: [
                   Text(
                     'Subscriber overview',
@@ -380,7 +388,7 @@ class _StorefrontDashboardScreenState extends State<StorefrontDashboardScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: MobileSpacing.sm),
                   _StorefrontMetricGrid(
                     metrics: [
                       ('Customer accounts', _accounts.length),
@@ -389,27 +397,29 @@ class _StorefrontDashboardScreenState extends State<StorefrontDashboardScreen> {
                       ('Team accounts', teams),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: MobileSpacing.lg),
                   Text(
                     'Signups · last 7 days',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: MobileSpacing.buttonVertical),
                   _SignupActivityChart(activity: _signupActivity),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: MobileSpacing.lg),
                   Text(
                     'Recent subscribers',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   SizedBox(
-                    height: 48,
+                    height: MobileTouchTarget.minimum,
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       children: [
                         for (final filter in _filters)
                           Padding(
-                            padding: const EdgeInsets.only(right: 8),
+                            padding: const EdgeInsets.only(
+                              right: MobileSpacing.xs,
+                            ),
                             child: ChoiceChip(
                               label: Text(filter),
                               selected: _filter == filter,
@@ -456,15 +466,15 @@ class _StorefrontMetricGrid extends StatelessWidget {
     builder: (context, constraints) {
       final width = (constraints.maxWidth - 10) / 2;
       return Wrap(
-        spacing: 10,
-        runSpacing: 10,
+        spacing: MobileSpacing.buttonVertical,
+        runSpacing: MobileSpacing.buttonVertical,
         children: [
           for (final (label, value) in metrics)
             SizedBox(
               width: width,
               child: Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(MobileSpacing.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -472,7 +482,7 @@ class _StorefrontMetricGrid extends StatelessWidget {
                         label,
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: MobileSpacing.dense),
                       Text(
                         '$value',
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -503,14 +513,16 @@ class _SignupActivityChart extends StatelessWidget {
       (largest, day) => day.$2 > largest ? day.$2 : largest,
     );
     return SizedBox(
-      height: 128,
+      height: MobileLayout.signupActivityChartHeight,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           for (final (label, count) in activity)
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: MobileSpacing.tight,
+                ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -518,15 +530,17 @@ class _SignupActivityChart extends StatelessWidget {
                       '$count',
                       style: Theme.of(context).textTheme.labelSmall,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: MobileSpacing.xxs),
                     Container(
                       height: maximum == 0 ? 4 : 58 * count / maximum,
                       decoration: BoxDecoration(
                         color: Theme.of(context).colorScheme.primary,
-                        borderRadius: BorderRadius.circular(4),
+                        borderRadius: BorderRadius.circular(
+                          MobileRadius.compact,
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: MobileSpacing.xxsPlus),
                     Text(label, style: Theme.of(context).textTheme.labelSmall),
                   ],
                 ),
@@ -713,7 +727,7 @@ class _StorefrontOperationsScreenState
         : RefreshIndicator(
             onRefresh: _loadAccounts,
             child: ListView(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 Text(
                   'Customer accounts · ${_accounts.length}',
@@ -722,7 +736,7 @@ class _StorefrontOperationsScreenState
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: _text(_selected, ['id']),
                   isExpanded: true,
@@ -747,14 +761,14 @@ class _StorefrontOperationsScreenState
                   },
                 ),
                 if (_selected != null) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: MobileSpacing.buttonVertical),
                   _AccountSummary(account: _selected!),
                   if (_teamSummary != null) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: MobileSpacing.fieldInset),
                     _TeamSummarySection(summary: _teamSummary!),
                   ],
                   for (final section in _data.entries) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: MobileSpacing.fieldInset),
                     _RecordsSection(
                       title: section.key,
                       records: section.value,
@@ -774,12 +788,12 @@ class _StorefrontOperationsScreenState
                     ),
                   if (_loadingDetails)
                     const Padding(
-                      padding: EdgeInsets.all(18),
+                      padding: EdgeInsets.all(MobileSpacing.sectionTop),
                       child: Center(child: CircularProgressIndicator()),
                     ),
                 ] else
                   const Padding(
-                    padding: EdgeInsets.only(top: 24),
+                    padding: EdgeInsets.only(top: MobileSpacing.xl),
                     child: _StorefrontEmpty(
                       message:
                           'Select an account to load its orders and team operations.',
@@ -799,7 +813,7 @@ class _TeamSummarySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -810,14 +824,14 @@ class _TeamSummarySection extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           for (final field in summary.entries)
             if (field.value != null &&
                 field.value is! Map &&
                 field.value is! List)
               _KeyValueLine(label: field.key, value: field.value.toString()),
           if (summary['recentLedger'] is List) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
             Text(
               'Recent ledger activity',
               style: Theme.of(context).textTheme.titleSmall,
@@ -1476,16 +1490,16 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
     final uri = _imagePreviewUri(value);
     if (uri == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: MobileSpacing.xs),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(MobileRadius.compactLarge),
         child: Image.network(
           uri.toString(),
           height: height,
           width: double.infinity,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) => const SizedBox(
-            height: 56,
+            height: MobileLayout.imagePreviewErrorHeight,
             child: Center(child: Text('Image preview could not be loaded.')),
           ),
         ),
@@ -1552,9 +1566,11 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                       : () => _uploadPageBuilderBlockImage(blockId, sectionId),
                   icon: _uploadingImages.contains(imageKey)
                       ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          width: MobileSpacing.sectionTop,
+                          height: MobileSpacing.sectionTop,
+                          child: CircularProgressIndicator(
+                            strokeWidth: MobileLayout.progressStrokeWidth,
+                          ),
                         )
                       : const Icon(Icons.upload_outlined),
                   label: Text(
@@ -1811,10 +1827,19 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
       tilePadding: EdgeInsets.zero,
       title: Text(title.isEmpty ? 'Untitled block' : title),
       subtitle: Text(type.replaceAll('-', ' ')),
-      childrenPadding: const EdgeInsets.only(left: 12, right: 4, bottom: 12),
+      childrenPadding: const EdgeInsets.only(
+        left: MobileSpacing.sm,
+        right: MobileSpacing.xxs,
+        bottom: MobileSpacing.sm,
+      ),
       children: [
         for (final field in fields)
-          Padding(padding: const EdgeInsets.only(bottom: 10), child: field),
+          Padding(
+            padding: const EdgeInsets.only(
+              bottom: MobileSpacing.buttonVertical,
+            ),
+            child: field,
+          ),
       ],
     );
   }
@@ -1842,7 +1867,10 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
       subtitle: Text(
         '${blocks.length} ${blocks.length == 1 ? 'block' : 'blocks'}',
       ),
-      childrenPadding: const EdgeInsets.only(left: 12, right: 4),
+      childrenPadding: const EdgeInsets.only(
+        left: MobileSpacing.sm,
+        right: MobileSpacing.xxs,
+      ),
       children: !expanded
           ? const []
           : [
@@ -1890,7 +1918,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                       },
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   IconButton.filledTonal(
                     tooltip: 'Add block',
                     onPressed: () => _addPageBuilderBlock(
@@ -1922,7 +1950,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
         : 18.0;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(MobileSpacing.fieldInset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1933,7 +1961,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextField(
               controller: _pageBackgroundColor,
               decoration: const InputDecoration(
@@ -1941,7 +1969,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                 helperText: 'Enter a hex color such as #f7f5f0.',
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _optionValue(theme['fontFamily'], const [
                 'sans',
@@ -1960,7 +1988,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                 }
               },
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _optionValue(theme['contentWidth'], const [
                 '960px',
@@ -1981,7 +2009,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                 }
               },
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _optionValue(theme['wallpaperPosition'], const [
                 'center',
@@ -2002,7 +2030,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                 }
               },
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _optionValue(theme['wallpaperFit'], const [
                 'cover',
@@ -2019,7 +2047,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                 }
               },
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             Text('Wallpaper overlay · ${opacity.round()}%'),
             Slider(
               value: opacity,
@@ -2030,18 +2058,18 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
               onChanged: (value) =>
                   _updatePageBuilderTheme('overlayOpacity', value.round()),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: MobileSpacing.md),
             Text(
               'Sections and blocks',
               style: Theme.of(
                 context,
               ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: MobileSpacing.xxs),
             const Text(
               'Open a section to edit its blocks, images, and customer-facing content.',
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: MobileSpacing.xxsPlus),
             for (final section in sections) _pageBuilderSectionEditor(section),
             Align(
               alignment: Alignment.centerLeft,
@@ -2070,16 +2098,19 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
         : _error != null
         ? _StorefrontError(message: _error!, onRetry: _load)
         : ListView(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(MobileSpacing.sectionTop),
             children: [
               const Text(
                 'Edit the customer-facing storefront settings for this tenant.',
-                style: TextStyle(color: Color(0xFF58657A), height: 1.45),
+                style: TextStyle(
+                  color: MobilePalette.alternateNeutralText,
+                  height: MobileTypography.readableLineHeight,
+                ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: MobileSpacing.fieldInset),
               for (final key in _editableFields)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: MobileSpacing.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -2132,17 +2163,18 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                         'bannerImageUrl',
                         'wallpaperUrl',
                       }.contains(key)) ...[
-                        const SizedBox(height: 6),
+                        const SizedBox(height: MobileSpacing.xxsPlus),
                         OutlinedButton.icon(
                           onPressed: _uploadingImages.contains(key)
                               ? null
                               : () => _uploadStorefrontImage(key),
                           icon: _uploadingImages.contains(key)
                               ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
+                                  width: MobileSpacing.sectionTop,
+                                  height: MobileSpacing.sectionTop,
                                   child: CircularProgressIndicator(
-                                    strokeWidth: 2,
+                                    strokeWidth:
+                                        MobileLayout.progressStrokeWidth,
                                   ),
                                 )
                               : const Icon(Icons.upload_outlined),
@@ -2158,7 +2190,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                   ),
                 ),
               _pageBuilderControls(),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               TextField(
                 controller: _controllers.putIfAbsent(
                   'minOrderAmount',
@@ -2223,7 +2255,7 @@ class _StorefrontSettingsScreenState extends State<StorefrontSettingsScreen> {
                 onChanged: (value) =>
                     setState(() => _settings['orderingPaused'] = value),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               FilledButton.icon(
                 onPressed: _saving ? null : _save,
                 icon: const Icon(Icons.save_outlined),
@@ -2254,7 +2286,7 @@ class _RecordsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2264,10 +2296,10 @@ class _RecordsSection extends StatelessWidget {
           ),
           if (records.isEmpty)
             const Padding(
-              padding: EdgeInsets.only(top: 8),
+              padding: EdgeInsets.only(top: MobileSpacing.xs),
               child: Text(
                 'No records returned.',
-                style: TextStyle(color: Color(0xFF667085)),
+                style: TextStyle(color: MobilePalette.mutedText),
               ),
             ),
           for (final record in records.take(12))
@@ -2325,7 +2357,7 @@ class _AccountSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2333,12 +2365,15 @@ class _AccountSummary extends StatelessWidget {
             _accountLabel(account),
             style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: MobileSpacing.dense),
           Text(
             '${_text(account, ['entityType']) ?? 'Account'} · '
             '${_text(account, ['status']) ?? 'Unknown'}\n'
             '${_text(account, ['email']) ?? 'No email'}',
-            style: const TextStyle(color: Color(0xFF58657A), height: 1.4),
+            style: const TextStyle(
+              color: MobilePalette.alternateNeutralText,
+              height: MobileTypography.bodyLineHeight,
+            ),
           ),
         ],
       ),
@@ -2353,20 +2388,12 @@ class _KeyValueLine extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 115,
-          child: Text(
-            _label(label),
-            style: const TextStyle(color: Color(0xFF667085), fontSize: 12),
-          ),
-        ),
-        Expanded(child: SelectableText(value)),
-      ],
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: _label(label),
+    value: SelectableText(value),
+    labelStyle: const TextStyle(
+      color: MobilePalette.mutedText,
+      fontSize: MobileTypography.bodySmall,
     ),
   );
 }
@@ -2379,12 +2406,16 @@ class _StorefrontEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.storefront_outlined, size: 34, color: indigo),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.storefront_outlined,
+            size: MobileIconSize.extraLarge,
+            color: indigo,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
         ],
       ),
@@ -2401,16 +2432,19 @@ class _StorefrontError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.sync_problem_outlined, color: Color(0xFFB42318)),
-          const SizedBox(height: 8),
+          const Icon(
+            Icons.sync_problem_outlined,
+            color: MobilePalette.errorText,
+          ),
+          const SizedBox(height: MobileSpacing.xs),
           const Text('Storefront data could not be loaded.'),
-          const SizedBox(height: 4),
+          const SizedBox(height: MobileSpacing.xxs),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           FilledButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
 import '../data/idempotency_key.dart';
+import '../ui/mobile_theme.dart';
 
 class PaymentsScreen extends StatefulWidget {
   const PaymentsScreen({
@@ -133,7 +134,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
   String get _payoutCurrency =>
       _text(_accountDetails, 'payoutCurrency') ??
       _text(_accountDetails, 'collectionCurrency') ??
-      'GHS';
+      '';
 
   String? _partnerCode(Map<String, dynamic> partner) =>
       _text(partner, 'paypartnerCode') ?? _text(partner, 'code');
@@ -420,6 +421,12 @@ class _PaymentsScreenState extends State<PaymentsScreen>
   }
 
   Future<void> _initiatePayout() async {
+    if (_payoutCurrency.isEmpty) {
+      _showMessage(
+        'Configure the tenant payout currency before initiating a payout.',
+      );
+      return;
+    }
     final activeBeneficiaries = _beneficiaries
         .where(
           (beneficiary) =>
@@ -439,8 +446,8 @@ class _PaymentsScreenState extends State<PaymentsScreen>
     }
     final amountController = TextEditingController();
     final narrationController = TextEditingController();
-    String? beneficiaryId = _text(activeBeneficiaries.first, 'id');
-    String? venueId = _text(_venues.first, 'id');
+    String? beneficiaryId;
+    String? venueId;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -452,6 +459,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
               children: [
                 TextField(
                   controller: amountController,
+                  onChanged: (_) => setDialogState(() {}),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
@@ -494,7 +502,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                   onChanged: (value) =>
                       setDialogState(() => beneficiaryId = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 const Text(
                   'Payouts send real money to the selected beneficiary. '
                   'Salary payments must be made through Payroll.',
@@ -508,7 +516,13 @@ class _PaymentsScreenState extends State<PaymentsScreen>
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed:
+                  double.tryParse(amountController.text.trim()) == null ||
+                      double.parse(amountController.text.trim()) <= 0 ||
+                      venueId == null ||
+                      beneficiaryId == null
+                  ? null
+                  : () => Navigator.pop(context, true),
               child: const Text('Initiate'),
             ),
           ],
@@ -599,13 +613,21 @@ class _PaymentsScreenState extends State<PaymentsScreen>
   }
 
   Future<void> _editBeneficiary([Map<String, dynamic>? beneficiary]) async {
+    if (_payoutCurrency.isEmpty) {
+      _showMessage(
+        'Configure the tenant payout currency before adding a beneficiary.',
+      );
+      return;
+    }
     final isEditing = beneficiary != null;
     final savedCategory = _text(beneficiary ?? {}, 'category') ?? '';
-    var categoryType = switch (savedCategory.toLowerCase()) {
-      'supplier' => 'supplier',
-      'delivery' => 'delivery',
-      _ => 'other',
-    };
+    String? categoryType = isEditing && savedCategory.isNotEmpty
+        ? switch (savedCategory.toLowerCase()) {
+            'supplier' => 'supplier',
+            'delivery' => 'delivery',
+            _ => 'other',
+          }
+        : null;
     final categoryController = TextEditingController(
       text: categoryType == 'other' ? savedCategory : '',
     );
@@ -616,22 +638,24 @@ class _PaymentsScreenState extends State<PaymentsScreen>
       text: _text(beneficiary ?? {}, 'accountName') ?? '',
     );
     final accountNumberController = TextEditingController();
-    var accountType = (_text(beneficiary ?? {}, 'accountType') ?? 'momo')
-        .toLowerCase();
+    String? accountType = _text(
+      beneficiary ?? {},
+      'accountType',
+    )?.toLowerCase();
     String? partnerCode = _text(beneficiary ?? {}, 'paypartnerCode');
-    List<Map<String, dynamic>> matchingPartners() => _partners
-        .where(
-          (partner) =>
-              (_text(partner, 'transType') ?? '').toLowerCase() ==
-              (accountType == 'bank' ? 'bank' : 'momo'),
-        )
-        .toList();
+    List<Map<String, dynamic>> matchingPartners() => accountType == null
+        ? []
+        : _partners
+              .where(
+                (partner) =>
+                    (_text(partner, 'transType') ?? '').toLowerCase() ==
+                    (accountType == 'bank' ? 'bank' : 'momo'),
+              )
+              .toList();
     if (!matchingPartners().any(
       (partner) => _partnerCode(partner) == partnerCode,
     )) {
-      partnerCode = matchingPartners().isEmpty
-          ? null
-          : _partnerCode(matchingPartners().first);
+      partnerCode = null;
     }
 
     final values = await showDialog<Map<String, String>>(
@@ -658,18 +682,20 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                     DropdownMenuItem(value: 'other', child: Text('Other')),
                   ],
                   onChanged: (value) => setDialogState(() {
-                    categoryType = value ?? 'other';
+                    categoryType = value;
                   }),
                 ),
                 if (categoryType == 'other')
                   TextField(
                     controller: categoryController,
+                    onChanged: (_) => setDialogState(() {}),
                     decoration: const InputDecoration(
                       labelText: 'Custom category',
                     ),
                   ),
                 TextField(
                   controller: labelController,
+                  onChanged: (_) => setDialogState(() {}),
                   decoration: const InputDecoration(labelText: 'Label'),
                 ),
                 DropdownButtonFormField<String>(
@@ -683,15 +709,8 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                     DropdownMenuItem(value: 'bank', child: Text('Bank')),
                   ],
                   onChanged: (value) => setDialogState(() {
-                    accountType = value ?? 'momo';
-                    final matching = matchingPartners();
-                    if (!matching.any(
-                      (partner) => _partnerCode(partner) == partnerCode,
-                    )) {
-                      partnerCode = matching.isEmpty
-                          ? null
-                          : _partnerCode(matching.first);
-                    }
+                    accountType = value;
+                    partnerCode = null;
                   }),
                 ),
                 DropdownButtonFormField<String>(
@@ -707,9 +726,9 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                   onChanged: (value) =>
                       setDialogState(() => partnerCode = value),
                 ),
-                if (matchingPartners().isEmpty)
+                if (accountType != null && matchingPartners().isEmpty)
                   const Padding(
-                    padding: EdgeInsets.only(top: 8),
+                    padding: EdgeInsets.only(top: MobileSpacing.xs),
                     child: Text(
                       'No providers are available for this account type. '
                       'Configure a payout provider, then try again.',
@@ -717,12 +736,14 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                   ),
                 TextField(
                   controller: accountNameController,
+                  onChanged: (_) => setDialogState(() {}),
                   decoration: const InputDecoration(
                     labelText: 'Account holder name',
                   ),
                 ),
                 TextField(
                   controller: accountNumberController,
+                  onChanged: (_) => setDialogState(() {}),
                   keyboardType: TextInputType.text,
                   decoration: InputDecoration(
                     labelText: isEditing
@@ -742,16 +763,27 @@ class _PaymentsScreenState extends State<PaymentsScreen>
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, {
-                'category': categoryType == 'other'
-                    ? categoryController.text.trim()
-                    : categoryType,
-                'label': labelController.text.trim(),
-                'accountType': accountType,
-                'partnerCode': partnerCode ?? '',
-                'accountName': accountNameController.text.trim(),
-                'accountNumber': accountNumberController.text.trim(),
-              }),
+              onPressed:
+                  categoryType == null ||
+                      (categoryType == 'other' &&
+                          categoryController.text.trim().isEmpty) ||
+                      labelController.text.trim().isEmpty ||
+                      accountType == null ||
+                      partnerCode == null ||
+                      accountNameController.text.trim().isEmpty ||
+                      (!isEditing &&
+                          accountNumberController.text.trim().isEmpty)
+                  ? null
+                  : () => Navigator.pop(context, {
+                      'category': categoryType == 'other'
+                          ? categoryController.text.trim()
+                          : categoryType,
+                      'label': labelController.text.trim(),
+                      'accountType': accountType!,
+                      'partnerCode': partnerCode!,
+                      'accountName': accountNameController.text.trim(),
+                      'accountNumber': accountNumberController.text.trim(),
+                    }),
               child: Text(isEditing ? 'Save changes' : 'Add beneficiary'),
             ),
           ],
@@ -858,7 +890,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
         )
         .toList();
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         Align(
           alignment: Alignment.centerRight,
@@ -868,7 +900,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
             label: const Text('Add beneficiary'),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         if (editableBeneficiaries.isEmpty)
           const _PaymentEmpty(
             'No payout beneficiaries yet. Add one to enable payouts.',
@@ -908,7 +940,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
           ],
       ],
     );
@@ -928,7 +960,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
         ? savedId
         : null;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: MobileSpacing.sm),
       child: DropdownButtonFormField<String>(
         initialValue: selectedId,
         isExpanded: true,
@@ -1057,12 +1089,12 @@ class _PaymentsScreenState extends State<PaymentsScreen>
   }
 
   Widget _accountingTab() => ListView(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       const Text(
         'Use active tenant-wide chart accounts. Saving these mappings also reconciles completed payment journals.',
       ),
-      const SizedBox(height: 18),
+      const SizedBox(height: MobileSpacing.sectionTop),
       Text(
         'Payment accounting',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -1070,10 +1102,10 @@ class _PaymentsScreenState extends State<PaymentsScreen>
           fontWeight: FontWeight.w800,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       for (final field in _paymentMappingFields)
         _accountSelector(field, _accountingMapping),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       Text(
         'Meal bookings',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -1081,13 +1113,13 @@ class _PaymentsScreenState extends State<PaymentsScreen>
           fontWeight: FontWeight.w800,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       for (final field in _mealMappingFields)
         _accountSelector(field, _mealBookingMapping),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       Wrap(
-        spacing: 10,
-        runSpacing: 8,
+        spacing: MobileSpacing.buttonVertical,
+        runSpacing: MobileSpacing.xs,
         children: [
           FilledButton.icon(
             onPressed: _saving ? null : _saveAccountingMappings,
@@ -1160,11 +1192,11 @@ class _PaymentsScreenState extends State<PaymentsScreen>
         ? Map<String, dynamic>.from(account)
         : <String, dynamic>{};
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(MobileSpacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1177,7 +1209,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: MobileSpacing.buttonVertical),
                 if (configured) ...[
                   _detailRow(
                     'Collection balance',
@@ -1212,7 +1244,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                         ? 'Approved'
                         : 'Pending',
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: MobileSpacing.sm),
                   FilledButton.icon(
                     onPressed: _saving ? null : _syncAccount,
                     icon: const Icon(Icons.sync),
@@ -1222,7 +1254,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
                   Text(
                     _account?['message']?.toString() ??
                         'Configure a payment account before transfers or payouts.',
-                    style: const TextStyle(color: Color(0xFF667085)),
+                    style: const TextStyle(color: MobilePalette.mutedText),
                   ),
               ],
             ),
@@ -1233,14 +1265,19 @@ class _PaymentsScreenState extends State<PaymentsScreen>
   }
 
   Widget _detailRow(String label, dynamic value) => Padding(
-    padding: const EdgeInsets.only(bottom: 6),
+    padding: const EdgeInsets.only(bottom: MobileSpacing.xxsPlus),
     child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label),
-        Text(
-          value?.toString() ?? '-',
-          style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
+        Expanded(flex: 2, child: Text(label)),
+        const SizedBox(width: MobileSpacing.sm),
+        Expanded(
+          flex: 3,
+          child: Text(
+            value?.toString() ?? '-',
+            textAlign: TextAlign.end,
+            style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
+          ),
         ),
       ],
     ),
@@ -1249,7 +1286,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
   Widget _paymentsTab() {
     if (_payments.isEmpty) return const _PaymentEmpty('No payment records.');
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         for (final payment in _payments) ...[
           Card(
@@ -1285,7 +1322,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -1296,7 +1333,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
       return const _PaymentEmpty('No internal transfers.');
     }
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         for (final transfer in _transfers) ...[
           Card(
@@ -1315,7 +1352,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -1324,7 +1361,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
   Widget _payoutsTab() {
     if (_payouts.isEmpty) return const _PaymentEmpty('No payouts.');
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         for (final payout in _payouts) ...[
           Card(
@@ -1355,7 +1392,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -1366,7 +1403,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
       return const _PaymentEmpty('No settlement records.');
     }
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         for (final settlement in _settlements) ...[
           Card(
@@ -1397,7 +1434,7 @@ class _PaymentsScreenState extends State<PaymentsScreen>
               isThreeLine: true,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -1455,12 +1492,16 @@ class _PaymentEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.payments_outlined, size: 36, color: indigo),
-          const SizedBox(height: 8),
+          const Icon(
+            Icons.payments_outlined,
+            size: MobileIconSize.emptyState,
+            color: indigo,
+          ),
+          const SizedBox(height: MobileSpacing.xs),
           Text(message),
         ],
       ),
@@ -1475,14 +1516,18 @@ class _PaymentError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
         ],
       ),

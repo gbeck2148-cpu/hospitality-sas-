@@ -50,10 +50,17 @@ public sealed class EntityCreditTopUpService
         if (session is null)
             return null;
 
-        return await GetCollectionPartnersAsync(session.TenantId, ct);
+        return (await GetCollectionOptionsAsync(session.TenantId, ct)).Partners;
     }
 
     public async Task<IReadOnlyList<PaymentPartner>?> GetCollectionPartnersForTenantAsync(
+        Guid entityId, CancellationToken ct)
+    {
+        var options = await GetCollectionOptionsForTenantAsync(entityId, ct);
+        return options?.Partners;
+    }
+
+    public async Task<PaymentCollectionOptions?> GetCollectionOptionsForTenantAsync(
         Guid entityId, CancellationToken ct)
     {
         if (_tenantContext.TenantId is not Guid tenantId)
@@ -64,17 +71,21 @@ public sealed class EntityCreditTopUpService
             && entity.Status == "ACTIVE"
             && (entity.BillingMode == BillingMode.Prepaid
                 || entity.BillingMode == BillingMode.PayAsYouEat), ct);
-        return entityExists ? await GetCollectionPartnersAsync(tenantId, ct) : null;
+        return entityExists ? await GetCollectionOptionsAsync(tenantId, ct) : null;
     }
 
-    private async Task<IReadOnlyList<PaymentPartner>> GetCollectionPartnersAsync(
+    private async Task<PaymentCollectionOptions> GetCollectionOptionsAsync(
         Guid tenantId, CancellationToken ct)
     {
         var gateway = await _gatewayFactory.GetGatewayAsync(tenantId, ct);
-        var partners = await gateway.GetPartnersAsync("GH0233", forPayout: false, ct);
-        return partners.Where(partner =>
+        var partners = (await gateway.GetPartnersAsync("GH0233", forPayout: false, ct))
+            .Where(partner =>
             partner.AccountType.Equals("momo", StringComparison.OrdinalIgnoreCase)
             || partner.AccountType.Equals("card", StringComparison.OrdinalIgnoreCase)).ToList();
+        return new PaymentCollectionOptions(
+            gateway.GetType().Name.Replace("PaymentGateway", string.Empty),
+            partners,
+            gateway is PaystackPaymentGateway);
     }
 
     public async Task<IReadOnlyList<EntityCreditTopUpDto>?> ListAsync(
@@ -145,6 +156,14 @@ public sealed class EntityCreditTopUpService
         }
 
         var gateway = await _gatewayFactory.GetGatewayAsync(entity.TenantId, ct);
+        var details = request.CollectionDetails;
+        var isHostedPaystackCard = gateway is PaystackPaymentGateway
+            && string.Equals(details.Channel, "card", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(details.PartnerCode)
+            && string.IsNullOrWhiteSpace(details.AccountNumber)
+            && details.ExpiryDateMonth == 0
+            && details.ExpiryDateYear == 0
+            && string.IsNullOrWhiteSpace(details.Cvv);
         var topUp = new EntityCreditTopUpPayment
         {
             Id = Guid.NewGuid(),
@@ -161,16 +180,15 @@ public sealed class EntityCreditTopUpService
 
         PaymentIntentResult intent;
         var partner = (await gateway.GetPartnersAsync("GH0233", forPayout: false, ct))
-            .FirstOrDefault(item => item.Code == request.CollectionDetails.PartnerCode
+            .FirstOrDefault(item => item.Code == details.PartnerCode
                 && (item.AccountType.Equals("momo", StringComparison.OrdinalIgnoreCase)
                     || item.AccountType.Equals("card", StringComparison.OrdinalIgnoreCase)));
-        if (partner is null)
+        if (partner is null && !isHostedPaystackCard)
             return await FailAsync(topUp, "Choose an active card or mobile-money collection provider.", ct);
 
         var transactionId = topUp.Id.ToString("N");
         if (gateway is EganowPaymentGateway)
         {
-            var details = request.CollectionDetails;
             intent = await gateway.CreatePaymentIntentAsync(
                 topUp.Amount,
                 topUp.Currency,
@@ -184,9 +202,9 @@ public sealed class EntityCreditTopUpService
         }
         else
         {
-            var details = request.CollectionDetails with { TransactionId = transactionId };
+            var paymentDetails = details with { TransactionId = transactionId };
             intent = await gateway.CreatePaymentIntentAsync(
-                topUp.Amount, topUp.Currency, topUp.TenantId, topUp.Id, details, ct);
+                topUp.Amount, topUp.Currency, topUp.TenantId, topUp.Id, paymentDetails, ct);
         }
 
         if (!intent.Success || string.IsNullOrWhiteSpace(intent.ProviderPaymentIntentId))

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class MealBookingScreen extends StatefulWidget {
   const MealBookingScreen({super.key, required this.session});
@@ -67,8 +68,6 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
           ? preferred.first
           : previous.isNotEmpty
           ? previous.first
-          : entities.isNotEmpty
-          ? entities.first
           : null;
       setState(() {
         _entities = entities;
@@ -151,7 +150,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
     final date = await showDatePicker(
       context: context,
       initialDate: _ordersDate,
-      firstDate: DateTime(2000),
+      firstDate: MobileDateBounds.earliest(),
       lastDate: DateTime.now().add(const Duration(days: 3650)),
     );
     if (date == null || !mounted) return;
@@ -161,13 +160,13 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
 
   Future<void> _createEntity() async {
     final name = TextEditingController();
-    final creditLimit = TextEditingController(text: '0');
+    final creditLimit = TextEditingController();
     final currency = TextEditingController();
-    final cutoffHours = TextEditingController(text: '24');
-    final collectionDays = TextEditingController(text: '7');
-    var entityType = 'CORPORATE';
-    var billingMode = 'PREPAID';
-    var activeDays = _days.take(5).toSet();
+    final cutoffHours = TextEditingController();
+    final collectionDays = TextEditingController();
+    String? entityType;
+    String? billingMode;
+    final activeDays = <String>{};
     var saving = false;
     String? error;
 
@@ -177,14 +176,14 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Create contract entity'),
           content: SizedBox(
-            width: 440,
+            width: MobileLayout.dialogWidth(context),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (error != null)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.only(bottom: MobileSpacing.sm),
                       child: Text(
                         error!,
                         style: TextStyle(
@@ -197,7 +196,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                     textCapitalization: TextCapitalization.words,
                     decoration: const InputDecoration(labelText: 'Name *'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   DropdownButtonFormField<String>(
                     initialValue: entityType,
                     decoration: const InputDecoration(labelText: 'Entity type'),
@@ -215,7 +214,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                       }
                     },
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   DropdownButtonFormField<String>(
                     initialValue: billingMode,
                     decoration: const InputDecoration(
@@ -241,7 +240,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                       }
                     },
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   TextField(
                     controller: creditLimit,
                     keyboardType: const TextInputType.numberWithOptions(
@@ -251,7 +250,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                       labelText: 'Credit limit',
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   TextField(
                     controller: currency,
                     textCapitalization: TextCapitalization.characters,
@@ -262,7 +261,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                     ),
                   ),
                   if (billingMode == 'PAY_AS_YOU_EAT') ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                     TextField(
                       controller: collectionDays,
                       keyboardType: TextInputType.number,
@@ -271,7 +270,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   TextField(
                     controller: cutoffHours,
                     keyboardType: TextInputType.number,
@@ -282,12 +281,15 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                   const Align(
                     alignment: Alignment.centerLeft,
                     child: Padding(
-                      padding: EdgeInsets.only(top: 14, bottom: 4),
+                      padding: EdgeInsets.only(
+                        top: MobileSpacing.fieldInset,
+                        bottom: MobileSpacing.xxs,
+                      ),
                       child: Text('Ordering days'),
                     ),
                   ),
                   Wrap(
-                    spacing: 4,
+                    spacing: MobileSpacing.xxs,
                     children: [
                       for (final day in _days)
                         FilterChip(
@@ -325,12 +327,17 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                       final parsedCollection = int.tryParse(
                         collectionDays.text.trim(),
                       );
+                      final selectedEntityType = entityType;
+                      final selectedBillingMode = billingMode;
                       if (name.text.trim().isEmpty ||
                           activeDays.isEmpty ||
                           parsedCredit == null ||
                           parsedCredit < 0 ||
                           parsedCutoff == null ||
                           parsedCutoff < 0 ||
+                          parsedCutoff > 168 ||
+                          selectedEntityType == null ||
+                          selectedBillingMode == null ||
                           (billingMode == 'PAY_AS_YOU_EAT' &&
                               (parsedCollection == null ||
                                   parsedCollection < 1 ||
@@ -352,8 +359,8 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                           tenant: widget.session.tenant,
                           body: {
                             'name': name.text.trim(),
-                            'entityType': entityType,
-                            'billingMode': billingMode,
+                            'entityType': selectedEntityType,
+                            'billingMode': selectedBillingMode,
                             'creditLimit': parsedCredit,
                             'currency': currency.text.trim().isEmpty
                                 ? null
@@ -434,22 +441,22 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
     }
     if (_entities.isEmpty) {
       return ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(MobileSpacing.xl),
         children: [
-          const SizedBox(height: 70),
-          const Icon(Icons.restaurant_outlined, size: 40),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileLayout.compactContentHeight),
+          const Icon(Icons.restaurant_outlined, size: MobileIconSize.hero),
+          const SizedBox(height: MobileSpacing.sm),
           Text(
             'No contract entities yet',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleLarge,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           const Text(
             'Create an entity to manage meal plans, members, and contract orders.',
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: MobileSpacing.md),
           Center(
             child: FilledButton.icon(
               onPressed: _createEntity,
@@ -464,7 +471,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(MobileSpacing.md),
         children: [
           Row(
             children: [
@@ -496,7 +503,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                   },
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: MobileSpacing.xs),
               IconButton.filledTonal(
                 tooltip: 'Create contract entity',
                 onPressed: _createEntity,
@@ -505,10 +512,10 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
             ],
           ),
           if (_selectedEntity != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(MobileSpacing.fieldInset),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -516,13 +523,13 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                       _text(_selectedEntity, ['name']) ?? 'Contract entity',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: MobileSpacing.xxs),
                     Text(
                       '${_text(_selectedEntity, ['entityType']) ?? 'Entity'} · '
                       '${_text(_selectedEntity, ['billingMode']) ?? 'Billing not set'} · '
                       '${_text(_selectedEntity, ['status']) ?? 'Unknown status'}',
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: MobileSpacing.xxs),
                     Text(
                       'Credit balance: ${_money(_selectedEntity?['creditBalance'], _selectedEntity?['currency'])}'
                       '${_selectedEntity?['creditLimit'] == null ? '' : ' / ${_money(_selectedEntity?['creditLimit'], _selectedEntity?['currency'])} limit'}',
@@ -530,7 +537,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                     if (_text(_selectedEntity, ['adminName', 'adminEmail']) !=
                         null)
                       Padding(
-                        padding: const EdgeInsets.only(top: 4),
+                        padding: const EdgeInsets.only(top: MobileSpacing.xxs),
                         child: Text(
                           [
                             _text(_selectedEntity, ['adminName']),
@@ -544,11 +551,11 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           if (_loadingDashboard)
             const Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(MobileSpacing.xl),
                 child: CircularProgressIndicator(),
               ),
             )
@@ -583,12 +590,12 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: MobileSpacing.sectionTop),
             Text(
               'Recent contract orders',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             ..._asMaps(
               _dashboard!['recentOrders'],
             ).map((order) => _MealOrderCard(order: order, recent: true)),
@@ -625,7 +632,7 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
                   onRefresh: _loadOrders,
                   child: ListView(
                     children: const [
-                      SizedBox(height: 120),
+                      SizedBox(height: MobileLayout.previewContentHeight),
                       _MealBookingEmpty(
                         message: 'No contract orders for this date.',
                       ),
@@ -635,9 +642,15 @@ class _MealBookingScreenState extends State<MealBookingScreen> {
               : RefreshIndicator(
                   onRefresh: _loadOrders,
                   child: ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
+                    padding: const EdgeInsets.fromLTRB(
+                      MobileSpacing.fieldInset,
+                      0,
+                      MobileSpacing.fieldInset,
+                      MobileSpacing.sectionTop,
+                    ),
                     itemCount: _orders.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: MobileSpacing.xs),
                     itemBuilder: (context, index) =>
                         _MealOrderCard(order: _orders[index]),
                   ),
@@ -658,15 +671,15 @@ class _MealMetricGrid extends StatelessWidget {
     builder: (context, constraints) {
       final width = (constraints.maxWidth - 10) / 2;
       return Wrap(
-        spacing: 10,
-        runSpacing: 10,
+        spacing: MobileSpacing.buttonVertical,
+        runSpacing: MobileSpacing.buttonVertical,
         children: [
           for (final (label, value) in metrics)
             SizedBox(
               width: width,
               child: Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(MobileSpacing.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -674,7 +687,7 @@ class _MealMetricGrid extends StatelessWidget {
                         label,
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: MobileSpacing.dense),
                       Text(
                         value,
                         style: Theme.of(context).textTheme.titleMedium,
@@ -731,7 +744,7 @@ class _MealBookingEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.all(MobileSpacing.lg),
     child: Text(message, textAlign: TextAlign.center),
   );
 }
@@ -745,16 +758,16 @@ class _MealBookingError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(MobileSpacing.lg),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(Icons.sync_problem_outlined),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           const Text('Meal booking data could not be loaded.'),
-          const SizedBox(height: 4),
+          const SizedBox(height: MobileSpacing.xxs),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

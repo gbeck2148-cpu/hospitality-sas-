@@ -5,6 +5,7 @@ import '../data/hospitality_api.dart';
 import '../data/idempotency_key.dart';
 import '../data/inventory_stock_item.dart';
 import '../data/procurement_requisition.dart';
+import '../ui/mobile_theme.dart';
 
 class ProcurementRequisitionsScreen extends StatefulWidget {
   const ProcurementRequisitionsScreen({
@@ -287,7 +288,7 @@ class _ProcurementRequisitionsScreenState
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: const [
-                SizedBox(height: 220),
+                SizedBox(height: MobileLayout.panelHeight),
                 Center(child: CircularProgressIndicator()),
               ],
             )
@@ -297,7 +298,12 @@ class _ProcurementRequisitionsScreenState
 
   Widget _buildContent() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+    padding: const EdgeInsets.fromLTRB(
+      MobileSpacing.sectionTop,
+      MobileSpacing.sectionTop,
+      MobileSpacing.sectionTop,
+      MobileSpacing.xlPlus,
+    ),
     children: [
       Text(
         _section,
@@ -306,19 +312,19 @@ class _ProcurementRequisitionsScreenState
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 5),
+      const SizedBox(height: MobileSpacing.dense),
       Text(
         _section == 'Requisitions'
             ? 'Prepare inventory requests and send your drafts through the approval chain.'
             : 'Only the current eligible approval step can decide a request.',
         style: Theme.of(
           context,
-        ).textTheme.bodyMedium?.copyWith(color: const Color(0xFF667085)),
+        ).textTheme.bodyMedium?.copyWith(color: MobilePalette.mutedText),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       if (_error != null) ...[
         _ProcurementNotice(message: _error!, isError: true),
-        const SizedBox(height: 10),
+        const SizedBox(height: MobileSpacing.buttonVertical),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
@@ -329,7 +335,7 @@ class _ProcurementRequisitionsScreenState
         ),
       ],
       Wrap(
-        spacing: 8,
+        spacing: MobileSpacing.xs,
         children: [
           ChoiceChip(
             label: Text('Requisitions (${_requisitions.length})'),
@@ -345,7 +351,7 @@ class _ProcurementRequisitionsScreenState
           ),
         ],
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       if (_section == 'Requisitions') _buildRequisitions(),
       if (_section == 'Approvals') _buildApprovals(),
     ],
@@ -383,7 +389,7 @@ class _ProcurementRequisitionsScreenState
             label: const Text('New requisition'),
           ),
         ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       if (_requisitions.isEmpty)
         const _ProcurementNotice(
           message:
@@ -392,7 +398,7 @@ class _ProcurementRequisitionsScreenState
       else
         for (final requisition in _requisitions) ...[
           _requisitionCard(requisition),
-          const SizedBox(height: 9),
+          const SizedBox(height: MobileSpacing.xsPlus),
         ],
     ],
   );
@@ -401,7 +407,7 @@ class _ProcurementRequisitionsScreenState
     final canSubmit = requisition.canSubmit(actorId: _currentUserId);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(MobileSpacing.fieldInset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -420,15 +426,15 @@ class _ProcurementRequisitionsScreenState
                 _RequisitionStatus(status: requisition.status),
               ],
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: MobileSpacing.compact),
             Text(
               '${requisition.estimatedTotal.toStringAsFixed(2)} ${requisition.currencyCode}',
               style: const TextStyle(
-                color: Color(0xFF344054),
+                color: MobilePalette.strongText,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: MobileSpacing.xxs),
             Text(
               [
                 if (requisition.departmentCode?.isNotEmpty == true)
@@ -437,10 +443,10 @@ class _ProcurementRequisitionsScreenState
                   'Cost centre ${requisition.costCenterCode}',
                 _formatDate(requisition.createdAt),
               ].join(' · '),
-              style: const TextStyle(color: Color(0xFF667085)),
+              style: const TextStyle(color: MobilePalette.mutedText),
             ),
             if (canSubmit) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               OutlinedButton(
                 onPressed: _busy == null
                     ? () => _submitRequisition(requisition)
@@ -469,7 +475,7 @@ class _ProcurementRequisitionsScreenState
       children: [
         for (final approval in _approvals) ...[
           _approvalCard(approval),
-          const SizedBox(height: 9),
+          const SizedBox(height: MobileSpacing.xsPlus),
         ],
       ],
     );
@@ -477,7 +483,7 @@ class _ProcurementRequisitionsScreenState
 
   Widget _approvalCard(ProcurementApproval approval) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -488,21 +494,21 @@ class _ProcurementRequisitionsScreenState
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: MobileSpacing.xxsPlus),
           Text(
             'Step ${approval.approvalStep} · ${approval.approverRole}',
-            style: const TextStyle(color: Color(0xFF667085)),
+            style: const TextStyle(color: MobilePalette.mutedText),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: MobileSpacing.tight),
           Text(
             '${approval.currencyCode} ${approval.estimatedTotal.toStringAsFixed(2)}'
             '${approval.departmentCode == null ? '' : ' · ${approval.departmentCode}'}',
             style: const TextStyle(
-              color: Color(0xFF344054),
+              color: MobilePalette.strongText,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           TextField(
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
@@ -512,10 +518,10 @@ class _ProcurementRequisitionsScreenState
             onChanged: (value) =>
                 _rejectionReasons[approval.documentId] = value,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: MobileSpacing.xs,
+            runSpacing: MobileSpacing.xs,
             children: [
               FilledButton.icon(
                 onPressed: _busy == null
@@ -560,9 +566,9 @@ class _RequisitionDraft {
 class _RequisitionLineEditor {
   String? inventoryItemId;
   final description = TextEditingController();
-  final quantity = TextEditingController(text: '1');
+  final quantity = TextEditingController();
   final unit = TextEditingController();
-  final estimatedUnitCost = TextEditingController(text: '0');
+  final estimatedUnitCost = TextEditingController();
   final budgetCode = TextEditingController();
   final costCenterCode = TextEditingController();
 
@@ -599,8 +605,8 @@ class _RequisitionFormState extends State<_RequisitionForm> {
   @override
   void initState() {
     super.initState();
-    if (widget.currencies.isNotEmpty) {
-      _currencyCode = widget.currencies.first.code;
+    if (widget.currencies.length == 1) {
+      _currencyCode = widget.currencies.single.code;
     }
   }
 
@@ -700,9 +706,9 @@ class _RequisitionFormState extends State<_RequisitionForm> {
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
-        20,
-        8,
-        20,
+        MobileSpacing.lg,
+        MobileSpacing.xs,
+        MobileSpacing.lg,
         MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
       child: SingleChildScrollView(
@@ -719,7 +725,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: MobileSpacing.fieldInset),
               TextFormField(
                 controller: _title,
                 textCapitalization: TextCapitalization.sentences,
@@ -733,7 +739,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
                   return null;
                 },
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               DropdownButtonFormField<String>(
                 initialValue: _currencyCode,
                 decoration: const InputDecoration(labelText: 'Currency'),
@@ -746,19 +752,19 @@ class _RequisitionFormState extends State<_RequisitionForm> {
                 ],
                 onChanged: (value) => setState(() => _currencyCode = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
                 controller: _departmentCode,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Department'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
                 controller: _costCenterCode,
                 textCapitalization: TextCapitalization.characters,
                 decoration: const InputDecoration(labelText: 'Cost centre'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
                 controller: _notes,
                 maxLines: 2,
@@ -770,7 +776,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
                     ? 'Use 2,000 characters or fewer.'
                     : null,
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: MobileSpacing.fieldInset),
               Row(
                 children: [
                   Expanded(
@@ -787,7 +793,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
                             () => _lines.add(_RequisitionLineEditor()),
                           )
                         : null,
-                    icon: const Icon(Icons.add, size: 18),
+                    icon: const Icon(Icons.add, size: MobileIconSize.small),
                     label: const Text('Add line'),
                   ),
                 ],
@@ -795,10 +801,10 @@ class _RequisitionFormState extends State<_RequisitionForm> {
               for (var index = 0; index < _lines.length; index++)
                 _lineForm(index, _lines[index]),
               if (_error != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 _ProcurementNotice(message: _error!, isError: true),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: MobileSpacing.fieldInset),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -806,7 +812,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
                     onPressed: () => Navigator.pop(context),
                     child: const Text('Dismiss'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   FilledButton(
                     onPressed: _save,
                     child: const Text('Save draft'),
@@ -821,7 +827,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
   );
 
   Widget _lineForm(int index, _RequisitionLineEditor line) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: MobileSpacing.sm),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -855,7 +861,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
             });
           },
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextFormField(
           controller: line.description,
           textCapitalization: TextCapitalization.sentences,
@@ -867,7 +873,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
             return null;
           },
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         Row(
           children: [
             Expanded(
@@ -880,7 +886,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
                 validator: _positiveQuantity,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: MobileSpacing.xs),
             Expanded(
               child: TextFormField(
                 controller: line.unit,
@@ -889,7 +895,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         Row(
           children: [
             Expanded(
@@ -904,7 +910,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
                 validator: _nonnegativeCost,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: MobileSpacing.xs),
             Expanded(
               child: TextFormField(
                 controller: line.budgetCode,
@@ -916,7 +922,7 @@ class _RequisitionFormState extends State<_RequisitionForm> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         Row(
           children: [
             Expanded(
@@ -954,24 +960,33 @@ class _RequisitionStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground) = switch (status.toLowerCase()) {
-      'draft' => (const Color(0xFFF2F4F7), const Color(0xFF475467)),
-      'pendingapproval' => (const Color(0xFFEAF0FC), const Color(0xFF344F91)),
-      'approved' => (const Color(0xFFE7F6EE), const Color(0xFF067647)),
-      'rejected' => (const Color(0xFFFEE4E2), const Color(0xFFB42318)),
-      _ => (const Color(0xFFF2F4F7), const Color(0xFF475467)),
+      'draft' => (MobilePalette.neutralSurface, MobilePalette.neutralText),
+      'pendingapproval' => (
+        MobilePalette.strongInfoSurface,
+        MobilePalette.infoText,
+      ),
+      'approved' => (
+        MobilePalette.successContainer,
+        MobilePalette.strongSuccessText,
+      ),
+      'rejected' => (MobilePalette.errorContainer, MobilePalette.errorText),
+      _ => (MobilePalette.neutralSurface, MobilePalette.neutralText),
     };
     return DecoratedBox(
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(MobileRadius.dialog),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(
+          horizontal: MobileSpacing.buttonVertical,
+          vertical: MobileSpacing.dense,
+        ),
         child: Text(
           status,
           style: TextStyle(
             color: foreground,
-            fontSize: 12,
+            fontSize: MobileTypography.bodySmall,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -990,12 +1005,12 @@ class _ProcurementNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = isError
         ? Theme.of(context).colorScheme.error
-        : const Color(0xFF667085);
+        : MobilePalette.mutedText;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(MobileRadius.compactLarge),
         border: Border.all(color: color.withValues(alpha: 0.22)),
       ),
       child: Row(
@@ -1004,11 +1019,17 @@ class _ProcurementNotice extends StatelessWidget {
           Icon(
             isError ? Icons.error_outline : Icons.info_outline,
             color: color,
-            size: 20,
+            size: MobileIconSize.medium,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: MobileSpacing.buttonVertical),
           Expanded(
-            child: Text(message, style: TextStyle(color: color, height: 1.4)),
+            child: Text(
+              message,
+              style: TextStyle(
+                color: color,
+                height: MobileTypography.bodyLineHeight,
+              ),
+            ),
           ),
         ],
       ),

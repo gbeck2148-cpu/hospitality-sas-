@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class SecurityScreen extends StatefulWidget {
   const SecurityScreen({super.key, required this.session});
@@ -346,25 +347,29 @@ class _SecurityScreenState extends State<SecurityScreen> {
               onRefresh: _load,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(MobileSpacing.fieldInset),
                 children: [
                   if (_error != null)
                     Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(12),
+                      margin: const EdgeInsets.only(bottom: MobileSpacing.sm),
+                      padding: const EdgeInsets.all(MobileSpacing.sm),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF1F0),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFF2B8B5)),
+                        color: MobilePalette.errorSurface,
+                        borderRadius: BorderRadius.circular(
+                          MobileRadius.control,
+                        ),
+                        border: Border.all(
+                          color: MobilePalette.errorSurfaceBorder,
+                        ),
                       ),
                       child: Text(
                         _error!,
-                        style: const TextStyle(color: Color(0xFFB42318)),
+                        style: const TextStyle(color: MobilePalette.errorText),
                       ),
                     ),
                   Card(
                     child: Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -375,23 +380,27 @@ class _SecurityScreenState extends State<SecurityScreen> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: MobileSpacing.xxs),
                           Text(
                             enabled
                                 ? 'Enabled · ${remainingBackupCodes ?? 0} backup codes left'
                                 : 'Not enabled',
-                            style: const TextStyle(color: Color(0xFF667085)),
+                            style: const TextStyle(
+                              color: MobilePalette.mutedText,
+                            ),
                           ),
                           if (_backupCodes.isNotEmpty) ...[
-                            const SizedBox(height: 10),
+                            const SizedBox(
+                              height: MobileSpacing.buttonVertical,
+                            ),
                             const Text(
                               'Save these backup codes now.',
                               style: TextStyle(
-                                color: Color(0xFF9A6700),
+                                color: MobilePalette.warningText,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: MobileSpacing.xxsPlus),
                             for (final code in _backupCodes)
                               SelectableText(
                                 code,
@@ -399,16 +408,20 @@ class _SecurityScreenState extends State<SecurityScreen> {
                               ),
                           ],
                           if (_provisioningSecret != null) ...[
-                            const SizedBox(height: 10),
+                            const SizedBox(
+                              height: MobileSpacing.buttonVertical,
+                            ),
                             QrImageView(
                               data: _provisioningUri!,
-                              size: 190,
+                              size: MobileLayout.qrCodeSize,
                               semanticsLabel: 'Authenticator setup QR code',
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(
+                              height: MobileSpacing.buttonVertical,
+                            ),
                             const Text(
                               'Enter this key manually in your authenticator app:',
-                              style: TextStyle(color: Color(0xFF667085)),
+                              style: TextStyle(color: MobilePalette.mutedText),
                             ),
                             SelectableText(
                               _provisioningSecret!,
@@ -421,17 +434,17 @@ class _SecurityScreenState extends State<SecurityScreen> {
                               Text(
                                 _provisioningUri!,
                                 style: const TextStyle(
-                                  fontSize: 11,
-                                  color: Color(0xFF667085),
+                                  fontSize: MobileTypography.caption,
+                                  color: MobilePalette.mutedText,
                                 ),
                               ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: MobileSpacing.xs),
                             FilledButton(
                               onPressed: _busy ? null : _confirmEnrollment,
                               child: const Text('Confirm authenticator code'),
                             ),
                           ],
-                          const SizedBox(height: 10),
+                          const SizedBox(height: MobileSpacing.buttonVertical),
                           if (!enabled && _provisioningSecret == null)
                             FilledButton.icon(
                               onPressed: _busy ? null : _startEnrollment,
@@ -444,7 +457,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
                               icon: const Icon(Icons.refresh),
                               label: const Text('Regenerate backup codes'),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: MobileSpacing.xs),
                             TextButton.icon(
                               onPressed: _busy ? null : _disableMfa,
                               icon: const Icon(Icons.phonelink_off_outlined),
@@ -455,7 +468,7 @@ class _SecurityScreenState extends State<SecurityScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: MobileSpacing.fieldInset),
                   Text(
                     'Connected sign-in providers',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -463,14 +476,14 @@ class _SecurityScreenState extends State<SecurityScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   if (_linkedAccounts.isEmpty)
                     const Card(
                       child: Padding(
-                        padding: EdgeInsets.all(14),
+                        padding: EdgeInsets.all(MobileSpacing.fieldInset),
                         child: Text(
                           'No linked sign-in accounts.',
-                          style: TextStyle(color: Color(0xFF667085)),
+                          style: TextStyle(color: MobilePalette.mutedText),
                         ),
                       ),
                     )
@@ -494,7 +507,9 @@ class _SecurityScreenState extends State<SecurityScreen> {
                                   'google'
                               ? const Text(
                                   'Locked',
-                                  style: TextStyle(color: Color(0xFF667085)),
+                                  style: TextStyle(
+                                    color: MobilePalette.mutedText,
+                                  ),
                                 )
                               : IconButton(
                                   tooltip: 'Unlink account',
@@ -505,9 +520,9 @@ class _SecurityScreenState extends State<SecurityScreen> {
                                 ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: MobileSpacing.xs),
                     ],
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _connectGoogle,
                     icon: const Icon(Icons.link_outlined),

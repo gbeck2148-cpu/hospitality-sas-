@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key, required this.session});
@@ -292,14 +293,18 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
-            SizedBox(height: 150),
-            Icon(Icons.notifications_none, size: 40, color: indigo),
-            SizedBox(height: 12),
+            SizedBox(height: MobileLayout.emptyStateHeight),
+            Icon(
+              Icons.notifications_none,
+              size: MobileIconSize.hero,
+              color: indigo,
+            ),
+            SizedBox(height: MobileSpacing.sm),
             Center(
               child: Text(
                 'No notifications yet.',
                 style: TextStyle(
-                  color: Color(0xFF58657A),
+                  color: MobilePalette.alternateNeutralText,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -311,10 +316,16 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          MobileSpacing.sm,
+          MobileSpacing.md,
+          MobileSpacing.xl,
+        ),
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: _notifications.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
+        separatorBuilder: (_, _) =>
+            const Divider(height: MobileLayout.dividerExtent),
         itemBuilder: (context, index) {
           final notification = _notifications[index];
           final title = _value(notification, 'title') ?? 'Notification';
@@ -324,15 +335,15 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           )?.toLocal();
           return ListTile(
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 4,
+              horizontal: MobileSpacing.sm,
+              vertical: MobileSpacing.xxs,
             ),
-            tileColor: isRead ? null : const Color(0xFFF1F4FF),
+            tileColor: isRead ? null : MobilePalette.infoSurfaceBright,
             leading: Icon(
               isRead
                   ? Icons.notifications_none
                   : Icons.notifications_active_outlined,
-              color: isRead ? const Color(0xFF667085) : indigo,
+              color: isRead ? MobilePalette.mutedText : indigo,
             ),
             title: Text(
               title,
@@ -342,21 +353,21 @@ class _NotificationsScreenState extends State<NotificationsScreen>
               ),
             ),
             subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4),
+              padding: const EdgeInsets.only(top: MobileSpacing.xxs),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(_value(notification, 'body') ?? ''),
                   if (createdAt != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 5),
+                      padding: const EdgeInsets.only(top: MobileSpacing.dense),
                       child: Text(
                         MaterialLocalizations.of(
                           context,
                         ).formatFullDate(createdAt),
                         style: const TextStyle(
-                          color: Color(0xFF667085),
-                          fontSize: 12,
+                          color: MobilePalette.mutedText,
+                          fontSize: MobileTypography.bodySmall,
                         ),
                       ),
                     ),
@@ -388,21 +399,26 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   Widget _buildDevices() => RefreshIndicator(
     onRefresh: _load,
     child: ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      padding: const EdgeInsets.fromLTRB(
+        MobileSpacing.md,
+        MobileSpacing.md,
+        MobileSpacing.md,
+        MobileSpacing.xl,
+      ),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         const Text(
           'Push devices registered to this account.',
-          style: TextStyle(color: Color(0xFF58657A)),
+          style: TextStyle(color: MobilePalette.alternateNeutralText),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         if (_pushDevices.isEmpty)
           const Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: EdgeInsets.all(MobileSpacing.md),
               child: Text(
                 'No push devices are registered.',
-                style: TextStyle(color: Color(0xFF667085)),
+                style: TextStyle(color: MobilePalette.mutedText),
               ),
             ),
           )
@@ -431,7 +447,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
           ],
       ],
     ),
@@ -444,13 +460,13 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: const [
-            SizedBox(height: 150),
-            Icon(Icons.tune, size: 36, color: indigo),
-            SizedBox(height: 12),
+            SizedBox(height: MobileLayout.emptyStateHeight),
+            Icon(Icons.tune, size: MobileIconSize.emptyState, color: indigo),
+            SizedBox(height: MobileSpacing.sm),
             Center(
               child: Text(
                 'No notification categories configured yet.',
-                style: TextStyle(color: Color(0xFF58657A)),
+                style: TextStyle(color: MobilePalette.alternateNeutralText),
               ),
             ),
           ],
@@ -465,19 +481,31 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        padding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          MobileSpacing.md,
+          MobileSpacing.md,
+          MobileSpacing.xl,
+        ),
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           const Text(
             'Choose which notifications you receive and on which channels.',
-            style: TextStyle(color: Color(0xFF58657A)),
+            style: TextStyle(color: MobilePalette.alternateNeutralText),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           for (final entry in categories.entries)
             Card(
-              margin: const EdgeInsets.only(bottom: 10),
+              margin: const EdgeInsets.only(
+                bottom: MobileSpacing.buttonVertical,
+              ),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                padding: const EdgeInsets.fromLTRB(
+                  MobileSpacing.fieldInset,
+                  MobileSpacing.buttonVertical,
+                  MobileSpacing.fieldInset,
+                  MobileSpacing.xs,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -570,23 +598,27 @@ class _NotificationsError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.cloud_off_outlined, size: 36, color: indigo),
-          const SizedBox(height: 12),
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: MobileIconSize.emptyState,
+            color: indigo,
+          ),
+          const SizedBox(height: MobileSpacing.sm),
           const Text(
             'Could not load notifications',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: MobileSpacing.xxsPlus),
           Text(
             error.toString(),
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFF58657A)),
+            style: const TextStyle(color: MobilePalette.alternateNeutralText),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
         ],
       ),

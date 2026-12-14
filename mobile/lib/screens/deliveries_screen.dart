@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class DeliveriesScreen extends StatefulWidget {
   const DeliveriesScreen({
@@ -55,7 +56,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
           !venues.any((venue) => _string(venue, 'id') == venueId)) {
         venueId = null;
       }
-      venueId ??= venues.isEmpty ? null : _string(venues.first, 'id');
+      venueId ??= venues.length == 1 ? _string(venues.single, 'id') : null;
       if (venueId == null) {
         setState(() {
           _venues = venues;
@@ -173,7 +174,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
       );
       return;
     }
-    String? orderId = _string(candidates.first, 'id');
+    String? orderId;
     String? riderId;
     final addressController = TextEditingController();
     final result = await showDialog<bool>(
@@ -201,14 +202,14 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                   ],
                   onChanged: (value) => setDialogState(() => orderId = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: addressController,
                   decoration: const InputDecoration(
                     labelText: 'Delivery address',
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: riderId,
                   isExpanded: true,
@@ -272,7 +273,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
   Future<void> _assign(Map<String, dynamic> delivery) async {
     final id = _string(delivery, 'id');
     if (id == null) return;
-    String assignmentType = 'rider';
+    String? assignmentType;
     String? riderId;
     String? staffId;
     final selected = await showDialog<(String, String)?>(
@@ -294,9 +295,9 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                   DropdownMenuItem(value: 'staff', child: Text('Staff driver')),
                 ],
                 onChanged: (value) =>
-                    setDialogState(() => assignmentType = value ?? 'rider'),
+                    setDialogState(() => assignmentType = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               if (assignmentType == 'rider')
                 DropdownButtonFormField<String>(
                   initialValue: riderId,
@@ -311,7 +312,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                   ],
                   onChanged: (value) => setDialogState(() => riderId = value),
                 )
-              else
+              else if (assignmentType == 'staff')
                 DropdownButtonFormField<String>(
                   initialValue: staffId,
                   decoration: const InputDecoration(labelText: 'Staff member'),
@@ -336,12 +337,17 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: (assignmentType == 'rider' ? riderId : staffId) == null
+              onPressed:
+                  assignmentType == null ||
+                      (assignmentType == 'rider' ? riderId : staffId) == null
                   ? null
-                  : () => Navigator.pop(context, (
-                      assignmentType,
-                      assignmentType == 'rider' ? riderId! : staffId!,
-                    )),
+                  : () {
+                      final type = assignmentType;
+                      final assigneeId = type == 'rider' ? riderId : staffId;
+                      if (type != null && assigneeId != null) {
+                        Navigator.pop(context, (type, assigneeId));
+                      }
+                    },
               child: const Text('Assign'),
             ),
           ],
@@ -421,7 +427,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: _venueId,
@@ -439,7 +445,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                     _load();
                   },
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: _statusFilter,
                   decoration: const InputDecoration(labelText: 'Status'),
@@ -468,7 +474,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                 if (_notice != null)
                   _DeliveriesBanner(message: _notice!, error: false),
                 if (_riderRequests.isNotEmpty) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: MobileSpacing.sm),
                   const Text(
                     'Rider applications',
                     style: TextStyle(
@@ -477,7 +483,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                     ),
                   ),
                   for (final request in _riderRequests) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                     Card(
                       child: ListTile(
                         title: Text(_string(request, 'riderName') ?? 'Rider'),
@@ -509,7 +515,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                     ),
                   ],
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 if (_deliveries.isEmpty)
                   const _DeliveriesEmpty(
                     title: 'No deliveries',
@@ -518,7 +524,7 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
                 else
                   for (final delivery in _deliveries) ...[
                     _deliveryCard(delivery),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                   ],
               ],
             ),
@@ -542,14 +548,19 @@ class _DeliveriesScreenState extends State<DeliveriesScreen> {
         subtitle: Text(
           '$status · ${_string(delivery, 'driverName') ?? 'Unassigned'}',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           if (_string(delivery, 'deliveryAddress') case final String address
               when address.isNotEmpty)
             Text(address),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Wrap(
-            spacing: 8,
+            spacing: MobileSpacing.xs,
             children: [
               if (status == 'Pending' || status == 'Assigned')
                 OutlinedButton(
@@ -606,19 +617,21 @@ class _DeliveriesBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: const EdgeInsets.only(top: 10),
-    padding: const EdgeInsets.all(12),
+    margin: const EdgeInsets.only(top: MobileSpacing.buttonVertical),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -630,17 +643,21 @@ class _DeliveriesEmpty extends StatelessWidget {
   final String detail;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.delivery_dining_outlined, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.delivery_dining_outlined,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -654,14 +671,18 @@ class _DeliveriesError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

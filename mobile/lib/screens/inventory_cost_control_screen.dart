@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class InventoryCostControlScreen extends StatefulWidget {
   const InventoryCostControlScreen({super.key, required this.session});
@@ -46,7 +47,7 @@ class _InventoryCostControlScreenState
       String? venueId = _venueId;
       if (venueId == null ||
           !venues.any((venue) => _text(venue, 'id') == venueId)) {
-        venueId = venues.isEmpty ? null : _text(venues.first, 'id');
+        venueId = venues.length == 1 ? _text(venues.single, 'id') : null;
       }
       if (venueId == null) {
         setState(() {
@@ -115,10 +116,10 @@ class _InventoryCostControlScreenState
       );
       return;
     }
-    String? locationId = _text(_locations.first, 'id');
-    String? itemId = _text(_items.first, 'id');
-    final reasonController = TextEditingController(text: 'spoilage');
-    final quantityController = TextEditingController(text: '1');
+    String? locationId;
+    String? itemId;
+    final reasonController = TextEditingController();
+    final quantityController = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -192,6 +193,7 @@ class _InventoryCostControlScreenState
     if (locationId == null ||
         itemId == null ||
         quantity == null ||
+        !quantity.isFinite ||
         quantity <= 0 ||
         reason.isEmpty) {
       setState(
@@ -308,18 +310,18 @@ class _InventoryCostControlScreenState
           : _error != null
           ? Center(
               child: Padding(
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(MobileSpacing.xl),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
                       Icons.error_outline,
-                      color: Color(0xFFB42318),
-                      size: 36,
+                      color: MobilePalette.errorText,
+                      size: MobileIconSize.emptyState,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: MobileSpacing.buttonVertical),
                     Text(_error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: MobileSpacing.sm),
                     OutlinedButton(
                       onPressed: _load,
                       child: const Text('Retry'),
@@ -331,7 +333,12 @@ class _InventoryCostControlScreenState
           : Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                  padding: const EdgeInsets.fromLTRB(
+                    MobileSpacing.fieldInset,
+                    MobileSpacing.sm,
+                    MobileSpacing.fieldInset,
+                    0,
+                  ),
                   child: DropdownButtonFormField<String>(
                     initialValue: _venueId,
                     decoration: const InputDecoration(labelText: 'Property'),
@@ -373,19 +380,19 @@ class _InventoryCostControlScreenState
               .toList()
         : <Map<String, dynamic>>[];
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(MobileSpacing.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
                   'Inventory value',
-                  style: TextStyle(color: Color(0xFF667085)),
+                  style: TextStyle(color: MobilePalette.mutedText),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: MobileSpacing.xxs),
                 Text(
                   total,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
@@ -393,13 +400,13 @@ class _InventoryCostControlScreenState
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: MobileSpacing.xxsPlus),
                 Text('Valuation method: $method'),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: MobileSpacing.buttonVertical),
         for (final row in rows) ...[
           Card(
             child: ListTile(
@@ -417,7 +424,7 @@ class _InventoryCostControlScreenState
               trailing: Text(row['value']?.toString() ?? '0'),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -428,7 +435,7 @@ class _InventoryCostControlScreenState
       return const Center(child: Text('No waste documents.'));
     }
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         for (final document in _waste) ...[
           Card(
@@ -444,7 +451,7 @@ class _InventoryCostControlScreenState
               trailing: _wasteActions(document),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -472,7 +479,7 @@ class _InventoryCostControlScreenState
       return const Center(child: Text('No stock transfers.'));
     }
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         for (final transfer in _transfers) ...[
           Card(
@@ -487,7 +494,7 @@ class _InventoryCostControlScreenState
               subtitle: Text(_text(transfer, 'notes') ?? ''),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );

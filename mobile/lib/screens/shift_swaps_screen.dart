@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class ShiftSwapsScreen extends StatefulWidget {
   const ShiftSwapsScreen({
@@ -159,7 +160,7 @@ class _ShiftSwapsScreenState extends State<ShiftSwapsScreen> {
       return;
     }
 
-    var selectedAssignmentId = _stringValue(assignments.first, ['id']);
+    String? selectedAssignmentId;
     var targetStaffId = '';
     final result = await showDialog<(String, String?)>(
       context: context,
@@ -190,7 +191,7 @@ class _ShiftSwapsScreenState extends State<ShiftSwapsScreen> {
                   targetStaffId = '';
                 }),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               DropdownButtonFormField<String>(
                 initialValue: targetStaffId,
                 isExpanded: true,
@@ -203,11 +204,14 @@ class _ShiftSwapsScreenState extends State<ShiftSwapsScreen> {
                     if (_stringValue(member, ['id']) case final id?)
                       if (id !=
                           _stringValue(
-                            assignments.firstWhere(
-                              (assignment) =>
-                                  _stringValue(assignment, ['id']) ==
-                                  selectedAssignmentId,
-                            ),
+                            assignments
+                                    .where(
+                                      (assignment) =>
+                                          _stringValue(assignment, ['id']) ==
+                                          selectedAssignmentId,
+                                    )
+                                    .firstOrNull ??
+                                const <String, dynamic>{},
                             ['staffMemberId'],
                           ))
                         DropdownMenuItem(
@@ -528,32 +532,42 @@ class _ShiftSwapsScreenState extends State<ShiftSwapsScreen> {
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     children: const [
-                      SizedBox(height: 170),
-                      Icon(Icons.swap_horiz, size: 38, color: indigo),
-                      SizedBox(height: 12),
+                      SizedBox(height: MobileLayout.compactPanelHeight),
+                      Icon(
+                        Icons.swap_horiz,
+                        size: MobileIconSize.feature,
+                        color: indigo,
+                      ),
+                      SizedBox(height: MobileSpacing.sm),
                       Center(
                         child: Text(
                           'No shift swap requests yet.',
                           style: TextStyle(
-                            color: Color(0xFF58657A),
+                            color: MobilePalette.alternateNeutralText,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      SizedBox(height: 6),
+                      SizedBox(height: MobileSpacing.xxsPlus),
                       Center(
                         child: Text(
                           'Create a request from an upcoming scheduled shift.',
-                          style: TextStyle(color: Color(0xFF667085)),
+                          style: TextStyle(color: MobilePalette.mutedText),
                         ),
                       ),
                     ],
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                    padding: const EdgeInsets.fromLTRB(
+                      MobileSpacing.md,
+                      MobileSpacing.md,
+                      MobileSpacing.md,
+                      96,
+                    ),
                     physics: const AlwaysScrollableScrollPhysics(),
                     itemCount: _swaps.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    separatorBuilder: (_, _) =>
+                        const SizedBox(height: MobileSpacing.xs),
                     itemBuilder: (context, index) {
                       final swap = _swaps[index];
                       final requester =
@@ -573,7 +587,9 @@ class _ShiftSwapsScreenState extends State<ShiftSwapsScreen> {
                       final actions = _actionsFor(swap);
                       return Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(14),
+                          padding: const EdgeInsets.all(
+                            MobileSpacing.fieldInset,
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -593,28 +609,30 @@ class _ShiftSwapsScreenState extends State<ShiftSwapsScreen> {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: MobileSpacing.xs),
                               Text('Requester: $requester'),
-                              const SizedBox(height: 3),
+                              const SizedBox(height: MobileSpacing.tight),
                               Text('Target: $target'),
                               if (_stringValue(swap, ['managerNotes'])
                                   case final notes?)
                                 Padding(
-                                  padding: const EdgeInsets.only(top: 5),
+                                  padding: const EdgeInsets.only(
+                                    top: MobileSpacing.dense,
+                                  ),
                                   child: Text(
                                     'Manager notes: $notes',
                                     style: const TextStyle(
-                                      color: Color(0xFF58657A),
+                                      color: MobilePalette.alternateNeutralText,
                                     ),
                                   ),
                                 ),
                               if (actions.isNotEmpty) ...[
-                                const SizedBox(height: 8),
+                                const SizedBox(height: MobileSpacing.xs),
                                 Align(
                                   alignment: Alignment.centerRight,
                                   child: Wrap(
                                     alignment: WrapAlignment.end,
-                                    spacing: 4,
+                                    spacing: MobileSpacing.xxs,
                                     children: actions,
                                   ),
                                 ),
@@ -637,22 +655,25 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final background = switch (status) {
-      'Approved' => const Color(0xFFE6F4EF),
-      'Rejected' || 'Cancelled' => const Color(0xFFFCE9E7),
-      'PendingPeer' || 'PendingManager' => const Color(0xFFFFF3D6),
-      _ => const Color(0xFFF0F2F5),
+      'Approved' => MobilePalette.successSurfaceBright,
+      'Rejected' || 'Cancelled' => MobilePalette.errorSurfaceBright,
+      'PendingPeer' || 'PendingManager' => MobilePalette.warningSurface,
+      _ => MobilePalette.neutralSurfaceLow,
     };
     final foreground = switch (status) {
-      'Approved' => const Color(0xFF20674E),
-      'Rejected' || 'Cancelled' => const Color(0xFF9B332B),
-      'PendingPeer' || 'PendingManager' => const Color(0xFF79530A),
-      _ => const Color(0xFF58657A),
+      'Approved' => MobilePalette.successTextDark,
+      'Rejected' || 'Cancelled' => MobilePalette.errorTextDark,
+      'PendingPeer' || 'PendingManager' => MobilePalette.warningTextLow,
+      _ => MobilePalette.alternateNeutralText,
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: MobileSpacing.xsPlus,
+        vertical: MobileSpacing.dense,
+      ),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(MobileRadius.tooltip),
       ),
       child: Text(
         status.replaceAllMapped(
@@ -661,7 +682,7 @@ class _StatusChip extends StatelessWidget {
         ),
         style: TextStyle(
           color: foreground,
-          fontSize: 11,
+          fontSize: MobileTypography.caption,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -678,23 +699,27 @@ class _LoadError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.cloud_off_outlined, size: 36, color: indigo),
-          const SizedBox(height: 12),
+          const Icon(
+            Icons.cloud_off_outlined,
+            size: MobileIconSize.emptyState,
+            color: indigo,
+          ),
+          const SizedBox(height: MobileSpacing.sm),
           const Text(
             'Could not load shift swaps',
             style: TextStyle(fontWeight: FontWeight.w700, color: enamel),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: MobileSpacing.xxsPlus),
           Text(
             error.toString(),
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFF58657A)),
+            style: const TextStyle(color: MobilePalette.alternateNeutralText),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           FilledButton.tonal(onPressed: onRetry, child: const Text('Retry')),
         ],
       ),

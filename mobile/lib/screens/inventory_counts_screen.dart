@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class InventoryCountsScreen extends StatefulWidget {
   const InventoryCountsScreen({
@@ -50,7 +51,7 @@ class _InventoryCountsScreenState extends State<InventoryCountsScreen> {
           !venues.any((venue) => _string(venue, 'id') == venueId)) {
         venueId = null;
       }
-      venueId ??= venues.isEmpty ? null : _string(venues.first, 'id');
+      venueId ??= venues.length == 1 ? _string(venues.single, 'id') : null;
       if (venueId == null) {
         setState(() {
           _venues = venues;
@@ -99,7 +100,7 @@ class _InventoryCountsScreenState extends State<InventoryCountsScreen> {
                 maxLines: 2,
                 decoration: const InputDecoration(labelText: 'Notes'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Blind count'),
@@ -313,7 +314,7 @@ class _InventoryCountsScreenState extends State<InventoryCountsScreen> {
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: _venueId,
@@ -334,7 +335,7 @@ class _InventoryCountsScreenState extends State<InventoryCountsScreen> {
                     _load();
                   },
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 if (_selectedCount != null) _countDetail() else _countList(),
               ],
             ),
@@ -368,7 +369,7 @@ class _InventoryCountsScreenState extends State<InventoryCountsScreen> {
               },
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -432,7 +433,7 @@ class _InventoryCountsScreenState extends State<InventoryCountsScreen> {
                     : null,
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
           ],
         if (status == 'InProgress')
           SizedBox(
@@ -461,17 +462,21 @@ class _CountEmpty extends StatelessWidget {
   final String detail;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.fact_check_outlined, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.fact_check_outlined,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -485,14 +490,18 @@ class _CountError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

@@ -527,6 +527,14 @@ public class EntityAccessAndLedgerController : ControllerBase
         return partners is null ? NotFound() : Ok(partners);
     }
 
+    [HttpGet("payment-options")]
+    [Authorize(Roles = "Owner,Manager")]
+    public async Task<IActionResult> GetPaymentOptions(Guid entityId, CancellationToken ct)
+    {
+        var options = await _creditTopUpService.GetCollectionOptionsForTenantAsync(entityId, ct);
+        return options is null ? NotFound() : Ok(options);
+    }
+
     [HttpPost("top-ups")]
     [Authorize(Roles = "Owner,Manager")]
     public async Task<IActionResult> CreateTopUp(

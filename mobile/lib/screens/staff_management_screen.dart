@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../data/mobile_image_upload.dart';
 import '../data/staff_profile_payload.dart';
+import '../ui/network_photo.dart';
+import '../ui/mobile_theme.dart';
 
 class _StaffSaveResult {
   const _StaffSaveResult({required this.saved, this.message});
@@ -158,7 +161,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
       );
     } catch (_) {}
     if (!mounted) return;
-    var payType = 'Hourly';
+    String? payType;
     final hourlyController = TextEditingController();
     final salaryController = TextEditingController();
     var effectiveDate = _staffDateOnly(DateTime.now());
@@ -171,7 +174,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
             '${_staffValue(record, ['lastName']) ?? ''}',
           ),
           content: SizedBox(
-            width: 420,
+            width: MobileLayout.dialogWidth(context),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -184,10 +187,9 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                       DropdownMenuItem(value: 'Hourly', child: Text('Hourly')),
                       DropdownMenuItem(value: 'Salary', child: Text('Salary')),
                     ],
-                    onChanged: (value) =>
-                        setDialogState(() => payType = value ?? 'Hourly'),
+                    onChanged: (value) => setDialogState(() => payType = value),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   if (payType == 'Hourly')
                     TextField(
                       controller: hourlyController,
@@ -198,7 +200,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                         labelText: 'Hourly rate',
                       ),
                     )
-                  else
+                  else if (payType == 'Salary')
                     TextField(
                       controller: salaryController,
                       keyboardType: const TextInputType.numberWithOptions(
@@ -208,15 +210,15 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                         labelText: 'Annual salary',
                       ),
                     ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   OutlinedButton.icon(
                     onPressed: () async {
                       final selected = await showDatePicker(
                         context: context,
                         initialDate:
                             DateTime.tryParse(effectiveDate) ?? DateTime.now(),
-                        firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
+                        firstDate: MobileDateBounds.earliest(),
+                        lastDate: MobileDateBounds.latest(),
                       );
                       if (selected != null) {
                         setDialogState(
@@ -228,7 +230,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                     label: Text('Effective · $effectiveDate'),
                   ),
                   if (history.isNotEmpty) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: MobileSpacing.sm),
                     const Text(
                       'History',
                       style: TextStyle(fontWeight: FontWeight.w700),
@@ -239,8 +241,8 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                         '${_staffValue(item, ['hourlyRate']) ?? _staffValue(item, ['annualSalary']) ?? ''} · '
                         '${_staffValue(item, ['effectiveFrom']) ?? ''}',
                         style: const TextStyle(
-                          color: Color(0xFF667085),
-                          fontSize: 12,
+                          color: MobilePalette.mutedText,
+                          fontSize: MobileTypography.bodySmall,
                         ),
                       ),
                   ],
@@ -257,7 +259,9 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
               onPressed:
                   (payType == 'Hourly'
                           ? double.tryParse(hourlyController.text.trim())
-                          : double.tryParse(salaryController.text.trim())) ==
+                          : payType == 'Salary'
+                          ? double.tryParse(salaryController.text.trim())
+                          : null) ==
                       null
                   ? null
                   : () => Navigator.pop(context, true),
@@ -272,6 +276,11 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
     hourlyController.dispose();
     salaryController.dispose();
     if (result != true || !mounted) return;
+    final selectedPayType = payType;
+    if (selectedPayType == null) {
+      _showStaffMessage(context, 'Choose a pay type.');
+      return;
+    }
     final hourly = double.tryParse(hourlyValue);
     final salary = double.tryParse(salaryValue);
     try {
@@ -280,9 +289,9 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
         principal: ApiPrincipal.tenant,
         tenant: widget.session.tenant,
         body: {
-          'payType': payType,
-          'hourlyRate': payType == 'Hourly' ? hourly : null,
-          'annualSalary': payType == 'Salary' ? salary : null,
+          'payType': selectedPayType,
+          'hourlyRate': selectedPayType == 'Hourly' ? hourly : null,
+          'annualSalary': selectedPayType == 'Salary' ? salary : null,
           'effectiveFrom': effectiveDate,
         },
       );
@@ -324,7 +333,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                   icon: const Icon(Icons.calendar_today_outlined),
                   label: Text('Date · ${_staffDateOnly(terminationDate)}'),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 TextField(
                   controller: reasonController,
                   minLines: 2,
@@ -408,9 +417,9 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
           }).toList();
           if (allRecords.isEmpty) {
             return ListView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(MobileSpacing.lg),
               children: const [
-                SizedBox(height: 70),
+                SizedBox(height: MobileLayout.compactContentHeight),
                 _StaffEmptyState(
                   icon: Icons.groups_outlined,
                   title: 'No staff profiles yet',
@@ -420,7 +429,12 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
             );
           }
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+            padding: const EdgeInsets.fromLTRB(
+              MobileSpacing.md,
+              MobileSpacing.md,
+              MobileSpacing.md,
+              100,
+            ),
             children: [
               TextField(
                 onChanged: (value) => setState(() => _search = value),
@@ -429,7 +443,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                   prefixIcon: Icon(Icons.search),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
@@ -441,7 +455,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                       'Terminated',
                     ])
                       Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.only(right: MobileSpacing.xs),
                         child: ChoiceChip(
                           label: Text(_staffStatusLabel(status)),
                           selected: _status == status,
@@ -451,14 +465,14 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               Text(
                 '${records.length} ${records.length == 1 ? 'staff member' : 'staff members'}',
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: const Color(0xFF667085),
+                  color: MobilePalette.mutedText,
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               if (records.isEmpty)
                 const _StaffEmptyState(
                   icon: Icons.search_off,
@@ -476,7 +490,7 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                     onEmploymentAction: (id, status) =>
                         _changeEmploymentStatus(id, status),
                   ),
-                  const SizedBox(height: 9),
+                  const SizedBox(height: MobileSpacing.xsPlus),
                 ],
             ],
           );
@@ -513,6 +527,7 @@ class _StaffMemberCard extends StatelessWidget {
     final status = _staffValue(record, ['employmentStatus']) ?? 'Active';
     final employmentType = _staffValue(record, ['employmentType']);
     final title = _staffValue(record, ['positionTitle']);
+    final photoUrl = _staffValue(record, ['photoUrl']);
     final roles = record['operationalRoles'];
     final roleNames = roles is List
         ? roles
@@ -523,21 +538,33 @@ class _StaffMemberCard extends StatelessWidget {
         : '';
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 8),
+        padding: const EdgeInsets.fromLTRB(
+          MobileSpacing.fieldInset,
+          MobileSpacing.sm,
+          MobileSpacing.xs,
+          MobileSpacing.xs,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: const Color(0xFFEDF1FF),
+                  backgroundColor: MobilePalette.infoSurface,
                   foregroundColor: indigo,
-                  child: Text(
-                    '${firstName.isEmpty ? '' : firstName[0]}'
-                    '${lastName.isEmpty ? '' : lastName[0]}',
-                  ),
+                  child: photoUrl != null && photoUrl.isNotEmpty
+                      ? NetworkPhoto(
+                          url: photoUrl,
+                          size: MobileIconSize.hero,
+                          borderRadius: 20,
+                          placeholderIcon: Icons.person_outline,
+                        )
+                      : Text(
+                          '${firstName.isEmpty ? '' : firstName[0]}'
+                          '${lastName.isEmpty ? '' : lastName[0]}',
+                        ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: MobileSpacing.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -595,10 +622,10 @@ class _StaffMemberCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
             Wrap(
               spacing: 7,
-              runSpacing: 6,
+              runSpacing: MobileSpacing.xxsPlus,
               children: [
                 _StaffStatusChip(_staffStatusLabel(status)),
                 if (employmentType != null)
@@ -644,7 +671,10 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
   DateTime? _hireDate;
   final Set<String> _selectedRoleIds = {};
   bool _saving = false;
+  bool _uploadingPhoto = false;
   String? _error;
+  String? _photoUrl;
+  MobileImageUpload? _pendingPhoto;
 
   bool get _editing => widget.record != null;
 
@@ -664,6 +694,7 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
     _positionTitle = TextEditingController(
       text: _staffValue(record ?? {}, ['positionTitle']) ?? '',
     );
+    _photoUrl = _staffValue(record ?? {}, ['photoUrl']);
     _venueId = widget.initialVenueId;
     _employmentType =
         _staffValue(record ?? {}, ['employmentType']) ?? 'FullTime';
@@ -702,8 +733,62 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
     if (date != null) setState(() => _hireDate = date);
   }
 
+  Future<void> _choosePhoto() async {
+    if (_saving || _uploadingPhoto) return;
+    setState(() {
+      _uploadingPhoto = true;
+      _error = null;
+    });
+    try {
+      final image = await MobileImageUpload.pickFromGallery();
+      if (image != null && mounted) {
+        setState(() => _pendingPhoto = image);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Could not choose staff photo: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingPhoto = false);
+    }
+  }
+
+  Future<void> _uploadPendingPhoto(String staffId) async {
+    final image = _pendingPhoto;
+    if (image == null) return;
+    final response = await image.upload(
+      hospitalityApi,
+      tenant: widget.session.tenant,
+      path: 'staff-members/$staffId/photo',
+    );
+    if (response is! Map ||
+        response['photoUrl'] is! String ||
+        (response['photoUrl'] as String).trim().isEmpty) {
+      throw const ApiFailure('The staff photo upload response is invalid.');
+    }
+  }
+
+  Widget _photoPreview() {
+    final image = _pendingPhoto;
+    if (image == null) {
+      return NetworkPhoto(
+        url: _photoUrl,
+        size: MobileLayout.profileImageSize,
+        borderRadius: MobileLayout.profileImageSize / 2,
+        placeholderIcon: Icons.person_outline,
+      );
+    }
+    return ClipOval(
+      child: SizedBox(
+        width: MobileLayout.profileImageSize,
+        height: MobileLayout.profileImageSize,
+        child: Image.memory(image.bytes, fit: BoxFit.cover),
+      ),
+    );
+  }
+
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_uploadingPhoto || !_formKey.currentState!.validate()) return;
     if (!_editing && _venueId == null) {
       setState(() => _error = 'Choose a venue for this staff member.');
       return;
@@ -723,18 +808,31 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
     );
     try {
       if (_editing) {
+        final staffId = _staffValue(widget.record!, ['id']);
+        if (staffId == null) {
+          throw const ApiFailure('This staff profile does not expose an ID.');
+        }
         await hospitalityApi.putJson(
-          'staff-members/${_staffValue(widget.record!, ['id'])}',
+          'staff-members/$staffId',
           principal: ApiPrincipal.tenant,
           tenant: widget.session.tenant,
           body: profile.updateJson(),
         );
+        String? photoError;
+        try {
+          await _uploadPendingPhoto(staffId);
+        } catch (error) {
+          photoError = error.toString();
+        }
         if (!mounted) return;
         Navigator.pop(
           context,
-          const _StaffSaveResult(
+          _StaffSaveResult(
             saved: true,
-            message: 'Staff profile updated.',
+            message: photoError == null
+                ? 'Staff profile updated.'
+                : 'Staff profile updated, but the photo could not be uploaded: '
+                      '$photoError',
           ),
         );
         return;
@@ -754,6 +852,12 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
           'The staff profile was created, but the response did not include its ID.',
         );
       }
+      String? photoError;
+      try {
+        await _uploadPendingPhoto(staffId);
+      } catch (error) {
+        photoError = error.toString();
+      }
       try {
         await hospitalityApi.postJson(
           'auth/users',
@@ -768,8 +872,9 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
           _StaffSaveResult(
             saved: true,
             message:
-                'Staff profile created, but the invitation could not be sent. '
-                'Finish setup from User Access: ${error.message}',
+                'Staff profile created, but the invitation could not be '
+                'sent. Finish setup from User Access: ${error.message}'
+                '${photoError == null ? '' : ' Photo upload failed: $photoError'}',
           ),
         );
         return;
@@ -780,8 +885,9 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
           _StaffSaveResult(
             saved: true,
             message:
-                'Staff profile created, but the invitation could not be sent. '
-                'Finish setup from User Access: $error',
+                'Staff profile created, but the invitation could not be '
+                'sent. Finish setup from User Access: $error'
+                '${photoError == null ? '' : ' Photo upload failed: $photoError'}',
           ),
         );
         return;
@@ -789,9 +895,12 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
       if (!mounted) return;
       Navigator.pop(
         context,
-        const _StaffSaveResult(
+        _StaffSaveResult(
           saved: true,
-          message: 'Staff profile created and invitation sent.',
+          message: photoError == null
+              ? 'Staff profile created and invitation sent.'
+              : 'Staff profile created and invitation sent, but the photo '
+                    'could not be uploaded: $photoError',
         ),
       );
     } on ApiFailure catch (error) {
@@ -813,8 +922,34 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
     body: Form(
       key: _formKey,
       child: ListView(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(MobileSpacing.sectionTop),
         children: [
+          Column(
+            children: [
+              _photoPreview(),
+              const SizedBox(height: MobileSpacing.xs),
+              OutlinedButton.icon(
+                onPressed: _uploadingPhoto || _saving ? null : _choosePhoto,
+                icon: _uploadingPhoto
+                    ? const SizedBox(
+                        width: MobileSpacing.sectionTop,
+                        height: MobileSpacing.sectionTop,
+                        child: CircularProgressIndicator(
+                          strokeWidth: MobileLayout.progressStrokeWidth,
+                        ),
+                      )
+                    : const Icon(Icons.camera_alt_outlined),
+                label: Text(
+                  _uploadingPhoto
+                      ? 'Preparing photo…'
+                      : _pendingPhoto != null || _photoUrl != null
+                      ? 'Change photo'
+                      : 'Add profile photo',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: MobileSpacing.sm),
           TextFormField(
             controller: _firstName,
             textCapitalization: TextCapitalization.words,
@@ -824,7 +959,7 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
                 ? 'Enter a first name.'
                 : null,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           TextFormField(
             controller: _lastName,
             textCapitalization: TextCapitalization.words,
@@ -834,7 +969,7 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
                 ? 'Enter a last name.'
                 : null,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           TextFormField(
             controller: _email,
             keyboardType: TextInputType.emailAddress,
@@ -849,7 +984,7 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
               return null;
             },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           TextFormField(
             controller: _positionTitle,
             textCapitalization: TextCapitalization.words,
@@ -857,7 +992,7 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
             decoration: const InputDecoration(labelText: 'Position title'),
           ),
           if (!_editing) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             DropdownButtonFormField<String>(
               initialValue: _venueId,
               isExpanded: true,
@@ -877,7 +1012,7 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
               validator: (value) => value == null ? 'Choose a venue.' : null,
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           DropdownButtonFormField<String>(
             initialValue: _employmentType,
             decoration: const InputDecoration(labelText: 'Employment type'),
@@ -891,7 +1026,7 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
               if (value != null) setState(() => _employmentType = value);
             },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: _chooseHireDate,
             icon: const Icon(Icons.calendar_today_outlined),
@@ -901,25 +1036,25 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
                   : 'Hire date · ${_staffDateOnly(_hireDate!)}',
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: MobileSpacing.lg),
           Text(
             'Operational roles',
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: MobileSpacing.xxs),
           const Text(
             'Choose the roles this person performs at the venue.',
-            style: TextStyle(color: Color(0xFF667085)),
+            style: TextStyle(color: MobilePalette.mutedText),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           FutureBuilder<List<Map<String, dynamic>>>(
             future: _roles,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Padding(
-                  padding: EdgeInsets.all(12),
+                  padding: EdgeInsets.all(MobileSpacing.sm),
                   child: LinearProgressIndicator(),
                 );
               }
@@ -933,8 +1068,8 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
                 return const Text('No operational roles are configured.');
               }
               return Wrap(
-                spacing: 8,
-                runSpacing: 4,
+                spacing: MobileSpacing.xs,
+                runSpacing: MobileSpacing.xxs,
                 children: [
                   for (final role in roles)
                     if (_staffValue(role, ['id']) case final id?)
@@ -954,21 +1089,28 @@ class _StaffEditorScreenState extends State<StaffEditorScreen> {
             },
           ),
           if (_error != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             _StaffInlineError(_error!),
           ],
         ],
       ),
     ),
     bottomNavigationBar: SafeArea(
-      minimum: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+      minimum: const EdgeInsets.fromLTRB(
+        MobileSpacing.sectionTop,
+        MobileSpacing.xs,
+        MobileSpacing.sectionTop,
+        MobileSpacing.sm,
+      ),
       child: FilledButton.icon(
         onPressed: _saving ? null : _save,
         icon: _saving
             ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                width: MobileSpacing.sectionTop,
+                height: MobileSpacing.sectionTop,
+                child: CircularProgressIndicator(
+                  strokeWidth: MobileLayout.progressStrokeWidth,
+                ),
               )
             : const Icon(Icons.save_outlined),
         label: Text(_saving ? 'Saving…' : 'Save staff profile'),
@@ -1019,7 +1161,12 @@ class _StaffScrollableMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    children: [SizedBox(height: 320, child: Center(child: child))],
+    children: [
+      SizedBox(
+        height: MobileLayout.largePanelHeight,
+        child: Center(child: child),
+      ),
+    ],
   );
 }
 
@@ -1036,14 +1183,14 @@ class _StaffErrorPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.all(MobileSpacing.lg),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(title, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 6),
+        const SizedBox(height: MobileSpacing.xxsPlus),
         Text(detail, textAlign: TextAlign.center),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         FilledButton.icon(
           onPressed: onRetry,
           icon: const Icon(Icons.refresh),
@@ -1067,14 +1214,18 @@ class _StaffEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(20),
+    padding: const EdgeInsets.all(MobileSpacing.lg),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 36, color: const Color(0xFF667085)),
-        const SizedBox(height: 10),
+        Icon(
+          icon,
+          size: MobileIconSize.emptyState,
+          color: MobilePalette.mutedText,
+        ),
+        const SizedBox(height: MobileSpacing.buttonVertical),
         Text(title, style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(detail, textAlign: TextAlign.center),
       ],
     ),
@@ -1090,9 +1241,9 @@ class _StaffStatusChip extends StatelessWidget {
   Widget build(BuildContext context) => Chip(
     visualDensity: VisualDensity.compact,
     label: Text(label),
-    labelStyle: const TextStyle(fontSize: 12),
-    side: const BorderSide(color: Color(0xFFDDE2EC)),
-    backgroundColor: const Color(0xFFF4F6FB),
+    labelStyle: const TextStyle(fontSize: MobileTypography.bodySmall),
+    side: const BorderSide(color: MobilePalette.neutralBorderStrong),
+    backgroundColor: MobilePalette.neutralSurfaceSoft,
   );
 }
 
@@ -1103,12 +1254,15 @@ class _StaffInlineError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: const Color(0xFFFDEBE7),
-      border: Border.all(color: const Color(0xFFEDB6AA)),
-      borderRadius: BorderRadius.circular(8),
+      color: MobilePalette.errorSurfaceTint,
+      border: Border.all(color: MobilePalette.errorBorderStrong),
+      borderRadius: BorderRadius.circular(MobileRadius.tooltip),
     ),
-    child: Text(message, style: const TextStyle(color: Color(0xFF8B3022))),
+    child: Text(
+      message,
+      style: const TextStyle(color: MobilePalette.deepErrorText),
+    ),
   );
 }

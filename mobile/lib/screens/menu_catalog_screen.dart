@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../data/mobile_image_upload.dart';
+import '../ui/network_photo.dart';
+import '../ui/mobile_theme.dart';
 
 class MenuCatalogScreen extends StatefulWidget {
   const MenuCatalogScreen({
@@ -28,6 +31,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
   bool _saving = false;
   String? _error;
   String? _notice;
+  final Set<String> _uploadingPhotoIds = {};
 
   @override
   void initState() {
@@ -60,7 +64,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
           !venues.any((venue) => _string(venue, 'id') == venueId)) {
         venueId = null;
       }
-      venueId ??= venues.isEmpty ? null : _string(venues.first, 'id');
+      venueId ??= venues.length == 1 ? _string(venues.single, 'id') : null;
       if (venueId == null) {
         setState(() {
           _venues = venues;
@@ -131,7 +135,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
   Future<void> _createCategory() async {
     if (_venueId == null) return;
     final nameController = TextEditingController();
-    final orderController = TextEditingController(text: '0');
+    final orderController = TextEditingController();
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -143,7 +147,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
               controller: nameController,
               decoration: const InputDecoration(labelText: 'Category name'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextField(
               controller: orderController,
               keyboardType: TextInputType.number,
@@ -171,9 +175,13 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
       return;
     }
     final name = nameController.text.trim();
-    final displayOrder = int.tryParse(orderController.text.trim()) ?? 0;
+    final displayOrder = int.tryParse(orderController.text.trim());
     nameController.dispose();
     orderController.dispose();
+    if (displayOrder == null) {
+      setState(() => _error = 'Enter a whole-number display order.');
+      return;
+    }
     await _runAction(
       () => hospitalityApi.postJson(
         'menu-categories',
@@ -192,7 +200,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
       text: _string(category, 'name') ?? '',
     );
     final orderController = TextEditingController(
-      text: '${category['displayOrder'] ?? 0}',
+      text: category['displayOrder']?.toString() ?? '',
     );
     final result = await showDialog<bool>(
       context: context,
@@ -205,7 +213,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
               controller: nameController,
               decoration: const InputDecoration(labelText: 'Category name'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextField(
               controller: orderController,
               keyboardType: TextInputType.number,
@@ -233,9 +241,13 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
       return;
     }
     final name = nameController.text.trim();
-    final displayOrder = int.tryParse(orderController.text.trim()) ?? 0;
+    final displayOrder = int.tryParse(orderController.text.trim());
     nameController.dispose();
     orderController.dispose();
+    if (displayOrder == null) {
+      setState(() => _error = 'Enter a whole-number display order.');
+      return;
+    }
     await _runAction(
       () => hospitalityApi.putJson(
         'menu-categories/$id',
@@ -282,9 +294,11 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
     if (_venueId == null) return;
     final nameController = TextEditingController();
     final skuController = TextEditingController();
-    final priceController = TextEditingController(text: '0');
+    final priceController = TextEditingController();
     final descriptionController = TextEditingController();
     String? categoryId;
+    MobileImageUpload? selectedImage;
+    String? imageError;
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -298,12 +312,12 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
                   controller: nameController,
                   decoration: const InputDecoration(labelText: 'Name'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: skuController,
                   decoration: const InputDecoration(labelText: 'SKU'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: priceController,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -311,7 +325,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
                   ),
                   decoration: const InputDecoration(labelText: 'Price'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: categoryId,
                   isExpanded: true,
@@ -331,7 +345,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
                   onChanged: (value) =>
                       setDialogState(() => categoryId = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: descriptionController,
                   maxLines: 3,
@@ -340,6 +354,45 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
                     alignLabelWithHint: true,
                   ),
                 ),
+                const SizedBox(height: MobileSpacing.sm),
+                if (selectedImage case final image?)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(MobileRadius.control),
+                    child: Image.memory(
+                      image.bytes,
+                      width: MobileLayout.thumbnailWidth,
+                      height: MobileLayout.thumbnailHeight,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    try {
+                      final image = await MobileImageUpload.pickFromGallery();
+                      if (image != null && context.mounted) {
+                        setDialogState(() {
+                          selectedImage = image;
+                          imageError = null;
+                        });
+                      }
+                    } catch (error) {
+                      if (context.mounted) {
+                        setDialogState(() => imageError = error.toString());
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text(
+                    selectedImage == null ? 'Add menu photo' : 'Change photo',
+                  ),
+                ),
+                if (imageError != null)
+                  Text(
+                    imageError!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -367,32 +420,51 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
     }
     final name = nameController.text.trim();
     final sku = skuController.text.trim();
-    final price = double.tryParse(priceController.text.trim()) ?? -1;
+    final price = double.tryParse(priceController.text.trim());
     final description = descriptionController.text.trim();
     nameController.dispose();
     skuController.dispose();
     priceController.dispose();
     descriptionController.dispose();
-    if (price < 0) {
+    if (price == null || !price.isFinite || price < 0) {
       setState(() => _error = 'Enter a valid menu price.');
       return;
     }
     await _runAction(
-      () => hospitalityApi.postJson(
-        'menu-items',
-        principal: ApiPrincipal.tenant,
-        tenant: widget.session.tenant,
-        body: {
-          'venueId': _venueId,
-          'name': name,
-          'category': null,
-          'menuCategoryId': categoryId,
-          'price': price,
-          'description': description.isEmpty ? null : description,
-          'sku': sku.isEmpty ? null : sku,
-        },
-      ),
-      'Menu item created.',
+      () async {
+        final response = await hospitalityApi.postJson(
+          'menu-items',
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+          body: {
+            'venueId': _venueId,
+            'name': name,
+            'category': null,
+            'menuCategoryId': categoryId,
+            'price': price,
+            'description': description.isEmpty ? null : description,
+            'sku': sku.isEmpty ? null : sku,
+          },
+        );
+        if (selectedImage != null) {
+          final id = response is Map
+              ? _string(Map<String, dynamic>.from(response), 'id')
+              : null;
+          if (id == null) {
+            throw const ApiFailure(
+              'The menu item was created, but its ID was not returned for the photo.',
+            );
+          }
+          await selectedImage!.upload(
+            hospitalityApi,
+            tenant: widget.session.tenant,
+            path: 'menu-items/$id/photos',
+          );
+        }
+      },
+      selectedImage == null
+          ? 'Menu item created.'
+          : 'Menu item created with photo.',
     );
   }
 
@@ -445,6 +517,35 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
     );
   }
 
+  Future<void> _uploadItemPhoto(Map<String, dynamic> item) async {
+    final id = _string(item, 'id');
+    if (id == null || _uploadingPhotoIds.contains(id)) return;
+    setState(() => _uploadingPhotoIds.add(id));
+    try {
+      final image = await MobileImageUpload.pickFromGallery();
+      if (image == null || !mounted) return;
+      final response = await image.upload(
+        hospitalityApi,
+        tenant: widget.session.tenant,
+        path: 'menu-items/$id/photos',
+      );
+      if (response is! Map ||
+          response['photoUrl'] is! String ||
+          (response['photoUrl'] as String).trim().isEmpty) {
+        throw const ApiFailure('The menu photo upload response is invalid.');
+      }
+      if (!mounted) return;
+      setState(() => _notice = 'Menu item photo uploaded.');
+      await _load();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Could not upload menu photo: $error');
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingPhotoIds.remove(id));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -480,7 +581,12 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                  padding: const EdgeInsets.fromLTRB(
+                    MobileSpacing.fieldInset,
+                    MobileSpacing.sm,
+                    MobileSpacing.fieldInset,
+                    0,
+                  ),
                   child: DropdownButtonFormField<String>(
                     initialValue: _venueId,
                     decoration: const InputDecoration(labelText: 'Property'),
@@ -500,7 +606,12 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
                 ),
                 if (_notice != null)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      MobileSpacing.fieldInset,
+                      MobileSpacing.xs,
+                      MobileSpacing.fieldInset,
+                      0,
+                    ),
                     child: _MenuBanner(message: _notice!, error: false),
                   ),
                 Expanded(
@@ -516,7 +627,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
 
   Widget _buildItems() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_items.isEmpty)
         const _MenuEmpty(
@@ -527,6 +638,21 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
         for (final item in _items) ...[
           Card(
             child: ListTile(
+              leading: _uploadingPhotoIds.contains(_string(item, 'id'))
+                  ? const SizedBox(
+                      width: MobileLayout.compactThumbnailSize,
+                      height: MobileLayout.compactThumbnailSize,
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          strokeWidth: MobileLayout.progressStrokeWidth,
+                        ),
+                      ),
+                    )
+                  : NetworkPhoto(
+                      url: _string(item, 'photoUrl'),
+                      size: MobileLayout.compactThumbnailSize,
+                      placeholderIcon: Icons.restaurant_outlined,
+                    ),
               title: Text(
                 _string(item, 'name') ?? 'Menu item',
                 style: const TextStyle(
@@ -539,11 +665,22 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
                 '${item['isAvailable'] == true ? 'Available' : "86'd"}',
               ),
               trailing: PopupMenuButton<String>(
+                tooltip: 'Menu item actions',
                 onSelected: (action) {
+                  if (action == 'photo') _uploadItemPhoto(item);
                   if (action == 'availability') _setAvailability(item);
                   if (action == 'delete') _deleteItem(item);
                 },
                 itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: 'photo',
+                    enabled: !_uploadingPhotoIds.contains(_string(item, 'id')),
+                    child: Text(
+                      _string(item, 'photoUrl') == null
+                          ? 'Upload photo'
+                          : 'Change photo',
+                    ),
+                  ),
                   PopupMenuItem(
                     value: 'availability',
                     child: Text(
@@ -560,14 +697,14 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildCategories() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_categories.isEmpty)
         const _MenuEmpty(
@@ -598,7 +735,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -611,19 +748,21 @@ class _MenuBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: const EdgeInsets.only(top: 10),
-    padding: const EdgeInsets.all(12),
+    margin: const EdgeInsets.only(top: MobileSpacing.buttonVertical),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -635,17 +774,21 @@ class _MenuEmpty extends StatelessWidget {
   final String detail;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.restaurant_menu, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.restaurant_menu,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -659,14 +802,18 @@ class _MenuError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

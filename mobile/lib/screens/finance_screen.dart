@@ -7,6 +7,8 @@ import '../data/finance_journal_payload.dart';
 import '../data/finance_period_payload.dart';
 import '../data/hospitality_api.dart';
 import '../data/idempotency_key.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class FinanceScreen extends StatefulWidget {
   const FinanceScreen({super.key, required this.session});
@@ -51,18 +53,18 @@ class _FinanceScreenState extends State<FinanceScreen> {
   String _periodStart = '';
   String _periodEnd = '';
   String _description = '';
-  String _settingsBaseCurrency = '';
-  String _settingsAccountingBasis = 'Accrual';
-  int _settingsFiscalMonth = 1;
-  int _settingsFiscalDay = 1;
+  String? _settingsBaseCurrency;
+  String? _settingsAccountingBasis;
+  int? _settingsFiscalMonth;
+  int? _settingsFiscalDay;
   String? _settingsGainAccountId;
   String? _settingsLossAccountId;
-  String _settingsPoMode = 'Manual';
-  String _settingsPaymentMode = 'AutoPost';
+  String? _settingsPoMode;
+  String? _settingsPaymentMode;
   String _fxSourceCurrency = '';
   String _fxRate = '';
   String _fxEffectiveDate = _today();
-  String _fxRateSource = 'Manual';
+  String _fxRateSource = '';
   String _trialFrom = '${DateTime.now().year}-01-01';
   String _trialTo = _today();
   Map<String, dynamic>? _trialBalance;
@@ -80,19 +82,19 @@ class _FinanceScreenState extends State<FinanceScreen> {
   String _budgetLinePeriod = '';
   String _budgetLineAmount = '';
   String _budgetDecisionComment = '';
-  String _forecastName = 'Monthly operating forecast';
-  String _forecastMeasure = 'Revenue';
+  String _forecastName = '';
+  String? _forecastMeasure;
   String? _forecastAccountId;
   String _forecastDataFrom = '';
   String _forecastDataTo = '';
-  final int _forecastWindow = 3;
-  final int _forecastHorizon = 3;
+  int? _forecastWindow;
+  int? _forecastHorizon;
   final String _forecastMethod = 'MovingAverage';
   final bool _forecastIncludeProvisional = false;
   final String _forecastProvisionalReason = '';
-  String _scenarioName = 'Operating sensitivity';
-  double _scenarioRevenue = 0;
-  double _scenarioOccupancy = 0;
+  String _scenarioName = '';
+  double? _scenarioRevenue;
+  double? _scenarioOccupancy;
   String _workflowSection = 'ar';
   String? _workflowPartyId;
   String _invoiceNumber = '';
@@ -113,7 +115,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
   String _auditFindingTitle = '';
   String? _auditFindingPlanId;
   String _auditFindingDescription = '';
-  String _auditFindingSeverity = 'Medium';
+  String? _auditFindingSeverity;
   String? _auditFindingOwnerId;
   String _auditEvidenceTitle = '';
   String _auditEvidenceReference = '';
@@ -122,8 +124,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
   String? _auditEvidenceFindingId;
   String _accountCode = '';
   String _accountName = '';
-  String _accountType = 'Asset';
-  String _normalBalance = 'Debit';
+  String? _accountType;
+  String? _normalBalance;
   String? _parentAccountId;
   String? _currentUserId;
   String? _currentUserRole;
@@ -269,17 +271,14 @@ class _FinanceScreenState extends State<FinanceScreen> {
         _currencies = rawCurrencies;
         _exchangeRates = rawExchangeRates;
         _baseCurrencyCode = _string(settings, 'baseCurrencyCode');
-        _settingsBaseCurrency = _string(settings, 'baseCurrencyCode') ?? '';
-        _settingsAccountingBasis =
-            _string(settings, 'accountingBasis') ?? 'Accrual';
-        _settingsFiscalMonth = _integer(settings, 'fiscalYearStartMonth') ?? 1;
-        _settingsFiscalDay = _integer(settings, 'fiscalYearStartDay') ?? 1;
+        _settingsBaseCurrency = _string(settings, 'baseCurrencyCode');
+        _settingsAccountingBasis = _string(settings, 'accountingBasis');
+        _settingsFiscalMonth = _integer(settings, 'fiscalYearStartMonth');
+        _settingsFiscalDay = _integer(settings, 'fiscalYearStartDay');
         _settingsGainAccountId = _string(settings, 'realizedFxGainAccountId');
         _settingsLossAccountId = _string(settings, 'realizedFxLossAccountId');
-        _settingsPoMode =
-            _string(settings, 'purchaseOrderReceiveFinanceMode') ?? 'Manual';
-        _settingsPaymentMode =
-            _string(settings, 'verifiedPaymentPostingMode') ?? 'AutoPost';
+        _settingsPoMode = _string(settings, 'purchaseOrderReceiveFinanceMode');
+        _settingsPaymentMode = _string(settings, 'verifiedPaymentPostingMode');
         _page = _integer(journalPage, 'page') ?? page;
         _totalPages = _integer(journalPage, 'totalPages') ?? 0;
         if (_selectedVenueId != null &&
@@ -386,9 +385,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             !_planningBudgets.any(
               (budget) => _string(budget, 'id') == _selectedBudgetId,
             )) {
-          _selectedBudgetId = _planningBudgets.isEmpty
-              ? null
-              : _string(_planningBudgets.first, 'id');
+          _selectedBudgetId = null;
         }
       });
       if (_selectedBudgetId != null) {
@@ -547,8 +544,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (selected == null) return;
     setState(() {
@@ -1115,8 +1112,16 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   Future<void> _createAccount() async {
     if (_saving) return;
-    if (_accountCode.trim().isEmpty || _accountName.trim().isEmpty) {
-      setState(() => _error = 'Enter both an account code and name.');
+    final accountType = _accountType;
+    final normalBalance = _normalBalance;
+    if (_accountCode.trim().isEmpty ||
+        _accountName.trim().isEmpty ||
+        accountType == null ||
+        normalBalance == null) {
+      setState(
+        () => _error =
+            'Enter an account code and name, then choose its type and normal balance.',
+      );
       return;
     }
     await _runAction(
@@ -1128,8 +1133,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
           'venueId': _selectedVenueId,
           'code': _accountCode.trim(),
           'name': _accountName.trim(),
-          'accountType': _accountType,
-          'normalBalance': _normalBalance,
+          'accountType': accountType,
+          'normalBalance': normalBalance,
           'parentId': _parentAccountId,
         },
       ),
@@ -1177,12 +1182,26 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   Future<void> _saveFinanceSettings() async {
     if (_saving || _currentUserRole != 'Owner') return;
-    if (_settingsFiscalMonth < 1 ||
-        _settingsFiscalMonth > 12 ||
-        _settingsFiscalDay < 1 ||
-        _settingsFiscalDay >
-            DateTime.utc(2000, _settingsFiscalMonth + 1, 0).day) {
-      setState(() => _error = 'Choose a valid fiscal year start date.');
+    final baseCurrency = _settingsBaseCurrency;
+    final accountingBasis = _settingsAccountingBasis;
+    final fiscalMonth = _settingsFiscalMonth;
+    final fiscalDay = _settingsFiscalDay;
+    final poMode = _settingsPoMode;
+    final paymentMode = _settingsPaymentMode;
+    if (baseCurrency == null ||
+        accountingBasis == null ||
+        fiscalMonth == null ||
+        fiscalDay == null ||
+        poMode == null ||
+        paymentMode == null ||
+        fiscalMonth < 1 ||
+        fiscalMonth > 12 ||
+        fiscalDay < 1 ||
+        fiscalDay > DateTime.utc(2000, fiscalMonth + 1, 0).day) {
+      setState(
+        () => _error =
+            'Choose a base currency, accounting basis, valid fiscal year start date, and finance behaviors.',
+      );
       return;
     }
     await _runAction(
@@ -1191,14 +1210,14 @@ class _FinanceScreenState extends State<FinanceScreen> {
         principal: ApiPrincipal.tenant,
         tenant: widget.session.tenant,
         body: {
-          'baseCurrencyCode': _settingsBaseCurrency,
-          'accountingBasis': _settingsAccountingBasis,
-          'fiscalYearStartMonth': _settingsFiscalMonth,
-          'fiscalYearStartDay': _settingsFiscalDay,
+          'baseCurrencyCode': baseCurrency,
+          'accountingBasis': accountingBasis,
+          'fiscalYearStartMonth': fiscalMonth,
+          'fiscalYearStartDay': fiscalDay,
           'realizedFxGainAccountId': _settingsGainAccountId,
           'realizedFxLossAccountId': _settingsLossAccountId,
-          'purchaseOrderReceiveFinanceMode': _settingsPoMode,
-          'verifiedPaymentPostingMode': _settingsPaymentMode,
+          'purchaseOrderReceiveFinanceMode': poMode,
+          'verifiedPaymentPostingMode': paymentMode,
         },
       ),
       'Finance settings saved.',
@@ -1210,8 +1229,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (selected != null) {
       setState(() => _fxEffectiveDate = _dateOnly(selected));
@@ -1224,8 +1243,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (selected == null) return;
     setState(() {
@@ -1396,7 +1415,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
         _fxSourceCurrency = '';
         _fxRate = '';
         _fxEffectiveDate = _today();
-        _fxRateSource = 'Manual';
+        _fxRateSource = '';
       });
     }
   }
@@ -1456,8 +1475,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (selected != null) setState(() => _invoiceDate = _dateOnly(selected));
   }
@@ -1467,8 +1486,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (selected != null) setState(() => _invoiceDueDate = _dateOnly(selected));
   }
@@ -1582,12 +1601,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
   String _bankAccountName = '';
   String? _bankGlAccountId;
   String _bankAccountNumber = '';
-  String _bankOpeningBalance = '0';
+  String _bankOpeningBalance = '';
   String _bankReconciliationAccountId = '';
   String _bankStatementFrom = '';
   String _bankStatementTo = '';
-  String _bankOpeningStatementBalance = '0';
-  String _bankClosingStatementBalance = '0';
+  String _bankOpeningStatementBalance = '';
+  String _bankClosingStatementBalance = '';
 
   Future<void> _createBankAccount() async {
     if (_saving) return;
@@ -1628,8 +1647,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (selected == null) return;
     setState(() {
@@ -1757,15 +1776,23 @@ class _FinanceScreenState extends State<FinanceScreen> {
   Future<void> _createPlanningForecast() async {
     if (_saving) return;
     if (_forecastName.trim().isEmpty ||
+        _forecastMeasure == null ||
         _forecastDataFrom.isEmpty ||
         _forecastDataTo.isEmpty ||
+        _forecastWindow == null ||
+        _forecastWindow! <= 0 ||
+        _forecastHorizon == null ||
+        _forecastHorizon! <= 0 ||
         (_forecastMeasure == 'Account' && _forecastAccountId == null)) {
       setState(
         () => _error =
-            'Enter a forecast name, data range, and account when required.',
+            'Enter a forecast name, measure, valid data range, positive window and horizon, and account when required.',
       );
       return;
     }
+    final measure = _forecastMeasure!;
+    final window = _forecastWindow!;
+    final horizon = _forecastHorizon!;
     await _runAction(() async {
       await hospitalityApi.postJson(
         'finance/planning/forecasts',
@@ -1773,15 +1800,13 @@ class _FinanceScreenState extends State<FinanceScreen> {
         tenant: widget.session.tenant,
         body: {
           'venueId': _selectedVenueId,
-          'accountId': _forecastMeasure == 'Account'
-              ? _forecastAccountId
-              : null,
+          'accountId': measure == 'Account' ? _forecastAccountId : null,
           'name': _forecastName.trim(),
-          'measure': _forecastMeasure,
+          'measure': measure,
           'dataFrom': '$_forecastDataFrom-01',
           'dataTo': '$_forecastDataTo-01',
-          'windowSize': _forecastWindow,
-          'horizon': _forecastHorizon,
+          'windowSize': window,
+          'horizon': horizon,
           'includeProvisional': _forecastIncludeProvisional,
           'provisionalAcknowledgement':
               _forecastProvisionalReason.trim().isEmpty
@@ -1797,6 +1822,16 @@ class _FinanceScreenState extends State<FinanceScreen> {
   Future<void> _createPlanningScenario() async {
     final budgetId = _selectedBudgetId;
     if (_saving || budgetId == null) return;
+    final revenueChange = _scenarioRevenue;
+    final occupancyChange = _scenarioOccupancy;
+    if (_scenarioName.trim().isEmpty ||
+        revenueChange == null ||
+        occupancyChange == null) {
+      setState(
+        () => _error = 'Enter a scenario name and both percentage changes.',
+      );
+      return;
+    }
     await _runAction(() async {
       await hospitalityApi.postJson(
         'finance/planning/scenarios',
@@ -1805,8 +1840,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
         body: {
           'budgetVersionId': budgetId,
           'name': _scenarioName.trim(),
-          'revenuePriceChangePercent': _scenarioRevenue,
-          'occupancyChangePercent': _scenarioOccupancy,
+          'revenuePriceChangePercent': revenueChange,
+          'occupancyChangePercent': occupancyChange,
           'wageCostChangePercent': 0,
           'supplierCostChangePercent': 0,
           'wageAccountIds': <String>[],
@@ -1888,10 +1923,15 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   Future<void> _createAuditFinding() async {
     if (_auditFindingTitle.trim().isEmpty ||
-        _auditFindingDescription.trim().isEmpty) {
-      setState(() => _error = 'Enter a finding title and description.');
+        _auditFindingDescription.trim().isEmpty ||
+        _auditFindingSeverity == null) {
+      setState(
+        () => _error =
+            'Enter a finding title and description, and choose severity.',
+      );
       return;
     }
+    final severity = _auditFindingSeverity!;
     await _runAction(() async {
       await hospitalityApi.postJson(
         'finance/audit-findings',
@@ -1901,7 +1941,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           'planId': _auditFindingPlanId,
           'title': _auditFindingTitle.trim(),
           'description': _auditFindingDescription.trim(),
-          'severity': _auditFindingSeverity,
+          'severity': severity,
           'status': 'Open',
           'managementOwnerUserId': _auditFindingOwnerId,
           'managementResponse': null,
@@ -2165,8 +2205,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   final selected = await showDatePicker(
                     context: context,
                     initialDate: DateTime.parse(reversalDate),
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2100),
+                    firstDate: MobileDateBounds.earliest(),
+                    lastDate: MobileDateBounds.latest(),
                   );
                   if (selected != null) {
                     setDialogState(() => reversalDate = _dateOnly(selected));
@@ -2175,7 +2215,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 icon: const Icon(Icons.calendar_today_outlined),
                 label: Text('Reversal date · $reversalDate'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextField(
                 controller: reasonController,
                 maxLines: 3,
@@ -2265,8 +2305,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (selected != null) setState(() => _journalDate = _dateOnly(selected));
   }
@@ -2317,7 +2357,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             onRefresh: () => _load(),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 Text(
                   switch (_section) {
@@ -2336,10 +2376,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: MobileSpacing.xxs),
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
+                  spacing: MobileSpacing.xxsPlus,
+                  runSpacing: MobileSpacing.xxs,
                   children: [
                     for (final section in const [
                       ('ledger', 'Journal ledger'),
@@ -2366,10 +2406,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   ],
                 ),
                 if (_section == 'ledger') ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   Text(
                     'Tenant ledger currency: ${_baseCurrencyCode ?? 'Not configured'}',
-                    style: const TextStyle(color: Color(0xFF667085)),
+                    style: const TextStyle(color: MobilePalette.mutedText),
                   ),
                 ],
                 if (_error != null)
@@ -2382,7 +2422,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   ),
                 if (_notice != null)
                   _FinanceBanner(message: _notice!, error: false),
-                const SizedBox(height: 10),
+                const SizedBox(height: MobileSpacing.buttonVertical),
                 if (_section != 'periods' &&
                     _section != 'fx' &&
                     _venues.isNotEmpty)
@@ -2420,10 +2460,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
                             _load(requestedPage: 1);
                           },
                   ),
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 if (_section == 'ledger') ...[
                   _buildDraftForm(),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: MobileSpacing.fieldInset),
                   _buildJournalList(),
                 ] else if (_section == 'accounts')
                   _buildAccounts(),
@@ -2447,38 +2487,43 @@ class _FinanceScreenState extends State<FinanceScreen> {
         style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
       ),
       subtitle: const Text('Drafts are saved without posting'),
-      childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+      childrenPadding: const EdgeInsets.fromLTRB(
+        MobileSpacing.fieldInset,
+        0,
+        MobileSpacing.fieldInset,
+        MobileSpacing.md,
+      ),
       children: [
         const Align(
           alignment: Alignment.centerLeft,
           child: Text(
             'A draft can be submitted as a ManualJournal proposal. Approval and posting require separate users.',
-            style: TextStyle(color: Color(0xFF9A6700)),
+            style: TextStyle(color: MobilePalette.warningText),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         OutlinedButton.icon(
           onPressed: _saving ? null : _selectDate,
           icon: const Icon(Icons.calendar_today_outlined),
           label: Text('Journal date · $_journalDate'),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextField(
           onChanged: (value) => _description = value,
           decoration: const InputDecoration(labelText: 'Description'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         if (_activeAccounts.isEmpty)
           const Align(
             alignment: Alignment.centerLeft,
             child: Text(
               'No active chart-of-account entries are available for this property scope.',
-              style: TextStyle(color: Color(0xFF9A6700)),
+              style: TextStyle(color: MobilePalette.warningText),
             ),
           ),
         for (var index = 0; index < _lines.length; index++) ...[
           _buildJournalLine(index),
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
         ],
         Align(
           alignment: Alignment.centerLeft,
@@ -2488,7 +2533,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             label: const Text('Add line'),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         _FinanceSummaryLine(
           label: 'Debits',
           value: _money(_lineTotal((line) => line.debit)),
@@ -2497,16 +2542,18 @@ class _FinanceScreenState extends State<FinanceScreen> {
           label: 'Credits',
           value: _money(_lineTotal((line) => line.credit)),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
             onPressed: _saving || _activeAccounts.isEmpty ? null : _createDraft,
             icon: _saving
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    width: MobileLayout.inlineProgressIndicatorSize,
+                    height: MobileLayout.inlineProgressIndicatorSize,
+                    child: CircularProgressIndicator(
+                      strokeWidth: MobileLayout.progressStrokeWidth,
+                    ),
                   )
                 : const Icon(Icons.save_outlined),
             label: Text(_saving ? 'Saving…' : 'Save draft journal'),
@@ -2531,7 +2578,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ? 'Create a tenant-wide account'
                 : 'Create an account for the selected property',
           ),
-          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          childrenPadding: const EdgeInsets.fromLTRB(
+            MobileSpacing.fieldInset,
+            0,
+            MobileSpacing.fieldInset,
+            MobileSpacing.md,
+          ),
           children: [
             TextFormField(
               key: ValueKey('account-code-$_accountCode'),
@@ -2539,14 +2591,14 @@ class _FinanceScreenState extends State<FinanceScreen> {
               decoration: const InputDecoration(labelText: 'Account code'),
               onChanged: (value) => _accountCode = value,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextFormField(
               key: ValueKey('account-name-$_accountName'),
               initialValue: _accountName,
               decoration: const InputDecoration(labelText: 'Account name'),
               onChanged: (value) => _accountName = value,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _accountType,
               decoration: const InputDecoration(labelText: 'Account type'),
@@ -2559,9 +2611,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ],
               onChanged: _saving
                   ? null
-                  : (value) => setState(() => _accountType = value ?? 'Asset'),
+                  : (value) => setState(() => _accountType = value),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _normalBalance,
               decoration: const InputDecoration(labelText: 'Normal balance'),
@@ -2571,10 +2623,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ],
               onChanged: _saving
                   ? null
-                  : (value) =>
-                        setState(() => _normalBalance = value ?? 'Debit'),
+                  : (value) => setState(() => _normalBalance = value),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               key: ValueKey('parent-account-$_selectedVenueId'),
               initialValue: _parentAccountId ?? '',
@@ -2600,7 +2651,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           : value,
                     ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -2612,7 +2663,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ],
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       Text(
         'Accounts',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -2620,7 +2671,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_visibleAccounts.isEmpty)
         const _FinanceEmpty(
           title: 'No chart-of-account entries',
@@ -2629,7 +2680,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       else
         for (final account in _visibleAccounts) ...[
           _accountCard(account),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -2671,8 +2722,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
               : () => _setAccountActive(account, isActive: !active),
           icon: Icon(
             active ? Icons.toggle_on_outlined : Icons.toggle_off_outlined,
-            color: active ? teal : const Color(0xFF667085),
-            size: 30,
+            color: active ? teal : MobilePalette.mutedText,
+            size: MobileIconSize.large,
           ),
         ),
       ),
@@ -2684,7 +2735,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     children: [
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(MobileSpacing.fieldInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2693,22 +2744,24 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 icon: const Icon(Icons.calendar_today_outlined),
                 label: Text('From · $_trialFrom'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               OutlinedButton.icon(
                 onPressed: _saving ? null : () => _selectTrialDate(from: false),
                 icon: const Icon(Icons.event_outlined),
                 label: Text('To · $_trialTo'),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
                   onPressed: _saving ? null : _runTrialBalance,
                   icon: _saving
                       ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          width: MobileLayout.inlineProgressIndicatorSize,
+                          height: MobileLayout.inlineProgressIndicatorSize,
+                          child: CircularProgressIndicator(
+                            strokeWidth: MobileLayout.progressStrokeWidth,
+                          ),
                         )
                       : const Icon(Icons.play_arrow_outlined),
                   label: Text(_saving ? 'Running…' : 'Run report'),
@@ -2718,7 +2771,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       if (_trialBalance != null) _trialBalanceResult(),
     ],
   );
@@ -2747,12 +2800,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           'Ledger currency: ${_baseCurrencyCode ?? 'Not configured'}',
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         if (lines.isEmpty)
           const _FinanceEmpty(
             title: 'No posted ledger lines',
@@ -2762,7 +2815,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           for (final line in lines) ...[
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(MobileSpacing.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2773,12 +2826,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: MobileSpacing.xxs),
                     Text(
                       _string(line, 'accountType') ?? 'Type unavailable',
-                      style: const TextStyle(color: Color(0xFF667085)),
+                      style: const TextStyle(color: MobilePalette.mutedText),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: MobileSpacing.xxsPlus),
                     _FinanceSummaryLine(
                       label: 'Debit',
                       value: _money(_number(line['debit']) ?? 0),
@@ -2791,14 +2844,14 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
           ],
         Card(
           color: outOfBalance
-              ? const Color(0xFFFFF1F0)
-              : const Color(0xFFEAF7F3),
+              ? MobilePalette.errorSurface
+              : MobilePalette.successSurface,
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(MobileSpacing.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -2811,12 +2864,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 if (outOfBalance)
                   const Text(
                     'The posted journal ledger is out of balance for this report range.',
-                    style: TextStyle(color: Color(0xFFB42318)),
+                    style: TextStyle(color: MobilePalette.errorText),
                   )
                 else
                   const Text(
                     'The posted journal ledger is balanced.',
-                    style: TextStyle(color: Color(0xFF17685F)),
+                    style: TextStyle(color: MobilePalette.successText),
                   ),
               ],
             ),
@@ -2844,9 +2897,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
       children: [
         const Text(
           'A trusted baseline requires a closed period, healthy ledger, reconciled subledgers, signed-off bank statements, and approved inventory counts.',
-          style: TextStyle(color: Color(0xFF667085)),
+          style: TextStyle(color: MobilePalette.mutedText),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: MobileSpacing.buttonVertical),
         if (periods.isEmpty)
           const _FinanceEmpty(
             title: 'No accounting periods in this scope',
@@ -2880,7 +2933,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     await _loadReadiness();
                   },
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         if (_readinessPeriodId != null)
           SizedBox(
             width: double.infinity,
@@ -2891,9 +2944,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   : () => _loadReadiness(evaluate: true),
               icon: _readinessLoading
                   ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      width: MobileLayout.inlineProgressIndicatorSize,
+                      height: MobileLayout.inlineProgressIndicatorSize,
+                      child: CircularProgressIndicator(
+                        strokeWidth: MobileLayout.progressStrokeWidth,
+                      ),
                     )
                   : const Icon(Icons.shield_outlined),
               label: Text(
@@ -2907,7 +2962,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           _FinanceBanner(message: _readinessError!, error: true),
         if (_readinessLoading)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
+            padding: EdgeInsets.symmetric(vertical: MobileSpacing.lg),
             child: Center(child: CircularProgressIndicator()),
           )
         else if (_readinessPeriodId != null &&
@@ -2941,7 +2996,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(MobileSpacing.fieldInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -2955,14 +3010,14 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 if (evaluatedAt != null)
                   Text(
                     'Evaluated $evaluatedAt',
-                    style: const TextStyle(color: Color(0xFF667085)),
+                    style: const TextStyle(color: MobilePalette.mutedText),
                   ),
                 if (staleReason != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.only(top: MobileSpacing.xxsPlus),
                     child: Text(
                       staleReason,
-                      style: const TextStyle(color: Color(0xFF9A6700)),
+                      style: const TextStyle(color: MobilePalette.warningText),
                     ),
                   ),
               ],
@@ -2981,8 +3036,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Wrap(
-        spacing: 6,
-        runSpacing: 4,
+        spacing: MobileSpacing.xxsPlus,
+        runSpacing: MobileSpacing.xxs,
         children: [
           for (final section in const [
             ('budgets', 'Budgets'),
@@ -3003,7 +3058,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             ),
         ],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: MobileSpacing.sm),
       if (_planningSection == 'budgets') _buildPlanningBudgets(),
       if (_planningSection == 'forecasts') _buildPlanningForecasts(),
       if (_planningSection == 'scenarios') _buildPlanningScenarios(),
@@ -3016,7 +3071,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     children: [
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(MobileSpacing.fieldInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -3025,7 +3080,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 decoration: const InputDecoration(labelText: 'Budget name'),
                 onChanged: (value) => _budgetName = value,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
                 initialValue: _budgetFiscalYear.toString(),
                 keyboardType: TextInputType.number,
@@ -3055,7 +3110,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   ),
                   onChanged: (value) => _budgetProvisionalReason = value,
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -3068,7 +3123,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       if (_planningBudgets.isEmpty)
         const _FinanceEmpty(
           title: 'No budgets',
@@ -3085,7 +3140,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       await _loadPlanningVariance();
                     },
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(MobileSpacing.fieldInset),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -3104,7 +3159,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           const Icon(Icons.check_circle_outline, color: teal),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: MobileSpacing.xxs),
                     Text(
                       '${_string(budget, 'fiscalYear') ?? ''} · ${_string(budget, 'status') ?? 'Unknown'} · '
                       '${_string(budget, 'trustStatus') ?? 'Trust unavailable'}',
@@ -3114,7 +3169,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       if (_selectedBudgetId != null) _budgetActions(),
     ],
@@ -3132,7 +3187,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final status = _string(budget, 'status') ?? '';
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(MobileSpacing.fieldInset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -3140,7 +3195,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               'Selected budget',
               style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _budgetLineAccountId,
               isExpanded: true,
@@ -3161,7 +3216,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               onChanged: (value) =>
                   setState(() => _budgetLineAccountId = value),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextFormField(
               initialValue: _budgetLinePeriod,
               decoration: const InputDecoration(
@@ -3169,7 +3224,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
               onChanged: (value) => _budgetLinePeriod = value,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextFormField(
               initialValue: _budgetLineAmount,
               keyboardType: const TextInputType.numberWithOptions(
@@ -3178,7 +3233,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               decoration: const InputDecoration(labelText: 'Amount'),
               onChanged: (value) => _budgetLineAmount = value,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
@@ -3187,15 +3242,15 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 label: const Text('Save budget line'),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextField(
               onChanged: (value) => _budgetDecisionComment = value,
               decoration: const InputDecoration(labelText: 'Approval comment'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: MobileSpacing.xs,
+              runSpacing: MobileSpacing.xs,
               children: [
                 if (status == 'Draft')
                   OutlinedButton(
@@ -3224,7 +3279,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ],
             ),
             if (_planningVariance != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               Text(
                 'Budget variance',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -3260,7 +3315,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     children: [
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(MobileSpacing.fieldInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -3269,7 +3324,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 decoration: const InputDecoration(labelText: 'Forecast name'),
                 onChanged: (value) => _forecastName = value,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               DropdownButtonFormField<String>(
                 initialValue: _forecastMeasure,
                 decoration: const InputDecoration(labelText: 'Measure'),
@@ -3288,10 +3343,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   ),
                   DropdownMenuItem(value: 'CashFlow', child: Text('Cash flow')),
                 ],
-                onChanged: (value) =>
-                    setState(() => _forecastMeasure = value ?? 'Revenue'),
+                onChanged: (value) => setState(() => _forecastMeasure = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
                 initialValue: _forecastDataFrom,
                 decoration: const InputDecoration(
@@ -3299,7 +3353,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ),
                 onChanged: (value) => _forecastDataFrom = value,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
                 initialValue: _forecastDataTo,
                 decoration: const InputDecoration(
@@ -3307,7 +3361,25 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ),
                 onChanged: (value) => _forecastDataTo = value,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.xs),
+              TextFormField(
+                initialValue: _forecastWindow?.toString() ?? '',
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Moving average window (months)',
+                ),
+                onChanged: (value) => _forecastWindow = int.tryParse(value),
+              ),
+              const SizedBox(height: MobileSpacing.xs),
+              TextFormField(
+                initialValue: _forecastHorizon?.toString() ?? '',
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Forecast horizon (months)',
+                ),
+                onChanged: (value) => _forecastHorizon = int.tryParse(value),
+              ),
+              const SizedBox(height: MobileSpacing.sm),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -3320,7 +3392,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       if (_planningForecasts.isEmpty)
         const _FinanceEmpty(
           title: 'No forecasts',
@@ -3343,7 +3415,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -3353,7 +3425,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     children: [
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(MobileSpacing.fieldInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -3362,9 +3434,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 decoration: const InputDecoration(labelText: 'Scenario name'),
                 onChanged: (value) => _scenarioName = value,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
-                initialValue: _scenarioRevenue.toString(),
+                initialValue: _scenarioRevenue?.toString() ?? '',
                 decoration: const InputDecoration(
                   labelText: 'Revenue price change %',
                 ),
@@ -3372,12 +3444,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   decimal: true,
                   signed: true,
                 ),
-                onChanged: (value) =>
-                    _scenarioRevenue = double.tryParse(value) ?? 0,
+                onChanged: (value) => _scenarioRevenue = double.tryParse(value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
-                initialValue: _scenarioOccupancy.toString(),
+                initialValue: _scenarioOccupancy?.toString() ?? '',
                 decoration: const InputDecoration(
                   labelText: 'Occupancy change %',
                 ),
@@ -3386,9 +3457,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   signed: true,
                 ),
                 onChanged: (value) =>
-                    _scenarioOccupancy = double.tryParse(value) ?? 0,
+                    _scenarioOccupancy = double.tryParse(value),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               FilledButton.icon(
                 onPressed: _saving ? null : _createPlanningScenario,
                 icon: const Icon(Icons.tune_outlined),
@@ -3398,7 +3469,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       if (_planningScenarios.isEmpty)
         const _FinanceEmpty(
           title: 'No scenarios',
@@ -3422,7 +3493,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -3435,7 +3506,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
         icon: const Icon(Icons.analytics_outlined),
         label: const Text('Load labor analysis'),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: MobileSpacing.sm),
       if (_planningLabor == null)
         const _FinanceEmpty(
           title: 'No labor analysis',
@@ -3444,7 +3515,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       else
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(MobileSpacing.fieldInset),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -3488,13 +3559,13 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final evidence = check['evidence'];
     Color color;
     if (result == 'Pass') {
-      color = const Color(0xFF17685F);
+      color = MobilePalette.successText;
     } else if (result == 'Warning') {
-      color = const Color(0xFF9A6700);
+      color = MobilePalette.warningText;
     } else if (result == 'NotApplicable') {
-      color = const Color(0xFF667085);
+      color = MobilePalette.mutedText;
     } else {
-      color = const Color(0xFFB42318);
+      color = MobilePalette.errorText;
     }
     return ExpansionTile(
       title: Text(
@@ -3506,7 +3577,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
         result,
         style: TextStyle(color: color, fontWeight: FontWeight.w700),
       ),
-      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      childrenPadding: const EdgeInsets.fromLTRB(
+        MobileSpacing.md,
+        0,
+        MobileSpacing.md,
+        MobileSpacing.fieldInset,
+      ),
       children: [
         Text(
           evidence == null
@@ -3514,8 +3590,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
               : const JsonEncoder.withIndent('  ').convert(evidence),
           style: const TextStyle(
             fontFamily: 'monospace',
-            fontSize: 12,
-            color: Color(0xFF344054),
+            fontSize: MobileTypography.bodySmall,
+            color: MobilePalette.strongText,
           ),
         ),
       ],
@@ -3527,7 +3603,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     children: [
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(MobileSpacing.fieldInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -3535,19 +3611,19 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 'Ledger integrity',
                 style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: MobileSpacing.xxs),
               const Text(
                 'Check balanced journals, source links, posting health, and control-account reconciliations.',
-                style: TextStyle(color: Color(0xFF667085)),
+                style: TextStyle(color: MobilePalette.mutedText),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               FilledButton.icon(
                 onPressed: _saving ? null : _runLedgerAudit,
                 icon: const Icon(Icons.health_and_safety_outlined),
                 label: const Text('Run audit'),
               ),
               if (_ledgerHealth != null) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: MobileSpacing.buttonVertical),
                 _FinanceSummaryLine(
                   label: 'Status',
                   value: _string(_ledgerHealth!, 'status') ?? 'Unknown',
@@ -3561,7 +3637,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     if (rawFinding is Map)
                       Card(
                         child: Padding(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(MobileSpacing.sm),
                           child: Text(
                             '${_string(Map<String, dynamic>.from(rawFinding), 'category') ?? 'Finding'} · '
                             '${_string(Map<String, dynamic>.from(rawFinding), 'details') ?? 'No details'}',
@@ -3573,11 +3649,11 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       _auditPlanForm(),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       _auditFindingForm(),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       _auditEvidenceForm(),
     ],
   );
@@ -3589,14 +3665,19 @@ class _FinanceScreenState extends State<FinanceScreen> {
         'Audit plans',
         style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
       ),
-      childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+      childrenPadding: const EdgeInsets.fromLTRB(
+        MobileSpacing.fieldInset,
+        0,
+        MobileSpacing.fieldInset,
+        MobileSpacing.md,
+      ),
       children: [
         TextFormField(
           initialValue: _auditPlanTitle,
           decoration: const InputDecoration(labelText: 'Plan title'),
           onChanged: (value) => _auditPlanTitle = value,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextFormField(
           initialValue: _auditPlanScope,
           maxLines: 3,
@@ -3606,7 +3687,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
           onChanged: (value) => _auditPlanScope = value,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextFormField(
           initialValue: _auditPlanPeriodStart,
           decoration: const InputDecoration(
@@ -3614,7 +3695,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
           onChanged: (value) => _auditPlanPeriodStart = value,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextFormField(
           initialValue: _auditPlanPeriodEnd,
           decoration: const InputDecoration(
@@ -3622,13 +3703,13 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
           onChanged: (value) => _auditPlanPeriodEnd = value,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextFormField(
           initialValue: _auditPlanDueDate,
           decoration: const InputDecoration(labelText: 'Due date (YYYY-MM-DD)'),
           onChanged: (value) => _auditPlanDueDate = value,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
@@ -3637,7 +3718,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             label: const Text('Create audit plan'),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         if (_auditPlans.isEmpty)
           const _FinanceEmpty(
             title: 'No audit plans',
@@ -3647,7 +3728,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           for (final plan in _auditPlans)
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(MobileSpacing.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -3658,7 +3739,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: MobileSpacing.xxs),
                     Text(
                       '${_string(plan, 'periodStart') ?? ''} – ${_string(plan, 'periodEnd') ?? ''} · '
                       '${_string(plan, 'status') ?? 'Unknown'}',
@@ -3666,12 +3747,14 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     if (_string(plan, 'scope') case final String scope
                         when scope.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.only(
+                          top: MobileSpacing.xxsPlus,
+                        ),
                         child: Text(scope),
                       ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                     Wrap(
-                      spacing: 8,
+                      spacing: MobileSpacing.xs,
                       children: [
                         if (_string(plan, 'status') == 'InProgress')
                           OutlinedButton(
@@ -3705,14 +3788,19 @@ class _FinanceScreenState extends State<FinanceScreen> {
         'Findings and management actions',
         style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
       ),
-      childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+      childrenPadding: const EdgeInsets.fromLTRB(
+        MobileSpacing.fieldInset,
+        0,
+        MobileSpacing.fieldInset,
+        MobileSpacing.md,
+      ),
       children: [
         TextFormField(
           initialValue: _auditFindingTitle,
           decoration: const InputDecoration(labelText: 'Finding title'),
           onChanged: (value) => _auditFindingTitle = value,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         DropdownButtonFormField<String>(
           initialValue: _auditFindingPlanId,
           decoration: const InputDecoration(labelText: 'Audit plan'),
@@ -3726,7 +3814,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ],
           onChanged: (value) => setState(() => _auditFindingPlanId = value),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         DropdownButtonFormField<String>(
           initialValue: _auditFindingSeverity,
           decoration: const InputDecoration(labelText: 'Severity'),
@@ -3736,10 +3824,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
             DropdownMenuItem(value: 'High', child: Text('High')),
             DropdownMenuItem(value: 'Critical', child: Text('Critical')),
           ],
-          onChanged: (value) =>
-              setState(() => _auditFindingSeverity = value ?? 'Medium'),
+          onChanged: (value) => setState(() => _auditFindingSeverity = value),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextFormField(
           initialValue: _auditFindingDescription,
           maxLines: 4,
@@ -3749,7 +3836,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
           onChanged: (value) => _auditFindingDescription = value,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
@@ -3758,7 +3845,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             label: const Text('Record finding'),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         if (_auditFindings.isEmpty)
           const _FinanceEmpty(
             title: 'No findings',
@@ -3768,7 +3855,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           for (final finding in _auditFindings)
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(MobileSpacing.sm),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -3779,24 +3866,26 @@ class _FinanceScreenState extends State<FinanceScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: MobileSpacing.xxs),
                     Text(
                       '${_string(finding, 'severity') ?? 'Medium'} · '
                       '${_string(finding, 'status') ?? 'Open'}',
-                      style: const TextStyle(color: Color(0xFF667085)),
+                      style: const TextStyle(color: MobilePalette.mutedText),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: MobileSpacing.xxsPlus),
                     Text(_string(finding, 'description') ?? ''),
                     if (_string(finding, 'managementResponse')
                         case final String response when response.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.only(
+                          top: MobileSpacing.xxsPlus,
+                        ),
                         child: Text('Recorded response: $response'),
                       ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                     Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: MobileSpacing.xs,
+                      runSpacing: MobileSpacing.xs,
                       children: [
                         if (_string(finding, 'status') == 'Open')
                           OutlinedButton(
@@ -3842,14 +3931,19 @@ class _FinanceScreenState extends State<FinanceScreen> {
         'Evidence register',
         style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
       ),
-      childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+      childrenPadding: const EdgeInsets.fromLTRB(
+        MobileSpacing.fieldInset,
+        0,
+        MobileSpacing.fieldInset,
+        MobileSpacing.md,
+      ),
       children: [
         TextFormField(
           initialValue: _auditEvidenceTitle,
           decoration: const InputDecoration(labelText: 'Evidence title'),
           onChanged: (value) => _auditEvidenceTitle = value,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextFormField(
           initialValue: _auditEvidenceReference,
           decoration: const InputDecoration(
@@ -3857,14 +3951,14 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
           onChanged: (value) => _auditEvidenceReference = value,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextFormField(
           initialValue: _auditEvidenceDescription,
           maxLines: 3,
           decoration: const InputDecoration(labelText: 'Description'),
           onChanged: (value) => _auditEvidenceDescription = value,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
@@ -3873,7 +3967,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             label: const Text('Link evidence'),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         if (_auditEvidence.isEmpty)
           const _FinanceEmpty(
             title: 'No evidence',
@@ -3904,8 +3998,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Wrap(
-        spacing: 6,
-        runSpacing: 4,
+        spacing: MobileSpacing.xxsPlus,
+        runSpacing: MobileSpacing.xxs,
         children: [
           for (final section in const [
             ('ar', 'Accounts receivable'),
@@ -3925,7 +4019,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             ),
         ],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: MobileSpacing.sm),
       if (_workflowSection == 'ar') _buildArWorkflows(),
       if (_workflowSection == 'ap') _buildApWorkflows(),
       if (_workflowSection == 'bank') _buildBankWorkflows(),
@@ -3936,7 +4030,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _buildWorkflowInvoiceForm(isAr: true),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       Text(
         'Customer invoices',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -3944,7 +4038,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_arInvoices.isEmpty)
         const _FinanceEmpty(
           title: 'No AR invoices',
@@ -3953,7 +4047,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       else
         for (final invoice in _arInvoices) ...[
           _invoiceCard(invoice, isAr: true),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -3962,7 +4056,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       _buildWorkflowInvoiceForm(isAr: false),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       Text(
         'Supplier invoices',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -3970,7 +4064,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_apInvoices.isEmpty)
         const _FinanceEmpty(
           title: 'No AP invoices',
@@ -3979,7 +4073,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       else
         for (final invoice in _apInvoices) ...[
           _invoiceCard(invoice, isAr: false),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -3998,7 +4092,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
           isAr ? 'Create AR invoice' : 'Create AP invoice',
           style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.fieldInset,
+          0,
+          MobileSpacing.fieldInset,
+          MobileSpacing.md,
+        ),
         children: [
           DropdownButtonFormField<String>(
             initialValue: _workflowPartyId,
@@ -4024,13 +4123,13 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ? null
                 : (value) => setState(() => _workflowPartyId = value),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           TextFormField(
             initialValue: _invoiceNumber,
             decoration: const InputDecoration(labelText: 'Invoice number'),
             onChanged: (value) => _invoiceNumber = value,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           DropdownButtonFormField<String>(
             initialValue: _invoiceCurrency.isEmpty
                 ? _baseCurrencyCode
@@ -4045,7 +4144,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ? null
                 : (value) => setState(() => _invoiceCurrency = value ?? ''),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Row(
             children: [
               Expanded(
@@ -4058,7 +4157,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   onChanged: (value) => _invoiceSubtotal = value,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: MobileSpacing.xs),
               Expanded(
                 child: TextFormField(
                   initialValue: _invoiceTax,
@@ -4071,7 +4170,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Row(
             children: [
               Expanded(
@@ -4080,7 +4179,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   child: Text('Invoice · $_invoiceDate'),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: MobileSpacing.xs),
               Expanded(
                 child: OutlinedButton(
                   onPressed: _saving ? null : _selectWorkflowDueDate,
@@ -4093,7 +4192,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           DropdownButtonFormField<String>(
             initialValue: _invoiceReceivableOrPayableAccountId,
             isExpanded: true,
@@ -4120,7 +4219,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     () => _invoiceReceivableOrPayableAccountId = value,
                   ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           DropdownButtonFormField<String>(
             initialValue: _invoiceOperationAccountId,
             isExpanded: true,
@@ -4143,13 +4242,13 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ? null
                 : (value) => setState(() => _invoiceOperationAccountId = value),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           TextFormField(
             initialValue: _invoiceMemo,
             decoration: const InputDecoration(labelText: 'Memo'),
             onChanged: (value) => _invoiceMemo = value,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
@@ -4191,7 +4290,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
           style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
         ),
         subtitle: Text('${partyName ?? 'Party unavailable'} · $status'),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _FinanceSummaryLine(
             label: 'Currency',
@@ -4270,14 +4374,19 @@ class _FinanceScreenState extends State<FinanceScreen> {
             'Create bank account',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          childrenPadding: const EdgeInsets.fromLTRB(
+            MobileSpacing.fieldInset,
+            0,
+            MobileSpacing.fieldInset,
+            MobileSpacing.md,
+          ),
           children: [
             TextFormField(
               initialValue: _bankAccountName,
               decoration: const InputDecoration(labelText: 'Bank account name'),
               onChanged: (value) => _bankAccountName = value,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextFormField(
               initialValue: _bankAccountNumber,
               decoration: const InputDecoration(
@@ -4285,7 +4394,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
               onChanged: (value) => _bankAccountNumber = value,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _bankGlAccountId,
               isExpanded: true,
@@ -4309,7 +4418,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                   ? null
                   : (value) => setState(() => _bankGlAccountId = value),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextFormField(
               initialValue: _bankOpeningBalance,
               keyboardType: const TextInputType.numberWithOptions(
@@ -4318,7 +4427,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               decoration: const InputDecoration(labelText: 'Opening balance'),
               onChanged: (value) => _bankOpeningBalance = value,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -4330,7 +4439,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ],
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       Card(
         child: ExpansionTile(
           leading: const Icon(Icons.receipt_long_outlined, color: indigo),
@@ -4338,7 +4447,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
             'Create reconciliation',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          childrenPadding: const EdgeInsets.fromLTRB(
+            MobileSpacing.fieldInset,
+            0,
+            MobileSpacing.fieldInset,
+            MobileSpacing.md,
+          ),
           children: [
             DropdownButtonFormField<String>(
               initialValue: _bankReconciliationAccountId.isEmpty
@@ -4362,7 +4476,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       () => _bankReconciliationAccountId = value ?? '',
                     ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             OutlinedButton.icon(
               onPressed: _saving ? null : () => _selectBankDate(from: true),
               icon: const Icon(Icons.calendar_today_outlined),
@@ -4372,7 +4486,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     : 'From · $_bankStatementFrom',
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             OutlinedButton.icon(
               onPressed: _saving ? null : () => _selectBankDate(from: false),
               icon: const Icon(Icons.event_outlined),
@@ -4382,7 +4496,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     : 'To · $_bankStatementTo',
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextFormField(
               initialValue: _bankOpeningStatementBalance,
               keyboardType: const TextInputType.numberWithOptions(
@@ -4393,7 +4507,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
               onChanged: (value) => _bankOpeningStatementBalance = value,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextFormField(
               initialValue: _bankClosingStatementBalance,
               keyboardType: const TextInputType.numberWithOptions(
@@ -4404,7 +4518,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
               onChanged: (value) => _bankClosingStatementBalance = value,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
@@ -4416,7 +4530,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ],
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       Text(
         'Bank accounts',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -4424,7 +4538,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_bankAccounts.isEmpty)
         const _FinanceEmpty(
           title: 'No bank accounts',
@@ -4447,9 +4561,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       Text(
         'Reconciliations',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -4457,7 +4571,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_bankReconciliations.isEmpty)
         const _FinanceEmpty(
           title: 'No bank reconciliations',
@@ -4482,7 +4596,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -4498,12 +4612,15 @@ class _FinanceScreenState extends State<FinanceScreen> {
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
           initiallyExpanded: true,
-          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          childrenPadding: const EdgeInsets.fromLTRB(
+            MobileSpacing.fieldInset,
+            0,
+            MobileSpacing.fieldInset,
+            MobileSpacing.md,
+          ),
           children: [
             DropdownButtonFormField<String>(
-              initialValue: _settingsBaseCurrency.isEmpty
-                  ? null
-                  : _settingsBaseCurrency,
+              initialValue: _settingsBaseCurrency,
               decoration: const InputDecoration(labelText: 'Base currency'),
               items: [
                 for (final currency in _currencies)
@@ -4517,10 +4634,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ],
               onChanged: _saving || _currentUserRole != 'Owner'
                   ? null
-                  : (value) =>
-                        setState(() => _settingsBaseCurrency = value ?? ''),
+                  : (value) => setState(() => _settingsBaseCurrency = value),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _settingsAccountingBasis,
               decoration: const InputDecoration(labelText: 'Accounting basis'),
@@ -4530,11 +4646,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ],
               onChanged: _saving || _currentUserRole != 'Owner'
                   ? null
-                  : (value) => setState(
-                      () => _settingsAccountingBasis = value ?? 'Accrual',
-                    ),
+                  : (value) => setState(() => _settingsAccountingBasis = value),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             Row(
               children: [
                 Expanded(
@@ -4553,10 +4667,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     onChanged: _saving || _currentUserRole != 'Owner'
                         ? null
                         : (value) =>
-                              setState(() => _settingsFiscalMonth = value ?? 1),
+                              setState(() => _settingsFiscalMonth = value),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: MobileSpacing.xs),
                 Expanded(
                   child: DropdownButtonFormField<int>(
                     initialValue: _settingsFiscalDay,
@@ -4569,13 +4683,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     ],
                     onChanged: _saving || _currentUserRole != 'Owner'
                         ? null
-                        : (value) =>
-                              setState(() => _settingsFiscalDay = value ?? 1),
+                        : (value) => setState(() => _settingsFiscalDay = value),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _settingsGainAccountId ?? '',
               isExpanded: true,
@@ -4608,7 +4721,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           value == null || value.isEmpty ? null : value,
                     ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _settingsLossAccountId ?? '',
               isExpanded: true,
@@ -4641,7 +4754,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           value == null || value.isEmpty ? null : value,
                     ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _settingsPoMode,
               decoration: const InputDecoration(
@@ -4656,10 +4769,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ],
               onChanged: _saving || _currentUserRole != 'Owner'
                   ? null
-                  : (value) =>
-                        setState(() => _settingsPoMode = value ?? 'Manual'),
+                  : (value) => setState(() => _settingsPoMode = value),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _settingsPaymentMode,
               decoration: const InputDecoration(
@@ -4677,20 +4789,18 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ],
               onChanged: _saving || _currentUserRole != 'Owner'
                   ? null
-                  : (value) => setState(
-                      () => _settingsPaymentMode = value ?? 'AutoPost',
-                    ),
+                  : (value) => setState(() => _settingsPaymentMode = value),
             ),
             if (_currentUserRole != 'Owner')
               const Padding(
-                padding: EdgeInsets.only(top: 8),
+                padding: EdgeInsets.only(top: MobileSpacing.xs),
                 child: Text(
                   'Only an Owner can change finance settings.',
-                  style: TextStyle(color: Color(0xFF667085)),
+                  style: TextStyle(color: MobilePalette.mutedText),
                 ),
               ),
             if (_currentUserRole == 'Owner') ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -4703,10 +4813,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ],
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(MobileSpacing.fieldInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -4714,13 +4824,13 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 'Propose effective-dated FX rate',
                 style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: MobileSpacing.xxs),
               Text(
                 'Source currency per 1 unit converted to '
                 '${_baseCurrencyCode ?? 'the tenant base currency'}.',
-                style: const TextStyle(color: Color(0xFF667085)),
+                style: const TextStyle(color: MobilePalette.mutedText),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               DropdownButtonFormField<String>(
                 initialValue: _fxSourceCurrency.isEmpty
                     ? null
@@ -4744,7 +4854,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                     : (value) =>
                           setState(() => _fxSourceCurrency = value ?? ''),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
                 initialValue: _fxRate,
                 keyboardType: const TextInputType.numberWithOptions(
@@ -4756,19 +4866,19 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ),
                 onChanged: (value) => _fxRate = value,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               OutlinedButton.icon(
                 onPressed: _saving ? null : _selectFxEffectiveDate,
                 icon: const Icon(Icons.calendar_today_outlined),
                 label: Text('Effective · $_fxEffectiveDate'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
                 initialValue: _fxRateSource,
                 decoration: const InputDecoration(labelText: 'Rate source'),
                 onChanged: (value) => _fxRateSource = value,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -4781,7 +4891,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       Text(
         'Exchange rates',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -4789,7 +4899,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_exchangeRates.isEmpty)
         const _FinanceEmpty(
           title: 'No FX rates',
@@ -4799,7 +4909,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       else
         for (final rate in _exchangeRates) ...[
           _exchangeRateCard(rate),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -4830,7 +4940,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
         subtitle: Text(
           '${_string(rate, 'effectiveFrom') ?? 'Effective date unavailable'} · $status',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _FinanceSummaryLine(
             label: 'Source',
@@ -4841,7 +4956,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             _FinanceSummaryLine(label: 'Review note', value: note),
           if (status == 'Draft')
             Wrap(
-              spacing: 8,
+              spacing: MobileSpacing.xs,
               children: [
                 OutlinedButton(
                   onPressed: _saving
@@ -4867,12 +4982,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
     children: [
       const Text(
         'Accounting periods are tenant-wide and non-overlapping.',
-        style: TextStyle(color: Color(0xFF667085)),
+        style: TextStyle(color: MobilePalette.mutedText),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       Card(
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(MobileSpacing.fieldInset),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -4880,7 +4995,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 'Create accounting period',
                 style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               OutlinedButton.icon(
                 onPressed: _saving
                     ? null
@@ -4892,7 +5007,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       : 'Period start · $_periodStart',
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               OutlinedButton.icon(
                 onPressed: _saving
                     ? null
@@ -4904,7 +5019,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       : 'Period end · $_periodEnd',
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
@@ -4920,7 +5035,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
         ),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       Text(
         'Accounting periods',
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -4928,7 +5043,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_periods.isEmpty)
         const _FinanceEmpty(
           title: 'No accounting periods',
@@ -4938,7 +5053,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       else
         for (final period in _periods) ...[
           _periodCard(period),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -4971,7 +5086,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
           'Tenant-wide · $status'
           '${_string(period, 'reopenedAt') == null ? '' : ' · Reopened ${_string(period, 'reopenedAt')}'}',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           if (_string(period, 'reopenedAt') != null)
             _FinanceSummaryLine(
@@ -4982,7 +5102,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             ),
           if (canReviewClose) ...[
             if (id != null) _periodChecklist(period),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             _periodProposalActions(period, proposalType: 'PeriodClose'),
           ],
           if (canReopen && _currentUserRole == 'Owner') ...[
@@ -5007,7 +5127,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     if (id == null) return const SizedBox.shrink();
     if (_periodChecklistLoading.contains(id)) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 10),
+        padding: EdgeInsets.symmetric(vertical: MobileSpacing.buttonVertical),
         child: LinearProgressIndicator(),
       );
     }
@@ -5092,13 +5212,15 @@ class _FinanceScreenState extends State<FinanceScreen> {
           value:
               '${_integer(checklist, 'unfinishedRequiredReconciliationCount') ?? 0} incomplete',
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           canClose
               ? 'All close checks passed.'
               : 'Resolve the listed blockers before requesting close approval.',
           style: TextStyle(
-            color: canClose ? const Color(0xFF17685F) : const Color(0xFF9A6700),
+            color: canClose
+                ? MobilePalette.successText
+                : MobilePalette.warningText,
           ),
         ),
       ],
@@ -5125,7 +5247,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final open = matching.where(_proposalIsOpen).toList();
     if (_proposalsLoading) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.symmetric(vertical: MobileSpacing.xs),
         child: LinearProgressIndicator(),
       );
     }
@@ -5147,7 +5269,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           if (expired)
             const Text(
               'The previous proposal expired. Submit a new one to continue.',
-              style: TextStyle(color: Color(0xFF9A6700)),
+              style: TextStyle(color: MobilePalette.warningText),
             ),
           if (proposalType == 'PeriodClose')
             _buildPeriodCloseRequest(period)
@@ -5164,18 +5286,18 @@ class _FinanceScreenState extends State<FinanceScreen> {
           Text(
             '${proposalType == 'PeriodClose' ? 'Close' : 'Reopen'} approval · '
             '${_string(proposal, 'status') ?? 'Unknown'}',
-            style: const TextStyle(color: Color(0xFF344054)),
+            style: const TextStyle(color: MobilePalette.strongText),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: MobileSpacing.xxs),
           if (_string(proposal, 'status') == 'PendingApproval')
             if (_string(proposal, 'preparedByUserId') == _currentUserId)
               const Text(
                 'Prepared by you. Another user must approve this proposal.',
-                style: TextStyle(color: Color(0xFF9A6700)),
+                style: TextStyle(color: MobilePalette.warningText),
               )
             else
               Wrap(
-                spacing: 8,
+                spacing: MobileSpacing.xs,
                 children: [
                   OutlinedButton(
                     onPressed: _saving || _currentUserId == null
@@ -5195,7 +5317,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             if (_string(proposal, 'preparedByUserId') == _currentUserId)
               const Text(
                 'The preparer cannot execute this action. A third, separate user must proceed.',
-                style: TextStyle(color: Color(0xFF9A6700)),
+                style: TextStyle(color: MobilePalette.warningText),
               )
             else
               OutlinedButton.icon(
@@ -5209,7 +5331,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       : 'Validate and reopen',
                 ),
               ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -5235,7 +5357,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     if (checklist['canClose'] != true) {
       return const Text(
         'Close approval is unavailable until every checklist blocker is resolved.',
-        style: TextStyle(color: Color(0xFF9A6700)),
+        style: TextStyle(color: MobilePalette.warningText),
       );
     }
     return OutlinedButton.icon(
@@ -5277,7 +5399,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           onChanged: (value) => setState(() => _reopenReason = value),
         ),
         Wrap(
-          spacing: 8,
+          spacing: MobileSpacing.xs,
           children: [
             FilledButton(
               onPressed: _saving || _reopenReason.trim().isEmpty
@@ -5328,7 +5450,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
               _proposalExpired(matching.first))
             const Text(
               'The previous approval proposal expired. Submit a new one to continue.',
-              style: TextStyle(color: Color(0xFF9A6700)),
+              style: TextStyle(color: MobilePalette.warningText),
             ),
           if (_proposalsLoading)
             const LinearProgressIndicator()
@@ -5356,18 +5478,18 @@ class _FinanceScreenState extends State<FinanceScreen> {
         for (final proposal in open) ...[
           Text(
             'Approval status: ${_string(proposal, 'status') ?? 'Unknown'}',
-            style: const TextStyle(color: Color(0xFF344054)),
+            style: const TextStyle(color: MobilePalette.strongText),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: MobileSpacing.xxs),
           if (_string(proposal, 'status') == 'PendingApproval') ...[
             if (_string(proposal, 'preparedByUserId') == _currentUserId)
               const Text(
                 'Prepared by you. Another manager must approve this proposal.',
-                style: TextStyle(color: Color(0xFF9A6700)),
+                style: TextStyle(color: MobilePalette.warningText),
               )
             else
               Wrap(
-                spacing: 8,
+                spacing: MobileSpacing.xs,
                 children: [
                   OutlinedButton(
                     onPressed: _saving || _currentUserId == null
@@ -5387,7 +5509,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
             if (_string(proposal, 'preparedByUserId') == _currentUserId)
               const Text(
                 'The preparer cannot post this journal. A third, separate user must execute it.',
-                style: TextStyle(color: Color(0xFF9A6700)),
+                style: TextStyle(color: MobilePalette.warningText),
               )
             else
               Column(
@@ -5395,7 +5517,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 children: [
                   const Text(
                     'Posting must be executed by a user different from both the preparer and approver.',
-                    style: TextStyle(color: Color(0xFF667085)),
+                    style: TextStyle(color: MobilePalette.mutedText),
                   ),
                   OutlinedButton.icon(
                     onPressed: _saving || _currentUserId == null
@@ -5407,7 +5529,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ],
               ),
           ],
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -5416,9 +5538,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
   Widget _buildJournalLine(int index) {
     final line = _lines[index];
     return Card(
-      color: const Color(0xFFF9FAFC),
+      color: MobilePalette.neutralSurfaceSubtle,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(MobileSpacing.sm),
         child: Column(
           children: [
             Row(
@@ -5463,7 +5585,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       line.copyWith(accountId: value ?? ''),
                     ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             Row(
               children: [
                 Expanded(
@@ -5480,7 +5602,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                               _updateLine(index, line.copyWith(debit: value)),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: MobileSpacing.xs),
                 Expanded(
                   child: TextFormField(
                     key: ValueKey('credit-${line.id}'),
@@ -5497,7 +5619,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextFormField(
               key: ValueKey('memo-${line.id}'),
               initialValue: line.memo,
@@ -5522,7 +5644,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       TextField(
         onChanged: (value) => setState(() => _search = value),
         decoration: const InputDecoration(
@@ -5530,7 +5652,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
           prefixIcon: Icon(Icons.search),
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       DropdownButtonFormField<String>(
         initialValue: _statusFilter,
         decoration: const InputDecoration(labelText: 'Status'),
@@ -5541,7 +5663,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
         ],
         onChanged: (value) => setState(() => _statusFilter = value ?? 'All'),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       if (_journals.isEmpty)
         const _FinanceEmpty(
           title: 'No journal entries',
@@ -5556,7 +5678,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       else
         for (final journal in _visibleJournals) ...[
           _journalCard(journal),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       if (_totalPages > 1)
         Row(
@@ -5571,7 +5693,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       : () => _load(requestedPage: _page - 1),
                   child: const Text('Previous'),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: MobileSpacing.xs),
                 OutlinedButton(
                   onPressed: _saving || _loading || _page >= _totalPages
                       ? null
@@ -5605,7 +5727,12 @@ class _FinanceScreenState extends State<FinanceScreen> {
           '${_string(journal, 'journalDate') ?? 'Date unavailable'} · '
           '$status · ${_string(journal, 'currencyCode') ?? _baseCurrencyCode ?? 'Currency unavailable'}',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _FinanceSummaryLine(
             label: 'Source',
@@ -5614,8 +5741,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
           if (isReversal)
             const _FinanceSummaryLine(label: 'Entry type', value: 'Reversal'),
           Wrap(
-            spacing: 8,
-            runSpacing: 6,
+            spacing: MobileSpacing.xs,
+            runSpacing: MobileSpacing.xxsPlus,
             children: [
               OutlinedButton(
                 onPressed: _saving ? null : () => _openDetails(journal),
@@ -5642,10 +5769,13 @@ class _FinanceScreenState extends State<FinanceScreen> {
           ),
           if (id != null)
             const Padding(
-              padding: EdgeInsets.only(top: 6),
+              padding: EdgeInsets.only(top: MobileSpacing.xxsPlus),
               child: Text(
                 'Journal actions are tenant-scoped and the accounting API enforces role and period rules.',
-                style: TextStyle(color: Color(0xFF667085), fontSize: 12),
+                style: TextStyle(
+                  color: MobilePalette.mutedText,
+                  fontSize: MobileTypography.bodySmall,
+                ),
               ),
             ),
         ],
@@ -5698,7 +5828,7 @@ class _WorkflowSettlementDialogState extends State<_WorkflowSettlementDialog> {
           ],
           onChanged: (value) => setState(() => _bankAccountId = value),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         TextField(
           controller: widget.amountController,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -5707,12 +5837,12 @@ class _WorkflowSettlementDialogState extends State<_WorkflowSettlementDialog> {
             labelText: 'Amount · ${widget.currencyCode ?? ''}',
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         Align(
           alignment: Alignment.centerLeft,
           child: Text(
             'Transaction date · ${widget.transactionDate}',
-            style: const TextStyle(color: Color(0xFF667085)),
+            style: const TextStyle(color: MobilePalette.mutedText),
           ),
         ),
       ],
@@ -5801,19 +5931,24 @@ class _JournalDetailSheetState extends State<_JournalDetailSheet> {
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+      padding: const EdgeInsets.fromLTRB(
+        MobileSpacing.md,
+        MobileSpacing.xs,
+        MobileSpacing.md,
+        MobileSpacing.lg,
+      ),
       child: FutureBuilder<dynamic>(
         future: _journal,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const SizedBox(
-              height: 240,
+              height: MobileLayout.detailPlaceholderHeight,
               child: Center(child: CircularProgressIndicator()),
             );
           }
           if (snapshot.hasError) {
             return SizedBox(
-              height: 240,
+              height: MobileLayout.detailPlaceholderHeight,
               child: Center(
                 child: Text(
                   'Could not load journal details: ${snapshot.error}',
@@ -5824,7 +5959,7 @@ class _JournalDetailSheetState extends State<_JournalDetailSheet> {
           }
           if (snapshot.data is! Map) {
             return const SizedBox(
-              height: 240,
+              height: MobileLayout.detailPlaceholderHeight,
               child: Center(child: Text('Journal details are invalid.')),
             );
           }
@@ -5832,7 +5967,7 @@ class _JournalDetailSheetState extends State<_JournalDetailSheet> {
           final rawLines = journal['lines'];
           if (rawLines is! List) {
             return const SizedBox(
-              height: 240,
+              height: MobileLayout.detailPlaceholderHeight,
               child: Center(
                 child: Text('Journal detail response did not include lines.'),
               ),
@@ -5853,7 +5988,7 @@ class _JournalDetailSheetState extends State<_JournalDetailSheet> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: MobileSpacing.buttonVertical),
                 _FinanceSummaryLine(
                   label: 'Date',
                   value: _string(journal, 'journalDate') ?? 'Unavailable',
@@ -5876,7 +6011,7 @@ class _JournalDetailSheetState extends State<_JournalDetailSheet> {
                       widget.currency ??
                       'Not available',
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 for (var index = 0; index < lines.length; index++)
                   _JournalDetailLine(
                     index: index,
@@ -5919,7 +6054,7 @@ class _JournalDetailLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(MobileSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -5928,7 +6063,7 @@ class _JournalDetailLine extends StatelessWidget {
             '${_string(line, 'accountName') ?? 'Account unavailable'}',
             style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: MobileSpacing.xxsPlus),
           _FinanceSummaryLine(label: 'Debit', value: _money(line['debit'])),
           _FinanceSummaryLine(label: 'Credit', value: _money(line['credit'])),
           if (_string(line, 'memo') case final String memo when memo.isNotEmpty)
@@ -5953,18 +6088,10 @@ class _FinanceSummaryLine extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 100,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(child: Text(value)),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xxs),
   );
 }
 
@@ -5977,19 +6104,21 @@ class _FinanceBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: const EdgeInsets.only(top: 10),
-    padding: const EdgeInsets.all(12),
+    margin: const EdgeInsets.only(top: MobileSpacing.buttonVertical),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -6003,24 +6132,24 @@ class _FinanceEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
         const Icon(
           Icons.account_balance_outlined,
-          size: 36,
-          color: Color(0xFF667085),
+          size: MobileIconSize.emptyState,
+          color: MobilePalette.mutedText,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         Text(
           title,
           style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -6036,14 +6165,18 @@ class _FinanceError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

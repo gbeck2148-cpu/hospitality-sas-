@@ -6,6 +6,7 @@ import '../data/supplier.dart';
 import 'purchase_orders_screen.dart';
 import 'procurement_requisitions_screen.dart';
 import 'procurement_policies_screen.dart';
+import '../ui/mobile_theme.dart';
 
 class SupplierDirectoryScreen extends StatefulWidget {
   const SupplierDirectoryScreen({
@@ -149,7 +150,12 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
       onRefresh: () => _load(showLoading: false),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+        padding: const EdgeInsets.fromLTRB(
+          MobileSpacing.sectionTop,
+          MobileSpacing.sectionTop,
+          MobileSpacing.sectionTop,
+          MobileSpacing.xlPlus,
+        ),
         children: [
           Text(
             'Supplier directory',
@@ -158,14 +164,14 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: MobileSpacing.dense),
           Text(
             'Find supplier contacts and add vendors for purchasing.',
             style: Theme.of(
               context,
-            ).textTheme.bodyMedium?.copyWith(color: const Color(0xFF667085)),
+            ).textTheme.bodyMedium?.copyWith(color: MobilePalette.mutedText),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: MobileSpacing.md),
           if (_canManage)
             Align(
               alignment: Alignment.centerRight,
@@ -173,9 +179,11 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
                 onPressed: _creating ? null : _addSupplier,
                 icon: _creating
                     ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        width: MobileSpacing.sectionTop,
+                        height: MobileSpacing.sectionTop,
+                        child: CircularProgressIndicator(
+                          strokeWidth: MobileLayout.progressStrokeWidth,
+                        ),
                       )
                     : const Icon(Icons.add),
                 label: Text(_creating ? 'Creating…' : 'Add supplier'),
@@ -187,13 +195,13 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
               message: 'Only owners and managers can add suppliers.',
             ),
           if (_error != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             _SupplierNotice(
               icon: Icons.error_outline,
               message: _error!,
               isError: true,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             Align(
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
@@ -203,11 +211,11 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
               ),
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           Card(
             child: ListTile(
               leading: const CircleAvatar(
-                backgroundColor: Color(0xFFEAF0FC),
+                backgroundColor: MobilePalette.strongInfoSurface,
                 child: Icon(Icons.receipt_long_outlined, color: indigo),
               ),
               title: const Text('Purchase orders'),
@@ -225,14 +233,14 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           Card(
             child: ListTile(
               leading: const CircleAvatar(
-                backgroundColor: Color(0xFFE7F6EE),
+                backgroundColor: MobilePalette.successContainer,
                 child: Icon(
                   Icons.fact_check_outlined,
-                  color: Color(0xFF067647),
+                  color: MobilePalette.strongSuccessText,
                 ),
               ),
               title: const Text('Requisitions & approvals'),
@@ -250,12 +258,15 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           Card(
             child: ListTile(
               leading: const CircleAvatar(
-                backgroundColor: Color(0xFFFFF4D6),
-                child: Icon(Icons.rule_outlined, color: Color(0xFF8A5A00)),
+                backgroundColor: MobilePalette.warningSurfaceBright,
+                child: Icon(
+                  Icons.rule_outlined,
+                  color: MobilePalette.alternateWarningText,
+                ),
               ),
               title: const Text('Approval rules & delegations'),
               subtitle: const Text(
@@ -272,7 +283,7 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           TextField(
             onChanged: (value) => setState(() => _search = value),
             decoration: const InputDecoration(
@@ -281,10 +292,10 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
               border: OutlineInputBorder(),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: MobileSpacing.fieldInset),
           if (_loading)
             const Padding(
-              padding: EdgeInsets.only(top: 44),
+              padding: EdgeInsets.only(top: MobileSpacing.xxxlWide),
               child: Center(child: CircularProgressIndicator()),
             )
           else if (_error == null && _visibleSuppliers.isEmpty)
@@ -299,7 +310,7 @@ class _SupplierDirectoryScreenState extends State<SupplierDirectoryScreen> {
           else
             for (final supplier in _visibleSuppliers) ...[
               _SupplierCard(supplier: supplier),
-              const SizedBox(height: 9),
+              const SizedBox(height: MobileSpacing.xsPlus),
             ],
         ],
       ),
@@ -352,9 +363,9 @@ class _SupplierFormState extends State<_SupplierForm> {
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
-        20,
-        8,
-        20,
+        MobileSpacing.lg,
+        MobileSpacing.xs,
+        MobileSpacing.lg,
         MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
       child: SingleChildScrollView(
@@ -371,7 +382,7 @@ class _SupplierFormState extends State<_SupplierForm> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: MobileSpacing.md),
               TextFormField(
                 controller: _name,
                 autofocus: true,
@@ -384,13 +395,13 @@ class _SupplierFormState extends State<_SupplierForm> {
                     ? null
                     : 'Enter a supplier name.',
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               TextFormField(
                 controller: _contact,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Contact name'),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
@@ -404,19 +415,19 @@ class _SupplierFormState extends State<_SupplierForm> {
                   return null;
                 },
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               TextFormField(
                 controller: _phone,
                 keyboardType: TextInputType.phone,
                 decoration: const InputDecoration(labelText: 'Phone'),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               TextFormField(
                 controller: _address,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: const InputDecoration(labelText: 'Address'),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: MobileSpacing.sectionTop),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -424,7 +435,7 @@ class _SupplierFormState extends State<_SupplierForm> {
                     onPressed: () => Navigator.pop(context),
                     child: const Text('Dismiss'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   FilledButton(
                     onPressed: () {
                       if (!_formKey.currentState!.validate()) return;
@@ -467,15 +478,15 @@ class _SupplierCard extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(MobileSpacing.fieldInset),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const CircleAvatar(
-              backgroundColor: Color(0xFFEAF0FC),
+              backgroundColor: MobilePalette.strongInfoSurface,
               child: Icon(Icons.local_shipping_outlined, color: indigo),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: MobileSpacing.sm),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -488,15 +499,17 @@ class _SupplierCard extends StatelessWidget {
                     ),
                   ),
                   if (details.isNotEmpty) ...[
-                    const SizedBox(height: 5),
+                    const SizedBox(height: MobileSpacing.dense),
                     for (final detail in details)
                       Padding(
-                        padding: const EdgeInsets.only(top: 2),
+                        padding: const EdgeInsets.only(
+                          top: MobileSpacing.micro,
+                        ),
                         child: Text(
                           detail,
                           style: const TextStyle(
-                            color: Color(0xFF667085),
-                            height: 1.35,
+                            color: MobilePalette.mutedText,
+                            height: MobileTypography.compactLineHeight,
                           ),
                         ),
                       ),
@@ -526,21 +539,27 @@ class _SupplierNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = isError
         ? Theme.of(context).colorScheme.error
-        : const Color(0xFF667085);
+        : MobilePalette.mutedText;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(MobileRadius.compactLarge),
         border: Border.all(color: color.withValues(alpha: 0.22)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 10),
+          Icon(icon, color: color, size: MobileIconSize.medium),
+          const SizedBox(width: MobileSpacing.buttonVertical),
           Expanded(
-            child: Text(message, style: TextStyle(color: color, height: 1.4)),
+            child: Text(
+              message,
+              style: TextStyle(
+                color: color,
+                height: MobileTypography.bodyLineHeight,
+              ),
+            ),
           ),
         ],
       ),

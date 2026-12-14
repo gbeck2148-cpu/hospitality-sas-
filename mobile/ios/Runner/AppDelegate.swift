@@ -12,5 +12,20 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let runtimeChannel = FlutterMethodChannel(
+      name: "com.hospitalityos.mobile/runtime",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    runtimeChannel.setMethodCallHandler { call, result in
+      guard call.method == "isSimulator" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      #if targetEnvironment(simulator)
+        result(true)
+      #else
+        result(false)
+      #endif
+    }
   }
 }

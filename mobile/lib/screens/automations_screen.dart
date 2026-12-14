@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class AutomationsScreen extends StatefulWidget {
   const AutomationsScreen({super.key, required this.session});
@@ -195,8 +197,8 @@ class _AutomationsScreenState extends State<AutomationsScreen>
     final nameController = TextEditingController();
     final titleController = TextEditingController();
     final descriptionController = TextEditingController();
-    var triggerType = 'Manual';
-    var actionType = 'AssignTask';
+    String? triggerType;
+    String? actionType;
     String? venueId;
     final result = await showDialog<bool>(
       context: context,
@@ -213,7 +215,7 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                     labelText: 'Automation name',
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: triggerType,
                   decoration: const InputDecoration(labelText: 'Trigger'),
@@ -226,9 +228,9 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                     ),
                   ],
                   onChanged: (value) =>
-                      setDialogState(() => triggerType = value ?? 'Manual'),
+                      setDialogState(() => triggerType = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: actionType,
                   decoration: const InputDecoration(labelText: 'Action'),
@@ -251,9 +253,9 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                     ),
                   ],
                   onChanged: (value) =>
-                      setDialogState(() => actionType = value ?? 'AssignTask'),
+                      setDialogState(() => actionType = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: venueId,
                   decoration: const InputDecoration(labelText: 'Property'),
@@ -271,12 +273,12 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                   ],
                   onChanged: (value) => setDialogState(() => venueId = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: titleController,
                   decoration: const InputDecoration(labelText: 'Task title'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: descriptionController,
                   maxLines: 3,
@@ -296,7 +298,9 @@ class _AutomationsScreenState extends State<AutomationsScreen>
             FilledButton(
               onPressed:
                   nameController.text.trim().isEmpty ||
-                      titleController.text.trim().isEmpty
+                      titleController.text.trim().isEmpty ||
+                      triggerType == null ||
+                      actionType == null
                   ? null
                   : () => Navigator.pop(context, true),
               child: const Text('Create'),
@@ -312,6 +316,12 @@ class _AutomationsScreenState extends State<AutomationsScreen>
     titleController.dispose();
     descriptionController.dispose();
     if (result != true || !mounted) return;
+    final selectedTriggerType = triggerType;
+    final selectedActionType = actionType;
+    if (selectedTriggerType == null || selectedActionType == null) {
+      setState(() => _error = 'Choose a trigger and an action.');
+      return;
+    }
     await _runAction(
       () => hospitalityApi.postJson(
         'automations',
@@ -319,10 +329,12 @@ class _AutomationsScreenState extends State<AutomationsScreen>
         tenant: widget.session.tenant,
         body: {
           'name': name,
-          'triggerType': triggerType,
-          'eventType': triggerType == 'Event' ? 'Order.Placed' : null,
-          'scheduleIntervalMinutes': triggerType == 'Scheduled' ? 60 : null,
-          'actionType': actionType,
+          'triggerType': selectedTriggerType,
+          'eventType': selectedTriggerType == 'Event' ? 'Order.Placed' : null,
+          'scheduleIntervalMinutes': selectedTriggerType == 'Scheduled'
+              ? 60
+              : null,
+          'actionType': selectedActionType,
           'venueId': venueId,
           'inventoryItemId': null,
           'quantityDelta': null,
@@ -399,7 +411,7 @@ class _AutomationsScreenState extends State<AutomationsScreen>
   Future<void> _submitFeedback(Map<String, dynamic> task) async {
     final id = _string(task, 'id');
     if (id == null || _saving) return;
-    var category = 'Helpful';
+    String? category;
     final notesController = TextEditingController();
     final result = await showDialog<bool>(
       context: context,
@@ -432,10 +444,9 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                   ),
                   DropdownMenuItem(value: 'Other', child: Text('Other')),
                 ],
-                onChanged: (value) =>
-                    setDialogState(() => category = value ?? 'Helpful'),
+                onChanged: (value) => setDialogState(() => category = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextField(
                 controller: notesController,
                 maxLines: 3,
@@ -449,7 +460,9 @@ class _AutomationsScreenState extends State<AutomationsScreen>
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed: category == null
+                  ? null
+                  : () => Navigator.pop(context, true),
               child: const Text('Save feedback'),
             ),
           ],
@@ -460,12 +473,21 @@ class _AutomationsScreenState extends State<AutomationsScreen>
       notesController.dispose();
       return;
     }
+    final selectedCategory = category;
+    if (selectedCategory == null) {
+      notesController.dispose();
+      setState(() => _error = 'Choose a feedback category.');
+      return;
+    }
     await _runAction(
       () => hospitalityApi.postJson(
         'automations/tasks/$id/feedback',
         principal: ApiPrincipal.tenant,
         tenant: widget.session.tenant,
-        body: {'category': category, 'notes': notesController.text.trim()},
+        body: {
+          'category': selectedCategory,
+          'notes': notesController.text.trim(),
+        },
       ),
       'Feedback saved.',
     );
@@ -565,13 +587,13 @@ class _AutomationsScreenState extends State<AutomationsScreen>
 
   Widget _buildAgents() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_notice != null) _AutomationBanner(message: _notice!, error: false),
       if (_controls.isNotEmpty)
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(MobileSpacing.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -579,7 +601,7 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                   'Agent controls',
                   style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: MobileSpacing.xxsPlus),
                 for (final control in _controls)
                   Text(
                     '${_string(control, 'agentType') ?? 'Agent'} · '
@@ -591,7 +613,7 @@ class _AutomationsScreenState extends State<AutomationsScreen>
             ),
           ),
         ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       if (_agents.isEmpty)
         const _AutomationEmpty(
           title: 'No automation agents',
@@ -607,7 +629,7 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                     : Icons.smart_toy,
                 color: agent['isEnabled'] == true
                     ? teal
-                    : const Color(0xFF667085),
+                    : MobilePalette.mutedText,
               ),
               title: Text(
                 _string(agent, 'name') ?? 'Automation',
@@ -620,7 +642,12 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                 '${_string(agent, 'triggerType') ?? 'Trigger unavailable'} · '
                 '${_string(agent, 'actionType') ?? 'Action unavailable'}',
               ),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              childrenPadding: const EdgeInsets.fromLTRB(
+                MobileSpacing.md,
+                0,
+                MobileSpacing.md,
+                MobileSpacing.fieldInset,
+              ),
               children: [
                 _AutomationSummary(
                   label: 'Status',
@@ -633,9 +660,9 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                 if (_string(agent, 'taskDescription') case final String detail
                     when detail.isNotEmpty)
                   _AutomationSummary(label: 'Description', value: detail),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 Wrap(
-                  spacing: 8,
+                  spacing: MobileSpacing.xs,
                   children: [
                     OutlinedButton(
                       onPressed: _saving ? null : () => _runAgent(agent),
@@ -661,19 +688,19 @@ class _AutomationsScreenState extends State<AutomationsScreen>
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildTasks() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_suggestions.isNotEmpty)
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(MobileSpacing.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -689,7 +716,7 @@ class _AutomationsScreenState extends State<AutomationsScreen>
             ),
           ),
         ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       if (_tasks.isEmpty)
         const _AutomationEmpty(
           title: 'No automation tasks',
@@ -710,7 +737,12 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                 '${_string(task, 'status') ?? 'Unknown'} · '
                 '${_string(task, 'taskType') ?? 'Task'}',
               ),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              childrenPadding: const EdgeInsets.fromLTRB(
+                MobileSpacing.md,
+                0,
+                MobileSpacing.md,
+                MobileSpacing.fieldInset,
+              ),
               children: [
                 _AutomationSummary(
                   label: 'Agent',
@@ -720,9 +752,9 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                   label: 'Description',
                   value: _string(task, 'description') ?? 'No description',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 Wrap(
-                  spacing: 8,
+                  spacing: MobileSpacing.xs,
                   children: [
                     if (_string(task, 'status') == 'Pending' ||
                         _string(task, 'status') == 'Open')
@@ -755,14 +787,14 @@ class _AutomationsScreenState extends State<AutomationsScreen>
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildProposals() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_proposals.isEmpty)
         const _AutomationEmpty(
@@ -784,7 +816,12 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                 '${_string(proposal, 'status') ?? 'Unknown'} · '
                 '${_string(proposal, 'riskLevel') ?? 'Risk unavailable'}',
               ),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              childrenPadding: const EdgeInsets.fromLTRB(
+                MobileSpacing.md,
+                0,
+                MobileSpacing.md,
+                MobileSpacing.fieldInset,
+              ),
               children: [
                 _AutomationSummary(
                   label: 'Target',
@@ -795,10 +832,10 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                 if (_string(proposal, 'explanationJson')
                     case final String explanation when explanation.isNotEmpty)
                   _AutomationSummary(label: 'Explanation', value: explanation),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 if (_string(proposal, 'status') == 'PendingApproval')
                   Wrap(
-                    spacing: 8,
+                    spacing: MobileSpacing.xs,
                     children: [
                       OutlinedButton(
                         onPressed: _saving
@@ -817,14 +854,14 @@ class _AutomationsScreenState extends State<AutomationsScreen>
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildIssues() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_issues.isEmpty)
         const _AutomationEmpty(
@@ -835,7 +872,7 @@ class _AutomationsScreenState extends State<AutomationsScreen>
         for (final issue in _issues) ...[
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(MobileSpacing.sm),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -846,12 +883,12 @@ class _AutomationsScreenState extends State<AutomationsScreen>
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: MobileSpacing.xxs),
                   Text(
                     '${_string(issue, 'riskLevel') ?? 'Risk unavailable'} · '
                     '${_string(issue, 'status') ?? 'Open'}',
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: MobileSpacing.xxsPlus),
                   Text(
                     _string(issue, 'explanation') ??
                         'No explanation available.',
@@ -860,7 +897,7 @@ class _AutomationsScreenState extends State<AutomationsScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -873,23 +910,9 @@ class _AutomationSummary extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 110,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
   );
 }
 
@@ -902,19 +925,21 @@ class _AutomationBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: const EdgeInsets.only(bottom: 10),
-    padding: const EdgeInsets.all(12),
+    margin: const EdgeInsets.only(bottom: MobileSpacing.buttonVertical),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -928,17 +953,21 @@ class _AutomationEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.smart_toy_outlined, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.smart_toy_outlined,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -954,14 +983,18 @@ class _AutomationError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

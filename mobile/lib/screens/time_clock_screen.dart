@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
 import '../data/time_clock_entry.dart';
+import '../ui/mobile_theme.dart';
 
 class TimeClockScreen extends StatefulWidget {
   const TimeClockScreen({
@@ -287,7 +288,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     final today = DateTime.now();
     final range = await showDateRangePicker(
       context: context,
-      firstDate: DateTime(2000),
+      firstDate: MobileDateBounds.earliest(),
       lastDate: DateTime(today.year, today.month, today.day),
       initialDateRange: _approvalRange,
       helpText: 'Select time-entry approval range',
@@ -324,20 +325,25 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
         : RefreshIndicator(
             onRefresh: () => _load(showLoading: false),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+              padding: const EdgeInsets.fromLTRB(
+                MobileSpacing.sectionTop,
+                MobileSpacing.sectionTop,
+                MobileSpacing.sectionTop,
+                MobileSpacing.xlPlus,
+              ),
               children: [
                 _clockInSection(),
                 if (_isManager) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: MobileSpacing.fieldInset),
                   _approvalSection(),
                 ],
                 if (_isManager) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: MobileSpacing.fieldInset),
                   _activeStaffSection(),
                 ],
-                const SizedBox(height: 20),
+                const SizedBox(height: MobileSpacing.lg),
                 _openEntriesSection(),
-                const SizedBox(height: 20),
+                const SizedBox(height: MobileSpacing.lg),
                 _historySection(),
               ],
             ),
@@ -346,7 +352,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
 
   Widget _clockInSection() => Card(
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(MobileSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -357,7 +363,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: MobileSpacing.fieldInset),
           if (_isManager)
             DropdownButtonFormField<String>(
               initialValue: _selectedStaffId,
@@ -386,20 +392,27 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
               ),
               child: Text(widget.session.email),
             ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           Row(
             children: [
-              const Icon(Icons.location_on_outlined, size: 18, color: teal),
-              const SizedBox(width: 8),
+              const Icon(
+                Icons.location_on_outlined,
+                size: MobileIconSize.small,
+                color: teal,
+              ),
+              const SizedBox(width: MobileSpacing.xs),
               const Expanded(
                 child: Text(
                   'Clock-in uses your current location for the 150 m geofence check.',
-                  style: TextStyle(color: Color(0xFF58657A), height: 1.4),
+                  style: TextStyle(
+                    color: MobilePalette.alternateNeutralText,
+                    height: MobileTypography.bodyLineHeight,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: MobileSpacing.fieldInset),
           Builder(
             builder: (context) {
               final selectedStaffId = _selectedStaffId;
@@ -417,10 +430,10 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
                       : () => _clockIn(selectedStaffId),
                   icon: _busyAction?.startsWith('clock-in-') == true
                       ? const SizedBox(
-                          width: 18,
-                          height: 18,
+                          width: MobileLayout.inlineProgressIndicatorSize,
+                          height: MobileLayout.inlineProgressIndicatorSize,
                           child: CircularProgressIndicator(
-                            strokeWidth: 2,
+                            strokeWidth: MobileLayout.progressStrokeWidth,
                             color: Colors.white,
                           ),
                         )
@@ -437,10 +450,10 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
             },
           ),
           if (_isManager && _activeStaff.isEmpty) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
             const Text(
               'No active staff profiles are available at this venue.',
-              style: TextStyle(color: Color(0xFF667085)),
+              style: TextStyle(color: MobilePalette.mutedText),
             ),
           ],
         ],
@@ -450,7 +463,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
 
   Widget _approvalSection() => Card(
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(MobileSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -461,18 +474,21 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: MobileSpacing.xxsPlus),
           const Text(
             'Approval applies to completed, unapproved entries in this date range.',
-            style: TextStyle(color: Color(0xFF58657A), height: 1.4),
+            style: TextStyle(
+              color: MobilePalette.alternateNeutralText,
+              height: MobileTypography.bodyLineHeight,
+            ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           OutlinedButton.icon(
             onPressed: _busyAction == null ? _chooseApprovalRange : null,
             icon: const Icon(Icons.date_range_outlined),
             label: Text(_rangeLabel(_approvalRange)),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
@@ -486,10 +502,10 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
             ),
           ),
           if (_currentStaffId == null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             const Text(
               'Link your account to a staff profile to approve entries.',
-              style: TextStyle(color: Color(0xFF9A6700)),
+              style: TextStyle(color: MobilePalette.warningText),
             ),
           ],
         ],
@@ -499,7 +515,12 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
 
   Widget _activeStaffSection() => Card(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(16, 15, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+        MobileSpacing.md,
+        MobileSpacing.mdCompact,
+        MobileSpacing.md,
+        MobileSpacing.xxs,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -512,10 +533,10 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
           ),
           if (_activeStaff.isEmpty)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 14),
+              padding: EdgeInsets.symmetric(vertical: MobileSpacing.fieldInset),
               child: Text(
                 'There are no active staff profiles at this venue.',
-                style: TextStyle(color: Color(0xFF667085)),
+                style: TextStyle(color: MobilePalette.mutedText),
               ),
             )
           else
@@ -530,12 +551,12 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     final entry = _openEntryFor(id);
     final onBreak = entry?.isOnBreak == true;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
+      padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xsPlus),
       child: Row(
         children: [
           CircleAvatar(
-            radius: 17,
-            backgroundColor: const Color(0xFFEDF1FF),
+            radius: MobileLayout.staffInitialAvatarRadius,
+            backgroundColor: MobilePalette.infoSurface,
             foregroundColor: indigo,
             child: Text(
               (_value(member, ['firstName'])?.characters.firstOrNull ?? 'S')
@@ -543,7 +564,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: MobileSpacing.buttonVertical),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -559,8 +580,8 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
                       ? 'On break'
                       : 'Clocked in · ${_formatTime(entry.clockInTime)}',
                   style: const TextStyle(
-                    color: Color(0xFF667085),
-                    fontSize: 12,
+                    color: MobilePalette.mutedText,
+                    fontSize: MobileTypography.bodySmall,
                   ),
                 ),
               ],
@@ -616,7 +637,7 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_openEntries.isEmpty)
         const _InlineNotice(
           icon: Icons.schedule_outlined,
@@ -631,9 +652,9 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
     final elapsed = entry.elapsedAt(DateTime.now());
     final canAct = _isManager || entry.staffMemberId == _currentStaffId;
     return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: MobileSpacing.xs),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(MobileSpacing.fieldInset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -654,49 +675,55 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             Text(
               'Since ${_formatDateTime(entry.clockInTime)} · ${_durationLabel(elapsed)}',
-              style: const TextStyle(color: Color(0xFF58657A), fontSize: 13),
+              style: const TextStyle(
+                color: MobilePalette.alternateNeutralText,
+                fontSize: MobileTypography.body,
+              ),
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: MobileSpacing.dense),
             Row(
               children: [
                 Icon(
                   entry.isGeofenceVerified
                       ? Icons.verified_outlined
                       : Icons.location_off_outlined,
-                  size: 16,
+                  size: MobileIconSize.tiny,
                   color: entry.isGeofenceVerified
                       ? teal
-                      : const Color(0xFF9A6700),
+                      : MobilePalette.warningText,
                 ),
-                const SizedBox(width: 5),
+                const SizedBox(width: MobileSpacing.dense),
                 Text(
                   entry.isGeofenceVerified
                       ? 'Location verified'
                       : 'Location needs review',
                   style: TextStyle(
                     color: entry.isGeofenceVerified
-                        ? const Color(0xFF17685F)
-                        : const Color(0xFF7A4F00),
-                    fontSize: 12,
+                        ? MobilePalette.successText
+                        : MobilePalette.warningTextStrong,
+                    fontSize: MobileTypography.bodySmall,
                   ),
                 ),
               ],
             ),
             if (canAct) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               Wrap(
-                spacing: 8,
-                runSpacing: 4,
+                spacing: MobileSpacing.xs,
+                runSpacing: MobileSpacing.xxs,
                 children: [
                   if (!entry.isOnBreak)
                     OutlinedButton.icon(
                       onPressed: _busyAction == null
                           ? () => _setBreak(entry.staffMemberId, start: true)
                           : null,
-                      icon: const Icon(Icons.coffee_outlined, size: 17),
+                      icon: const Icon(
+                        Icons.coffee_outlined,
+                        size: MobileIconSize.compact,
+                      ),
                       label: const Text('Start break'),
                     ),
                   if (entry.isOnBreak)
@@ -704,14 +731,20 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
                       onPressed: _busyAction == null
                           ? () => _setBreak(entry.staffMemberId, start: false)
                           : null,
-                      icon: const Icon(Icons.play_circle_outline, size: 17),
+                      icon: const Icon(
+                        Icons.play_circle_outline,
+                        size: MobileIconSize.compact,
+                      ),
                       label: const Text('End break'),
                     ),
                   TextButton.icon(
                     onPressed: _busyAction == null
                         ? () => _clockOut(entry.staffMemberId)
                         : null,
-                    icon: const Icon(Icons.logout, size: 17),
+                    icon: const Icon(
+                      Icons.logout,
+                      size: MobileIconSize.compact,
+                    ),
                     label: const Text('Clock out'),
                   ),
                 ],
@@ -762,9 +795,9 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
         ? 'Not applicable'
         : 'Pending';
     return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: MobileSpacing.xs),
       child: Padding(
-        padding: const EdgeInsets.all(13),
+        padding: const EdgeInsets.all(MobileSpacing.smPlus),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -778,26 +811,29 @@ class _TimeClockScreenState extends State<TimeClockScreen> {
                 ),
                 _StatusChip(
                   label: status,
-                  color: entry.isOpen ? teal : const Color(0xFF667085),
+                  color: entry.isOpen ? teal : MobilePalette.mutedText,
                 ),
               ],
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: MobileSpacing.compact),
             Text(
               'In ${_formatDateTime(entry.clockInTime)}'
               '${entry.clockOutTime == null ? ' · Not clocked out' : '\nOut ${_formatDateTime(entry.clockOutTime!)}'}',
-              style: const TextStyle(color: Color(0xFF58657A), height: 1.45),
+              style: const TextStyle(
+                color: MobilePalette.alternateNeutralText,
+                height: MobileTypography.readableLineHeight,
+              ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: MobileSpacing.xxsPlus),
             Wrap(
-              spacing: 8,
-              runSpacing: 6,
+              spacing: MobileSpacing.xs,
+              runSpacing: MobileSpacing.xxsPlus,
               children: [
                 _StatusChip(
                   label: approval,
                   color: entry.approvedAt != null
                       ? teal
-                      : const Color(0xFF667085),
+                      : MobilePalette.mutedText,
                 ),
                 _StatusChip(
                   label: entry.isGeofenceVerified
@@ -862,19 +898,22 @@ class _LoadError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.sync_problem_outlined, color: Color(0xFFB42318)),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.sync_problem_outlined,
+            color: MobilePalette.errorText,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           const Text(
             'Time clock data could not be loaded.',
             style: TextStyle(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: MobileSpacing.dense),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           FilledButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),
@@ -892,7 +931,7 @@ class _StaffProfileRequired extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Center(
     child: Padding(
-      padding: EdgeInsets.all(24),
+      padding: EdgeInsets.all(MobileSpacing.xl),
       child: _InlineNotice(
         icon: Icons.person_outline,
         message:
@@ -910,19 +949,25 @@ class _InlineNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     decoration: BoxDecoration(
-      color: const Color(0xFFF0F3F8),
-      borderRadius: BorderRadius.circular(9),
+      color: MobilePalette.neutralSurfaceMedium,
+      borderRadius: BorderRadius.circular(MobileRadius.compactPlus),
       border: Border.all(color: line),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 19, color: enamel),
-        const SizedBox(width: 9),
+        Icon(icon, size: MobileIconSize.smallPlus, color: enamel),
+        const SizedBox(width: MobileSpacing.xsPlus),
         Expanded(
-          child: Text(message, style: const TextStyle(color: ink, height: 1.4)),
+          child: Text(
+            message,
+            style: const TextStyle(
+              color: ink,
+              height: MobileTypography.bodyLineHeight,
+            ),
+          ),
         ),
       ],
     ),
@@ -937,16 +982,19 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+    padding: const EdgeInsets.symmetric(
+      horizontal: MobileSpacing.xsPlus,
+      vertical: MobileSpacing.dense,
+    ),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.13),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(MobileRadius.dialog),
     ),
     child: Text(
       label,
       style: TextStyle(
-        color: color == amber ? const Color(0xFF7A4F00) : color,
-        fontSize: 11,
+        color: color == amber ? MobilePalette.warningTextStrong : color,
+        fontSize: MobileTypography.caption,
         fontWeight: FontWeight.w700,
       ),
     ),

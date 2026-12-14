@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class ShiftAssignmentsScreen extends StatefulWidget {
   const ShiftAssignmentsScreen({
@@ -164,7 +166,7 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
                 ],
                 onChanged: (value) => setDialogState(() => staffId = value),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               DropdownButtonFormField<String>(
                 initialValue: shiftId,
                 isExpanded: true,
@@ -341,9 +343,11 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
                 : _assignShift,
             icon: _assigning
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    width: MobileSpacing.sectionTop,
+                    height: MobileSpacing.sectionTop,
+                    child: CircularProgressIndicator(
+                      strokeWidth: MobileLayout.progressStrokeWidth,
+                    ),
                   )
                 : const Icon(Icons.add),
             label: Text(_assigning ? 'Saving…' : 'Assign shift'),
@@ -357,15 +361,15 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 Text(
                   _isManager
                       ? 'Assign active staff to a shift template and track each assignment.'
                       : 'Review your upcoming and previous shift assignments.',
-                  style: const TextStyle(color: Color(0xFF667085)),
+                  style: const TextStyle(color: MobilePalette.mutedText),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: MobileSpacing.fieldInset),
                 TextField(
                   onChanged: (value) => setState(() {
                     _search = value;
@@ -376,7 +380,7 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
                     prefixIcon: Icon(Icons.search),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: _statusFilter,
                   decoration: const InputDecoration(labelText: 'Status'),
@@ -407,13 +411,13 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
                 ),
                 if (_isManager && _shifts.isEmpty)
                   const Padding(
-                    padding: EdgeInsets.only(top: 12),
+                    padding: EdgeInsets.only(top: MobileSpacing.sm),
                     child: Text(
                       'Create a shift template before assigning staff.',
-                      style: TextStyle(color: Color(0xFF9A6700)),
+                      style: TextStyle(color: MobilePalette.warningText),
                     ),
                   ),
-                const SizedBox(height: 14),
+                const SizedBox(height: MobileSpacing.fieldInset),
                 Text(
                   'Current assignments (${_filteredAssignments.length})',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -421,7 +425,7 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 if (_assignments.isEmpty)
                   const _AssignmentEmpty(
                     title: 'No shift assignments',
@@ -436,18 +440,18 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
                 else
                   for (final assignment in _pageAssignments) ...[
                     _assignmentCard(assignment),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                   ],
                 if (_filteredAssignments.length > _pageSize) _pagination(),
                 if (_isManager) ...[
-                  const SizedBox(height: 18),
+                  const SizedBox(height: MobileSpacing.sectionTop),
                   ExpansionTile(
                     tilePadding: EdgeInsets.zero,
                     title: Text('Active staff (${_activeStaff.length})'),
                     children: _activeStaff.isEmpty
                         ? [
                             const Padding(
-                              padding: EdgeInsets.all(16),
+                              padding: EdgeInsets.all(MobileSpacing.md),
                               child: Text('No active staff at this venue.'),
                             ),
                           ]
@@ -456,7 +460,7 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 leading: CircleAvatar(
-                                  backgroundColor: const Color(0xFFEDF1FF),
+                                  backgroundColor: MobilePalette.infoSurface,
                                   child: Text(
                                     _staffName(member).isEmpty
                                         ? '?'
@@ -508,7 +512,12 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
           ' · ${_formatDateTime(_value(assignment, 'startsAt'))}'
           ' · $status',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _AssignmentDetail(
             label: 'Ends',
@@ -517,7 +526,7 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
           _AssignmentDetail(label: 'Status', value: status),
           if (canChange && id != null)
             Wrap(
-              spacing: 8,
+              spacing: MobileSpacing.xs,
               children: [
                 OutlinedButton(
                   onPressed: _assigning
@@ -549,7 +558,7 @@ class _ShiftAssignmentsScreenState extends State<ShiftAssignmentsScreen> {
     children: [
       Text(
         'Page $_page of ${(_filteredAssignments.length / _pageSize).ceil()}',
-        style: const TextStyle(color: Color(0xFF667085)),
+        style: const TextStyle(color: MobilePalette.mutedText),
       ),
       Row(
         children: [
@@ -578,18 +587,10 @@ class _AssignmentDetail extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 76,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(child: Text(value)),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value),
+    padding: const EdgeInsets.only(bottom: MobileSpacing.xs),
   );
 }
 
@@ -601,24 +602,24 @@ class _AssignmentEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 30),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xxlCompact),
     child: Column(
       children: [
         const Icon(
           Icons.assignment_outlined,
-          size: 38,
-          color: Color(0xFF667085),
+          size: MobileIconSize.feature,
+          color: MobilePalette.mutedText,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         Text(
           title,
           style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -634,14 +635,18 @@ class _AssignmentError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

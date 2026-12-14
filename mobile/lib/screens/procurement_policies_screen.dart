@@ -4,6 +4,7 @@ import '../app_context.dart';
 import '../data/hospitality_api.dart';
 import '../data/procurement_policy.dart';
 import '../data/procurement_requisition.dart';
+import '../ui/mobile_theme.dart';
 
 class ProcurementPoliciesScreen extends StatefulWidget {
   const ProcurementPoliciesScreen({
@@ -302,7 +303,7 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
           ? ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               children: const [
-                SizedBox(height: 220),
+                SizedBox(height: MobileLayout.panelHeight),
                 Center(child: CircularProgressIndicator()),
               ],
             )
@@ -312,7 +313,12 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
 
   Widget _buildContent() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+    padding: const EdgeInsets.fromLTRB(
+      MobileSpacing.sectionTop,
+      MobileSpacing.sectionTop,
+      MobileSpacing.sectionTop,
+      MobileSpacing.xlPlus,
+    ),
     children: [
       Text(
         _section,
@@ -321,17 +327,17 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
           fontWeight: FontWeight.w700,
         ),
       ),
-      const SizedBox(height: 5),
+      const SizedBox(height: MobileSpacing.dense),
       Text(
         'Manage the rules and delegated authority used by procurement approvals.',
         style: Theme.of(
           context,
-        ).textTheme.bodyMedium?.copyWith(color: const Color(0xFF667085)),
+        ).textTheme.bodyMedium?.copyWith(color: MobilePalette.mutedText),
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       if (_error != null) ...[
         _PolicyNotice(message: _error!, isError: true),
-        const SizedBox(height: 10),
+        const SizedBox(height: MobileSpacing.buttonVertical),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton.icon(
@@ -342,7 +348,7 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
         ),
       ],
       Wrap(
-        spacing: 8,
+        spacing: MobileSpacing.xs,
         children: [
           ChoiceChip(
             label: Text('Approval rules (${_rules.length})'),
@@ -356,7 +362,7 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
           ),
         ],
       ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       if (!_isOwner && !_isManager)
         const _PolicyNotice(
           message: 'Procurement controls are available to owners and managers.',
@@ -384,14 +390,14 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
             label: const Text('New rule'),
           ),
         ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       if (_rules.isEmpty)
         const _PolicyNotice(message: 'No approval rules are configured.')
       else
         for (final rule in _rules) ...[
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -411,7 +417,7 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
                       _PolicyStatus(isActive: rule.isActive),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: MobileSpacing.xxsPlus),
                   Text(
                     [
                       'Step ${rule.approvalStep}',
@@ -421,13 +427,13 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
                       if (rule.departmentCode?.isNotEmpty == true)
                         rule.departmentCode!,
                     ].join(' · '),
-                    style: const TextStyle(color: Color(0xFF667085)),
+                    style: const TextStyle(color: MobilePalette.mutedText),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -450,7 +456,7 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
             label: const Text('New delegation'),
           ),
         ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       if (_delegations.isEmpty)
         const _PolicyNotice(
           message: 'No approval delegations have been created.',
@@ -459,7 +465,7 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
         for (final delegation in _delegations) ...[
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -471,14 +477,14 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: MobileSpacing.dense),
                   Text(
                     '${_formatDateTime(delegation.validFrom)} · '
                     '${delegation.validTo == null ? 'No end time' : 'Ends ${_formatDateTime(delegation.validTo!)}'}',
-                    style: const TextStyle(color: Color(0xFF667085)),
+                    style: const TextStyle(color: MobilePalette.mutedText),
                   ),
                   if (_isOwner && delegation.canEnd) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                     Align(
                       alignment: Alignment.centerRight,
                       child: OutlinedButton(
@@ -493,7 +499,7 @@ class _ProcurementPoliciesScreenState extends State<ProcurementPoliciesScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -534,20 +540,20 @@ class _ApprovalRuleForm extends StatefulWidget {
 class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
   final _formKey = GlobalKey<FormState>();
   final _department = TextEditingController();
-  final _minimum = TextEditingController(text: '0');
+  final _minimum = TextEditingController();
   final _maximum = TextEditingController();
-  final _priority = TextEditingController(text: '1');
-  final _step = TextEditingController(text: '1');
+  final _priority = TextEditingController();
+  final _step = TextEditingController();
   String? _currencyCode;
-  String _approverRole = 'Manager';
+  String? _approverRole;
   bool _allVenues = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    if (widget.currencies.isNotEmpty) {
-      _currencyCode = widget.currencies.first.code;
+    if (widget.currencies.length == 1) {
+      _currencyCode = widget.currencies.single.code;
     }
     _allVenues = widget.venueId == null;
   }
@@ -602,7 +608,7 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
         maximumAmount: maxAmount,
         priority: int.parse(_priority.text.trim()),
         approvalStep: int.parse(_step.text.trim()),
-        approverRole: _approverRole,
+        approverRole: _approverRole!,
       ),
     );
   }
@@ -611,9 +617,9 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
-        20,
-        8,
-        20,
+        MobileSpacing.lg,
+        MobileSpacing.xs,
+        MobileSpacing.lg,
         MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
       child: SingleChildScrollView(
@@ -630,7 +636,7 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               if (widget.venueId != null)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -654,7 +660,7 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
                 ],
                 onChanged: (value) => setState(() => _currencyCode = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextFormField(
                 controller: _department,
                 decoration: const InputDecoration(
@@ -664,7 +670,7 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
                     ? 'Use 80 characters or fewer.'
                     : null,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               Row(
                 children: [
                   Expanded(
@@ -680,7 +686,7 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
                           _validateAmount(value, allowEmpty: false),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   Expanded(
                     child: TextFormField(
                       controller: _maximum,
@@ -696,7 +702,7 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               Row(
                 children: [
                   Expanded(
@@ -707,7 +713,7 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
                       validator: _validatePositiveInteger,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   Expanded(
                     child: TextFormField(
                       controller: _step,
@@ -720,7 +726,7 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               DropdownButtonFormField<String>(
                 initialValue: _approverRole,
                 decoration: const InputDecoration(labelText: 'Approver role'),
@@ -732,12 +738,14 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
                 onChanged: (value) {
                   if (value != null) setState(() => _approverRole = value);
                 },
+                validator: (value) =>
+                    value == null ? 'Select an approver role.' : null,
               ),
               if (_error != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 _PolicyNotice(message: _error!, isError: true),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: MobileSpacing.fieldInset),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -745,7 +753,7 @@ class _ApprovalRuleFormState extends State<_ApprovalRuleForm> {
                     onPressed: () => Navigator.pop(context),
                     child: const Text('Dismiss'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   FilledButton(
                     onPressed: _save,
                     child: const Text('Review rule'),
@@ -842,9 +850,9 @@ class _DelegationFormState extends State<_DelegationForm> {
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
-        20,
-        8,
-        20,
+        MobileSpacing.lg,
+        MobileSpacing.xs,
+        MobileSpacing.lg,
         MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
       child: SingleChildScrollView(
@@ -859,7 +867,7 @@ class _DelegationFormState extends State<_DelegationForm> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             DropdownButtonFormField<String>(
               initialValue: _delegatorId,
               isExpanded: true,
@@ -873,7 +881,7 @@ class _DelegationFormState extends State<_DelegationForm> {
               ],
               onChanged: (value) => setState(() => _delegatorId = value),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             DropdownButtonFormField<String>(
               initialValue: _delegateId,
               isExpanded: true,
@@ -887,7 +895,7 @@ class _DelegationFormState extends State<_DelegationForm> {
               ],
               onChanged: (value) => setState(() => _delegateId = value),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Valid from'),
@@ -937,10 +945,10 @@ class _DelegationFormState extends State<_DelegationForm> {
               ),
             ),
             if (_error != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               _PolicyNotice(message: _error!, isError: true),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -948,7 +956,7 @@ class _DelegationFormState extends State<_DelegationForm> {
                   onPressed: () => Navigator.pop(context),
                   child: const Text('Dismiss'),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: MobileSpacing.xs),
                 FilledButton(
                   onPressed: _save,
                   child: const Text('Review delegation'),
@@ -969,19 +977,24 @@ class _PolicyStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isActive ? const Color(0xFF067647) : const Color(0xFF667085);
+    final color = isActive
+        ? MobilePalette.strongSuccessText
+        : MobilePalette.mutedText;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(MobileRadius.dialog),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(
+          horizontal: MobileSpacing.buttonVertical,
+          vertical: MobileSpacing.dense,
+        ),
         child: Text(
           isActive ? 'Active' : 'Inactive',
           style: TextStyle(
             color: color,
-            fontSize: 12,
+            fontSize: MobileTypography.bodySmall,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1000,12 +1013,12 @@ class _PolicyNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = isError
         ? Theme.of(context).colorScheme.error
-        : const Color(0xFF667085);
+        : MobilePalette.mutedText;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(MobileRadius.compactLarge),
         border: Border.all(color: color.withValues(alpha: 0.22)),
       ),
       child: Row(
@@ -1014,11 +1027,17 @@ class _PolicyNotice extends StatelessWidget {
           Icon(
             isError ? Icons.error_outline : Icons.info_outline,
             color: color,
-            size: 20,
+            size: MobileIconSize.medium,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: MobileSpacing.buttonVertical),
           Expanded(
-            child: Text(message, style: TextStyle(color: color, height: 1.4)),
+            child: Text(
+              message,
+              style: TextStyle(
+                color: color,
+                height: MobileTypography.bodyLineHeight,
+              ),
+            ),
           ),
         ],
       ),

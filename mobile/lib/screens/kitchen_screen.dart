@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class KitchenScreen extends StatefulWidget {
   const KitchenScreen({super.key, required this.session, this.initialVenueId});
@@ -59,7 +60,7 @@ class _KitchenScreenState extends State<KitchenScreen>
           !venues.any((venue) => _string(venue, 'id') == venueId)) {
         venueId = null;
       }
-      venueId ??= venues.isEmpty ? null : _string(venues.first, 'id');
+      venueId ??= venues.length == 1 ? _string(venues.single, 'id') : null;
       if (venueId == null) {
         setState(() {
           _venues = venues;
@@ -211,7 +212,7 @@ class _KitchenScreenState extends State<KitchenScreen>
     if (_venueId == null) return;
     final titleController = TextEditingController();
     final instructionsController = TextEditingController();
-    final quantityController = TextEditingController(text: '1');
+    final quantityController = TextEditingController();
     String? stationId;
     final result = await showDialog<bool>(
       context: context,
@@ -226,13 +227,13 @@ class _KitchenScreenState extends State<KitchenScreen>
                   controller: titleController,
                   decoration: const InputDecoration(labelText: 'Title'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: quantityController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'Quantity'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: stationId,
                   decoration: const InputDecoration(labelText: 'Station'),
@@ -250,7 +251,7 @@ class _KitchenScreenState extends State<KitchenScreen>
                   ],
                   onChanged: (value) => setDialogState(() => stationId = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: instructionsController,
                   maxLines: 3,
@@ -285,10 +286,14 @@ class _KitchenScreenState extends State<KitchenScreen>
     }
     final title = titleController.text.trim();
     final instructions = instructionsController.text.trim();
-    final quantity = int.tryParse(quantityController.text.trim()) ?? 0;
+    final quantity = int.tryParse(quantityController.text.trim());
     titleController.dispose();
     instructionsController.dispose();
     quantityController.dispose();
+    if (quantity == null || quantity < 1) {
+      setState(() => _error = 'Enter a positive whole-number quantity.');
+      return;
+    }
     await _runAction(
       () => hospitalityApi.postJson(
         'kitchen/manual-tickets',
@@ -389,7 +394,12 @@ class _KitchenScreenState extends State<KitchenScreen>
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                  padding: const EdgeInsets.fromLTRB(
+                    MobileSpacing.fieldInset,
+                    MobileSpacing.sm,
+                    MobileSpacing.fieldInset,
+                    0,
+                  ),
                   child: Column(
                     children: [
                       DropdownButtonFormField<String>(
@@ -412,7 +422,7 @@ class _KitchenScreenState extends State<KitchenScreen>
                           _load();
                         },
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: MobileSpacing.xs),
                       DropdownButtonFormField<String>(
                         initialValue: _stationFilter,
                         decoration: const InputDecoration(labelText: 'Station'),
@@ -444,7 +454,12 @@ class _KitchenScreenState extends State<KitchenScreen>
                 ),
                 if (_notice != null)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      MobileSpacing.fieldInset,
+                      MobileSpacing.xs,
+                      MobileSpacing.fieldInset,
+                      0,
+                    ),
                     child: _KitchenBanner(message: _notice!, error: false),
                   ),
                 Expanded(
@@ -464,7 +479,7 @@ class _KitchenScreenState extends State<KitchenScreen>
 
   Widget _buildTickets() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_tickets.isEmpty)
         const _KitchenEmpty(
@@ -474,7 +489,7 @@ class _KitchenScreenState extends State<KitchenScreen>
       else
         for (final ticket in _tickets) ...[
           _ticketCard(ticket),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -498,7 +513,12 @@ class _KitchenScreenState extends State<KitchenScreen>
         subtitle: Text(
           '$status · ${_string(ticket, 'stationName') ?? 'Unrouted'}',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           if (ticket['lines'] is List)
             for (final rawLine in ticket['lines'] as List)
@@ -506,9 +526,9 @@ class _KitchenScreenState extends State<KitchenScreen>
                 Text(
                   '${rawLine['quantity'] ?? 0} × ${rawLine['menuItemName'] ?? 'Menu item'}',
                 ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Wrap(
-            spacing: 8,
+            spacing: MobileSpacing.xs,
             children: [
               if (status == 'New')
                 OutlinedButton(
@@ -544,7 +564,7 @@ class _KitchenScreenState extends State<KitchenScreen>
 
   Widget _buildManualTickets() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_manualTickets.isEmpty)
         const _KitchenEmpty(
@@ -577,14 +597,14 @@ class _KitchenScreenState extends State<KitchenScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildMessages() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_teamMessages.isEmpty)
         const _KitchenEmpty(
@@ -599,7 +619,7 @@ class _KitchenScreenState extends State<KitchenScreen>
               subtitle: Text(_string(message, 'message') ?? ''),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -614,18 +634,20 @@ class _KitchenBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -639,17 +661,21 @@ class _KitchenEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.soup_kitchen_outlined, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.soup_kitchen_outlined,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -665,14 +691,18 @@ class _KitchenError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

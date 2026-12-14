@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
 import '../data/time_off_request.dart';
+import '../ui/mobile_theme.dart';
 
 class TimeOffScreen extends StatefulWidget {
   const TimeOffScreen({super.key, required this.session, this.venueId});
@@ -326,7 +327,7 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: const [
-          SizedBox(height: 220),
+          SizedBox(height: MobileLayout.panelHeight),
           Center(child: CircularProgressIndicator()),
         ],
       );
@@ -334,14 +335,14 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
     if (_loadError != null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(MobileSpacing.lg),
         children: [
           _Notice(
             icon: Icons.error_outline,
             color: Theme.of(context).colorScheme.error,
             message: _loadError!,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
@@ -360,7 +361,12 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
         _busyAction == null;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+      padding: const EdgeInsets.fromLTRB(
+        MobileSpacing.sectionTop,
+        MobileSpacing.sectionTop,
+        MobileSpacing.sectionTop,
+        MobileSpacing.xlPlus,
+      ),
       children: [
         if (_actionError != null) ...[
           _Notice(
@@ -368,19 +374,19 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
             color: Theme.of(context).colorScheme.error,
             message: _actionError!,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
         ],
         if (_needsStaffProfile)
           const _Notice(
             icon: Icons.person_outline,
-            color: Color(0xFF8A5A00),
+            color: MobilePalette.alternateWarningText,
             message:
                 'Your account is not linked to a staff profile. Ask an owner or manager to link it in User access before requesting time off.',
           ),
         if (_isManager && _currentStaffMemberId == null)
           const _Notice(
             icon: Icons.info_outline,
-            color: Color(0xFF8A5A00),
+            color: MobilePalette.alternateWarningText,
             message:
                 'Your account can manage requests, but approving them requires a linked staff profile.',
           ),
@@ -397,36 +403,36 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
             ),
             FilledButton.icon(
               onPressed: canSubmit ? _createRequest : null,
-              icon: const Icon(Icons.add, size: 19),
+              icon: const Icon(Icons.add, size: MobileIconSize.smallPlus),
               label: const Text('Request'),
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: MobileSpacing.xxsPlus),
         Text(
           'Submit a request, check scheduling conflicts, and track its review status.',
           style: Theme.of(
             context,
-          ).textTheme.bodyMedium?.copyWith(color: const Color(0xFF667085)),
+          ).textTheme.bodyMedium?.copyWith(color: MobilePalette.mutedText),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: MobileSpacing.sectionTop),
         if (_isManager && widget.venueId == null)
           const _Notice(
             icon: Icons.store_outlined,
-            color: Color(0xFF8A5A00),
+            color: MobilePalette.alternateWarningText,
             message:
                 'Select a venue in the tenant workspace before requesting time off for staff.',
           ),
         if (_isManager && widget.venueId != null && _activeStaff.isEmpty)
           const _Notice(
             icon: Icons.groups_outlined,
-            color: Color(0xFF8A5A00),
+            color: MobilePalette.alternateWarningText,
             message:
                 'There are no active staff profiles available for a new request.',
           ),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: MobileSpacing.xs,
+          runSpacing: MobileSpacing.xs,
           children: [
             for (final status in _statuses)
               ChoiceChip(
@@ -436,11 +442,11 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
               ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: MobileSpacing.fieldInset),
         if (_filteredRequests.isEmpty)
           _Notice(
             icon: Icons.beach_access_outlined,
-            color: const Color(0xFF667085),
+            color: MobilePalette.mutedText,
             message: _requests.isEmpty
                 ? 'No time-off requests yet. Submit a request to get started.'
                 : 'No ${_statusFilter.toLowerCase()} requests found.',
@@ -448,7 +454,7 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
         else
           for (final request in _filteredRequests) ...[
             _requestCard(request),
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
           ],
       ],
     );
@@ -468,7 +474,7 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(15),
+        padding: const EdgeInsets.all(MobileSpacing.mdCompact),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -487,40 +493,45 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
                 _StatusBadge(status: request.status),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             Text(
               '${_formatDate(request.startsAt.toUtc())} – '
               '${_formatDate(request.inclusiveEndDate)}',
-              style: const TextStyle(color: Color(0xFF475467)),
+              style: const TextStyle(color: MobilePalette.neutralText),
             ),
             if (request.reason?.trim().isNotEmpty == true) ...[
-              const SizedBox(height: 7),
+              const SizedBox(height: MobileSpacing.compact),
               Text(
                 request.reason!,
-                style: const TextStyle(color: Color(0xFF667085)),
+                style: const TextStyle(color: MobilePalette.mutedText),
               ),
             ],
             if (request.reviewerNotes?.trim().isNotEmpty == true) ...[
-              const SizedBox(height: 7),
+              const SizedBox(height: MobileSpacing.compact),
               Text(
                 'Review note: ${request.reviewerNotes}',
-                style: const TextStyle(color: Color(0xFF667085)),
+                style: const TextStyle(color: MobilePalette.mutedText),
               ),
             ],
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: MobileSpacing.xs,
+              runSpacing: MobileSpacing.xs,
               children: [
                 OutlinedButton.icon(
                   onPressed: isBusy ? null : () => _checkConflicts(request),
                   icon: _busyAction == 'conflicts-${request.id}'
                       ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          width: MobileSpacing.md,
+                          height: MobileSpacing.md,
+                          child: CircularProgressIndicator(
+                            strokeWidth: MobileLayout.progressStrokeWidth,
+                          ),
                         )
-                      : const Icon(Icons.event_busy_outlined, size: 18),
+                      : const Icon(
+                          Icons.event_busy_outlined,
+                          size: MobileIconSize.small,
+                        ),
                   label: const Text('Conflicts'),
                 ),
                 if (_isManager && request.normalizedStatus == 'pending')
@@ -538,7 +549,7 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
               ],
             ),
             if (conflicts != null) ...[
-              const Divider(height: 22),
+              const Divider(height: MobileSpacing.lgPlus),
               Text(
                 conflicts.isEmpty
                     ? 'No scheduling conflicts found.'
@@ -546,21 +557,21 @@ class _TimeOffScreenState extends State<TimeOffScreen> {
                           '${conflicts.length == 1 ? '' : 's'}',
                 style: TextStyle(
                   color: conflicts.isEmpty
-                      ? const Color(0xFF067647)
-                      : const Color(0xFF8A5A00),
+                      ? MobilePalette.strongSuccessText
+                      : MobilePalette.alternateWarningText,
                   fontWeight: FontWeight.w600,
                 ),
               ),
               if (conflicts.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: MobileSpacing.xxsPlus),
                 for (final id in conflicts)
                   Padding(
-                    padding: const EdgeInsets.only(top: 3),
+                    padding: const EdgeInsets.only(top: MobileSpacing.tight),
                     child: Text(
                       id,
                       style: const TextStyle(
-                        color: Color(0xFF667085),
-                        fontSize: 12,
+                        color: MobilePalette.mutedText,
+                        fontSize: MobileTypography.bodySmall,
                       ),
                     ),
                   ),
@@ -663,9 +674,9 @@ class _TimeOffRequestFormState extends State<_TimeOffRequestForm> {
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
-          20,
-          8,
-          20,
+          MobileSpacing.lg,
+          MobileSpacing.xs,
+          MobileSpacing.lg,
           MediaQuery.viewInsetsOf(context).bottom + 20,
         ),
         child: SingleChildScrollView(
@@ -680,7 +691,7 @@ class _TimeOffRequestFormState extends State<_TimeOffRequestForm> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: MobileSpacing.sectionTop),
               if (widget.isManager)
                 DropdownButtonFormField<String>(
                   initialValue: _staffMemberId,
@@ -700,7 +711,7 @@ class _TimeOffRequestFormState extends State<_TimeOffRequestForm> {
                   leading: Icon(Icons.person_outline),
                   title: Text('Requesting for your linked staff profile'),
                 ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.date_range_outlined),
@@ -713,9 +724,12 @@ class _TimeOffRequestFormState extends State<_TimeOffRequestForm> {
               ),
               const Text(
                 'The final date is included in your request.',
-                style: TextStyle(color: Color(0xFF667085), fontSize: 12),
+                style: TextStyle(
+                  color: MobilePalette.mutedText,
+                  fontSize: MobileTypography.bodySmall,
+                ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: MobileSpacing.fieldInset),
               TextField(
                 controller: _reasonController,
                 minLines: 2,
@@ -726,7 +740,7 @@ class _TimeOffRequestFormState extends State<_TimeOffRequestForm> {
                   alignLabelWithHint: true,
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: MobileSpacing.lg),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -734,7 +748,7 @@ class _TimeOffRequestFormState extends State<_TimeOffRequestForm> {
                     onPressed: () => Navigator.pop(context),
                     child: const Text('Dismiss'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   FilledButton(
                     onPressed: hasStaff
                         ? () => Navigator.pop(
@@ -808,7 +822,7 @@ class _TimeOffReviewDialogState extends State<_TimeOffReviewDialog> {
             onSelectionChanged: (selection) =>
                 setState(() => _approve = selection.first),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: MobileSpacing.md),
           TextField(
             controller: _notesController,
             minLines: 2,
@@ -849,24 +863,33 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground) = switch (status.toLowerCase()) {
-      'pending' => (const Color(0xFFFFF3D6), const Color(0xFF805B00)),
-      'approved' => (const Color(0xFFE7F6EE), const Color(0xFF067647)),
-      'rejected' => (const Color(0xFFFEE4E2), const Color(0xFFB42318)),
-      'cancelled' => (const Color(0xFFF2F4F7), const Color(0xFF475467)),
-      _ => (const Color(0xFFF2F4F7), const Color(0xFF475467)),
+      'pending' => (
+        MobilePalette.warningSurface,
+        MobilePalette.warningTextDark,
+      ),
+      'approved' => (
+        MobilePalette.successContainer,
+        MobilePalette.strongSuccessText,
+      ),
+      'rejected' => (MobilePalette.errorContainer, MobilePalette.errorText),
+      'cancelled' => (MobilePalette.neutralSurface, MobilePalette.neutralText),
+      _ => (MobilePalette.neutralSurface, MobilePalette.neutralText),
     };
     return DecoratedBox(
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(MobileRadius.dialog),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(
+          horizontal: MobileSpacing.buttonVertical,
+          vertical: MobileSpacing.dense,
+        ),
         child: Text(
           status,
           style: TextStyle(
             color: foreground,
-            fontSize: 12,
+            fontSize: MobileTypography.bodySmall,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -888,19 +911,25 @@ class _Notice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(MobileRadius.compactLarge),
       border: Border.all(color: color.withValues(alpha: 0.25)),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: color, size: 20),
-        const SizedBox(width: 10),
+        Icon(icon, color: color, size: MobileIconSize.medium),
+        const SizedBox(width: MobileSpacing.buttonVertical),
         Expanded(
-          child: Text(message, style: TextStyle(color: color, height: 1.4)),
+          child: Text(
+            message,
+            style: TextStyle(
+              color: color,
+              height: MobileTypography.bodyLineHeight,
+            ),
+          ),
         ),
       ],
     ),

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'mobile_theme.dart';
+
 class MobileNavigationScaffold extends StatelessWidget {
   const MobileNavigationScaffold({
     super.key,
@@ -10,8 +12,8 @@ class MobileNavigationScaffold extends StatelessWidget {
     this.appBar,
   });
 
-  static const compactBreakpoint = 840.0;
-  static const maxContentWidth = 1280.0;
+  static const compactBreakpoint = MobileLayout.compactNavigationWidth;
+  static const maxContentWidth = MobileLayout.maxContentWidth;
 
   final PreferredSizeWidget? appBar;
   final Widget body;
@@ -32,11 +34,15 @@ class MobileNavigationScaffold extends StatelessWidget {
                   NavigationRail(
                     selectedIndex: selectedIndex,
                     onDestinationSelected: onDestinationSelected,
-                    labelType: constraints.maxWidth >= 1200
+                    labelType:
+                        constraints.maxWidth >=
+                            MobileLayout.expandedNavigationWidth
                         ? NavigationRailLabelType.none
                         : NavigationRailLabelType.all,
-                    extended: constraints.maxWidth >= 1200,
-                    minWidth: 96,
+                    extended:
+                        constraints.maxWidth >=
+                        MobileLayout.expandedNavigationWidth,
+                    minWidth: MobileTouchTarget.navigationRailMinWidth,
                     destinations: [
                       for (final destination in destinations)
                         NavigationRailDestination(
@@ -47,7 +53,7 @@ class MobileNavigationScaffold extends StatelessWidget {
                         ),
                     ],
                   ),
-                  const VerticalDivider(width: 1),
+                  const VerticalDivider(width: MobileLayout.dividerExtent),
                   Expanded(
                     child: Align(
                       alignment: Alignment.topCenter,

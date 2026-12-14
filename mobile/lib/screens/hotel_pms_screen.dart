@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
 import '../data/idempotency_key.dart';
+import '../data/mobile_image_upload.dart';
+import '../ui/network_photo.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class HotelPmsScreen extends StatefulWidget {
   const HotelPmsScreen({super.key, required this.session, this.initialVenueId});
@@ -60,7 +64,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
           !venues.any((venue) => _string(venue, 'id') == venueId)) {
         venueId = null;
       }
-      venueId ??= venues.isEmpty ? null : _string(venues.first, 'id');
+      venueId ??= venues.length == 1 ? _string(venues.single, 'id') : null;
       if (venueId == null) {
         setState(() {
           _venues = venues;
@@ -183,18 +187,18 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                 controller: firstName,
                 decoration: const InputDecoration(labelText: 'First name'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextField(
                 controller: lastName,
                 decoration: const InputDecoration(labelText: 'Last name'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextField(
                 controller: email,
                 keyboardType: TextInputType.emailAddress,
                 decoration: const InputDecoration(labelText: 'Email'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextField(
                 controller: phone,
                 keyboardType: TextInputType.phone,
@@ -252,6 +256,185 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
     );
   }
 
+  Future<void> _createRoom() async {
+    if (_venueId == null) return;
+    if (_roomTypes.isEmpty) {
+      setState(() => _error = 'Create a room type before creating a room.');
+      return;
+    }
+    final roomNumberController = TextEditingController();
+    final floorController = TextEditingController();
+    String? roomTypeId;
+    String? status;
+    MobileImageUpload? selectedImage;
+    String? imageError;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Create room'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: roomNumberController,
+                  decoration: const InputDecoration(labelText: 'Room number'),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+                const SizedBox(height: MobileSpacing.xs),
+                TextField(
+                  controller: floorController,
+                  decoration: const InputDecoration(
+                    labelText: 'Floor (optional)',
+                  ),
+                ),
+                const SizedBox(height: MobileSpacing.xs),
+                DropdownButtonFormField<String>(
+                  initialValue: roomTypeId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Room type'),
+                  items: [
+                    for (final roomType in _roomTypes)
+                      if (_string(roomType, 'id') case final String id)
+                        DropdownMenuItem(
+                          value: id,
+                          child: Text(_string(roomType, 'name') ?? 'Room type'),
+                        ),
+                  ],
+                  onChanged: (value) =>
+                      setDialogState(() => roomTypeId = value),
+                ),
+                const SizedBox(height: MobileSpacing.xs),
+                DropdownButtonFormField<String>(
+                  initialValue: status,
+                  decoration: const InputDecoration(
+                    labelText: 'Initial status',
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'VacantClean',
+                      child: Text('Vacant clean'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'VacantDirty',
+                      child: Text('Vacant dirty'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'OutOfService',
+                      child: Text('Out of service'),
+                    ),
+                  ],
+                  onChanged: (value) => setDialogState(() => status = value),
+                ),
+                const SizedBox(height: MobileSpacing.sm),
+                if (selectedImage case final image?)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(MobileRadius.control),
+                    child: Image.memory(
+                      image.bytes,
+                      width: MobileLayout.thumbnailWidth,
+                      height: MobileLayout.thumbnailHeight,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    try {
+                      final image = await MobileImageUpload.pickFromGallery();
+                      if (image != null && context.mounted) {
+                        setDialogState(() {
+                          selectedImage = image;
+                          imageError = null;
+                        });
+                      }
+                    } catch (error) {
+                      if (context.mounted) {
+                        setDialogState(() => imageError = error.toString());
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text(
+                    selectedImage == null ? 'Add room photo' : 'Change photo',
+                  ),
+                ),
+                if (imageError != null)
+                  Text(
+                    imageError!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed:
+                  roomNumberController.text.trim().isEmpty ||
+                      roomTypeId == null ||
+                      status == null
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: const Text('Create'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result != true || !mounted) {
+      roomNumberController.dispose();
+      floorController.dispose();
+      return;
+    }
+    if (roomTypeId == null || status == null) {
+      roomNumberController.dispose();
+      floorController.dispose();
+      setState(() => _error = 'Choose a room type and initial status.');
+      return;
+    }
+    final roomNumber = roomNumberController.text.trim();
+    final floor = floorController.text.trim();
+    roomNumberController.dispose();
+    floorController.dispose();
+    await _runAction(() async {
+      final response = await hospitalityApi.postJson(
+        'hotel/rooms',
+        principal: ApiPrincipal.tenant,
+        tenant: widget.session.tenant,
+        body: {
+          'idempotencyKey': newIdempotencyKey(),
+          'venueId': _venueId,
+          'roomTypeId': roomTypeId,
+          'roomNumber': roomNumber,
+          'floor': floor.isEmpty ? null : floor,
+          'initialStatus': status,
+          'features': null,
+        },
+      );
+      if (selectedImage != null) {
+        final id = response is Map
+            ? _string(Map<String, dynamic>.from(response), 'id')
+            : null;
+        if (id == null) {
+          throw const ApiFailure(
+            'The room was created, but its ID was not returned for the photo.',
+          );
+        }
+        await selectedImage!.upload(
+          hospitalityApi,
+          tenant: widget.session.tenant,
+          path: 'hotel/rooms/$id/photos',
+        );
+      }
+    }, selectedImage == null ? 'Room created.' : 'Room created with photo.');
+  }
+
   Future<void> _createReservation() async {
     if (_venueId == null) return;
     if (_guests.isEmpty) {
@@ -264,12 +447,12 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
       );
       return;
     }
-    String? guestId = _string(_guests.first, 'id');
-    String? roomTypeId = _string(_roomTypes.first, 'id');
+    String? guestId;
+    String? roomTypeId;
     var checkIn = _today();
     var checkOut = _dateOnly(DateTime.now().add(const Duration(days: 1)));
-    var adults = 1;
-    var children = 0;
+    int? adults;
+    int? children;
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -296,7 +479,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                   ],
                   onChanged: (value) => setDialogState(() => guestId = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: roomTypeId,
                   isExpanded: true,
@@ -312,7 +495,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                   onChanged: (value) =>
                       setDialogState(() => roomTypeId = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<int>(
                   initialValue: adults,
                   decoration: const InputDecoration(labelText: 'Adults'),
@@ -320,10 +503,9 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                     for (var value = 1; value <= 12; value++)
                       DropdownMenuItem(value: value, child: Text('$value')),
                   ],
-                  onChanged: (value) =>
-                      setDialogState(() => adults = value ?? 1),
+                  onChanged: (value) => setDialogState(() => adults = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<int>(
                   initialValue: children,
                   decoration: const InputDecoration(labelText: 'Children'),
@@ -331,17 +513,16 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                     for (var value = 0; value <= 12; value++)
                       DropdownMenuItem(value: value, child: Text('$value')),
                   ],
-                  onChanged: (value) =>
-                      setDialogState(() => children = value ?? 0),
+                  onChanged: (value) => setDialogState(() => children = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 OutlinedButton.icon(
                   onPressed: () async {
                     final selected = await showDatePicker(
                       context: context,
                       initialDate: DateTime.tryParse(checkIn) ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
+                      firstDate: MobileDateBounds.earliest(),
+                      lastDate: MobileDateBounds.latest(),
                     );
                     if (selected != null) {
                       setDialogState(() => checkIn = _dateOnly(selected));
@@ -350,7 +531,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                   icon: const Icon(Icons.calendar_today_outlined),
                   label: Text('Check-in · $checkIn'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 OutlinedButton.icon(
                   onPressed: () async {
                     final selected = await showDatePicker(
@@ -358,8 +539,8 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                       initialDate:
                           DateTime.tryParse(checkOut) ??
                           DateTime.now().add(const Duration(days: 1)),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
+                      firstDate: MobileDateBounds.earliest(),
+                      lastDate: MobileDateBounds.latest(),
                     );
                     if (selected != null) {
                       setDialogState(() => checkOut = _dateOnly(selected));
@@ -377,7 +558,11 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: guestId == null || roomTypeId == null
+              onPressed:
+                  guestId == null ||
+                      roomTypeId == null ||
+                      adults == null ||
+                      children == null
                   ? null
                   : () => Navigator.pop(context, true),
               child: const Text('Create'),
@@ -387,6 +572,16 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
       ),
     );
     if (result != true || !mounted) return;
+    if (guestId == null ||
+        roomTypeId == null ||
+        adults == null ||
+        children == null) {
+      setState(
+        () =>
+            _error = 'Choose a guest, room type, adult count, and child count.',
+      );
+      return;
+    }
     if (DateTime.parse(checkOut).isBefore(DateTime.parse(checkIn))) {
       setState(() => _error = 'Check-out must be on or after check-in.');
       return;
@@ -490,6 +685,31 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
     );
   }
 
+  Future<void> _uploadRoomPhoto(Map<String, dynamic> room) async {
+    final id = _string(room, 'id');
+    if (id == null || _saving) return;
+    try {
+      final image = await MobileImageUpload.pickFromGallery();
+      if (image == null || !mounted) return;
+      await _runAction(() async {
+        final response = await image.upload(
+          hospitalityApi,
+          tenant: widget.session.tenant,
+          path: 'hotel/rooms/$id/photos',
+        );
+        if (response is! Map ||
+            response['photoUrl'] is! String ||
+            (response['photoUrl'] as String).trim().isEmpty) {
+          throw const ApiFailure('The room photo upload response is invalid.');
+        }
+      }, 'Room photo uploaded.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Could not upload room photo: $error');
+      }
+    }
+  }
+
   Future<void> _createHousekeepingTask() async {
     if (_venueId == null || _rooms.isEmpty) {
       setState(
@@ -497,9 +717,9 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
       );
       return;
     }
-    String? roomId = _string(_rooms.first, 'id');
-    var priority = 'Normal';
-    var dueAt = _today();
+    String? roomId;
+    String? priority;
+    String? dueAt;
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -521,7 +741,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                 ],
                 onChanged: (value) => setDialogState(() => roomId = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               DropdownButtonFormField<String>(
                 initialValue: priority,
                 decoration: const InputDecoration(labelText: 'Priority'),
@@ -531,24 +751,24 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                   DropdownMenuItem(value: 'High', child: Text('High')),
                   DropdownMenuItem(value: 'Urgent', child: Text('Urgent')),
                 ],
-                onChanged: (value) =>
-                    setDialogState(() => priority = value ?? 'Normal'),
+                onChanged: (value) => setDialogState(() => priority = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               OutlinedButton.icon(
                 onPressed: () async {
                   final selected = await showDatePicker(
                     context: context,
-                    initialDate: DateTime.tryParse(dueAt) ?? DateTime.now(),
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2100),
+                    initialDate:
+                        DateTime.tryParse(dueAt ?? '') ?? DateTime.now(),
+                    firstDate: MobileDateBounds.earliest(),
+                    lastDate: MobileDateBounds.latest(),
                   );
                   if (selected != null) {
                     setDialogState(() => dueAt = _dateOnly(selected));
                   }
                 },
                 icon: const Icon(Icons.calendar_today_outlined),
-                label: Text('Due · $dueAt'),
+                label: Text(dueAt == null ? 'Choose due date' : 'Due · $dueAt'),
               ),
             ],
           ),
@@ -558,7 +778,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: roomId == null
+              onPressed: roomId == null || priority == null || dueAt == null
                   ? null
                   : () => Navigator.pop(context, true),
               child: const Text('Create'),
@@ -568,6 +788,15 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
       ),
     );
     if (result != true || !mounted) return;
+    final selectedRoomId = roomId;
+    final selectedPriority = priority;
+    final selectedDueAt = dueAt;
+    if (selectedRoomId == null ||
+        selectedPriority == null ||
+        selectedDueAt == null) {
+      setState(() => _error = 'Choose a room, priority, and due date.');
+      return;
+    }
     await _runAction(
       () => hospitalityApi.postJson(
         'hotel/housekeeping',
@@ -575,9 +804,9 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
         tenant: widget.session.tenant,
         body: {
           'idempotencyKey': newIdempotencyKey(),
-          'roomId': roomId,
-          'priority': priority,
-          'dueAt': '${dueAt}T00:00:00Z',
+          'roomId': selectedRoomId,
+          'priority': selectedPriority,
+          'dueAt': '${selectedDueAt}T00:00:00Z',
         },
       ),
       'Housekeeping task created.',
@@ -661,7 +890,12 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                  padding: const EdgeInsets.fromLTRB(
+                    MobileSpacing.fieldInset,
+                    MobileSpacing.sm,
+                    MobileSpacing.fieldInset,
+                    0,
+                  ),
                   child: DropdownButtonFormField<String>(
                     initialValue: _venueId,
                     decoration: const InputDecoration(labelText: 'Property'),
@@ -683,7 +917,12 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                 ),
                 if (_notice != null)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      MobileSpacing.fieldInset,
+                      MobileSpacing.xs,
+                      MobileSpacing.fieldInset,
+                      0,
+                    ),
                     child: _HotelBanner(message: _notice!, error: false),
                   ),
                 Expanded(
@@ -702,11 +941,11 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
   );
 
   Widget _buildReservations() => ListView(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     physics: const AlwaysScrollableScrollPhysics(),
     children: [
       Wrap(
-        spacing: 8,
+        spacing: MobileSpacing.xs,
         children: [
           OutlinedButton.icon(
             onPressed: _saving ? null : _createGuest,
@@ -720,7 +959,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
           ),
         ],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: MobileSpacing.sm),
       if (_reservations.isEmpty)
         const _HotelEmpty(
           title: 'No reservations',
@@ -729,7 +968,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
       else
         for (final reservation in _reservations) ...[
           _reservationCard(reservation),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -753,7 +992,12 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
           '${_string(reservation, 'checkIn') ?? ''} – '
           '${_string(reservation, 'checkOut') ?? ''} · $status',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _HotelSummary(
             label: 'Room',
@@ -764,9 +1008,9 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
             value:
                 '${reservation['adults'] ?? 0} adults · ${reservation['children'] ?? 0} children',
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Wrap(
-            spacing: 8,
+            spacing: MobileSpacing.xs,
             children: [
               if (status == 'Confirmed' || status == 'Pending')
                 OutlinedButton(
@@ -804,9 +1048,15 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
   }
 
   Widget _buildRooms() => ListView(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     physics: const AlwaysScrollableScrollPhysics(),
     children: [
+      FilledButton.icon(
+        onPressed: _saving ? null : _createRoom,
+        icon: const Icon(Icons.add),
+        label: const Text('Create room'),
+      ),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       if (_rooms.isEmpty)
         const _HotelEmpty(
           title: 'No rooms',
@@ -816,7 +1066,11 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
         for (final room in _rooms) ...[
           Card(
             child: ListTile(
-              leading: const Icon(Icons.bed_outlined, color: indigo),
+              leading: NetworkPhoto(
+                url: _string(room, 'photoUrl'),
+                size: MobileLayout.compactThumbnailSize,
+                placeholderIcon: Icons.bed_outlined,
+              ),
               title: Text(
                 _string(room, 'roomNumber') ?? 'Room',
                 style: const TextStyle(
@@ -828,17 +1082,29 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
                 '${_string(room, 'roomTypeName') ?? 'Room type'} · '
                 '${_string(room, 'status') ?? 'Unknown'}',
               ),
-              trailing: IconButton(
-                tooltip: 'Change room status',
-                onPressed: _saving ? null : () => _changeRoomStatus(room),
-                icon: const Icon(Icons.tune_outlined),
+              trailing: PopupMenuButton<String>(
+                tooltip: 'Room actions',
+                onSelected: (action) {
+                  if (action == 'photo') _uploadRoomPhoto(room);
+                  if (action == 'status') _changeRoomStatus(room);
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'photo',
+                    child: Text('Upload or change photo'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'status',
+                    child: Text('Change status'),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       if (_roomTypes.isNotEmpty) ...[
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         const Text(
           'Room types',
           style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
@@ -858,7 +1124,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
   );
 
   Widget _buildHousekeeping() => ListView(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     physics: const AlwaysScrollableScrollPhysics(),
     children: [
       FilledButton.icon(
@@ -866,7 +1132,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
         icon: const Icon(Icons.add),
         label: const Text('Create housekeeping task'),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: MobileSpacing.sm),
       if (_housekeeping.isEmpty)
         const _HotelEmpty(
           title: 'No housekeeping tasks',
@@ -901,7 +1167,7 @@ class _HotelPmsScreenState extends State<HotelPmsScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -914,23 +1180,9 @@ class _HotelSummary extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 110,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
   );
 }
 
@@ -943,18 +1195,20 @@ class _HotelBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -968,17 +1222,21 @@ class _HotelEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.bed_outlined, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.bed_outlined,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -994,14 +1252,18 @@ class _HotelError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class AuditLogsScreen extends StatefulWidget {
   const AuditLogsScreen({super.key, required this.session});
@@ -113,8 +115,8 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (selected == null) return;
     setState(() {
@@ -169,7 +171,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 Text(
                   'Audit log',
@@ -178,12 +180,12 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: MobileSpacing.xxs),
                 const Text(
                   'Review tenant-scoped record changes and before/after values.',
-                  style: TextStyle(color: Color(0xFF667085)),
+                  style: TextStyle(color: MobilePalette.mutedText),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 TextFormField(
                   key: ValueKey('audit-table-$_tableName'),
                   initialValue: _tableName,
@@ -193,21 +195,21 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
                   ),
                   onChanged: (value) => _tableName = value,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextFormField(
                   key: ValueKey('audit-row-$_rowId'),
                   initialValue: _rowId,
                   decoration: const InputDecoration(labelText: 'Record ID'),
                   onChanged: (value) => _rowId = value,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextFormField(
                   key: ValueKey('audit-actor-$_actorUserId'),
                   initialValue: _actorUserId,
                   decoration: const InputDecoration(labelText: 'Actor user ID'),
                   onChanged: (value) => _actorUserId = value,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 Row(
                   children: [
                     Expanded(
@@ -216,7 +218,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
                         child: Text(_from.isEmpty ? 'From' : 'From · $_from'),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: MobileSpacing.xs),
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => _selectDate(false),
@@ -225,7 +227,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: MobileSpacing.buttonVertical),
                 Row(
                   children: [
                     Expanded(
@@ -235,14 +237,14 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
                         label: const Text('Apply filters'),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: MobileSpacing.xs),
                     OutlinedButton(
                       onPressed: _clearFilters,
                       child: const Text('Clear'),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: MobileSpacing.fieldInset),
                 if (_entries.isEmpty)
                   const _AuditEmpty(
                     title: 'No audit records',
@@ -251,7 +253,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
                 else
                   for (final entry in _entries) ...[
                     _auditCard(entry),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                   ],
                 if (_totalPages > 1)
                   Row(
@@ -271,7 +273,7 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
                                   },
                             child: const Text('Previous'),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: MobileSpacing.xs),
                           OutlinedButton(
                             onPressed: _loading || _page >= _totalPages
                                 ? null
@@ -301,9 +303,9 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
     final requestId = _string(entry, 'requestId');
     Color operationColor;
     if (operation == 'DELETE') {
-      operationColor = const Color(0xFFB42318);
+      operationColor = MobilePalette.errorText;
     } else if (operation == 'INSERT') {
-      operationColor = const Color(0xFF17685F);
+      operationColor = MobilePalette.successText;
     } else {
       operationColor = indigo;
     }
@@ -322,20 +324,25 @@ class _AuditLogsScreenState extends State<AuditLogsScreen> {
           style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
         ),
         subtitle: Text('$operation · ${occurredAt ?? 'Time unavailable'}'),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _AuditSummary(label: 'Record', value: rowId ?? '—'),
           _AuditSummary(label: 'Actor', value: actorId ?? 'System'),
           _AuditSummary(label: 'IP', value: actorIp ?? '—'),
           _AuditSummary(label: 'Correlation', value: correlationId ?? '—'),
           _AuditSummary(label: 'Request', value: requestId ?? '—'),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           const Text(
             'Before',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
           _PrettyJson(value: entry['oldData']),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           const Text(
             'After',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
@@ -368,19 +375,19 @@ class _PrettyJson extends StatelessWidget {
     }
     return Container(
       width: double.infinity,
-      margin: const EdgeInsets.only(top: 4),
-      padding: const EdgeInsets.all(10),
+      margin: const EdgeInsets.only(top: MobileSpacing.xxs),
+      padding: const EdgeInsets.all(MobileSpacing.buttonVertical),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0xFFE4E7EC)),
+        color: MobilePalette.neutralSurfaceBright,
+        borderRadius: BorderRadius.circular(MobileRadius.tooltip),
+        border: Border.all(color: MobilePalette.neutralBorder),
       ),
       child: Text(
         text,
         style: const TextStyle(
           fontFamily: 'monospace',
-          fontSize: 12,
-          color: Color(0xFF344054),
+          fontSize: MobileTypography.bodySmall,
+          color: MobilePalette.strongText,
         ),
       ),
     );
@@ -394,23 +401,9 @@ class _AuditSummary extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 110,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
   );
 }
 
@@ -422,17 +415,21 @@ class _AuditEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.history, size: 36, color: Color(0xFF667085)),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.history,
+          size: MobileIconSize.emptyState,
+          color: MobilePalette.mutedText,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -448,14 +445,14 @@ class _AuditError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318)),
-          const SizedBox(height: 10),
+          const Icon(Icons.error_outline, color: MobilePalette.errorText),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

@@ -1,10 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../data/mobile_image_upload.dart';
+import '../ui/network_photo.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class UserAccessScreen extends StatefulWidget {
   const UserAccessScreen({super.key, required this.session});
@@ -187,7 +190,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
       final selectedRole =
           roles.any((role) => _text(role, ['roleKey']) == _permissionRole)
           ? _permissionRole
-          : (roles.isEmpty ? '' : (_text(roles.first, ['roleKey']) ?? ''));
+          : (roles.length == 1 ? (_text(roles.single, ['roleKey']) ?? '') : '');
       setState(() {
         _isOwner = isOwner;
         _canViewUsers = canViewUsers;
@@ -377,7 +380,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                 decoration: const InputDecoration(labelText: 'Email'),
                 onChanged: (_) => setDialogState(() {}),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               if (_isOwner) ...[
                 Align(
                   alignment: Alignment.centerLeft,
@@ -406,11 +409,11 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       'Select at least one role.',
-                      style: TextStyle(color: Color(0xFFB42318)),
+                      style: TextStyle(color: MobilePalette.errorText),
                     ),
                   ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               DropdownButtonFormField<String>(
                 initialValue: staffMemberId,
                 isExpanded: true,
@@ -522,9 +525,9 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
         builder: (context, setDialogState) => SafeArea(
           child: Padding(
             padding: EdgeInsets.fromLTRB(
-              18,
-              8,
-              18,
+              MobileSpacing.sectionTop,
+              MobileSpacing.xs,
+              MobileSpacing.sectionTop,
               MediaQuery.viewInsetsOf(context).bottom + 18,
             ),
             child: Column(
@@ -538,12 +541,12 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: MobileSpacing.xxs),
                 Text(
                   _text(user, ['email']) ?? '',
-                  style: const TextStyle(color: Color(0xFF667085)),
+                  style: const TextStyle(color: MobilePalette.mutedText),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
@@ -588,13 +591,13 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                 ),
                 if (user['role'] == 'Staff' && chosen.isEmpty)
                   const Padding(
-                    padding: EdgeInsets.only(top: 6),
+                    padding: EdgeInsets.only(top: MobileSpacing.xxsPlus),
                     child: Text(
                       'Staff accounts need at least one assigned role.',
-                      style: TextStyle(color: Color(0xFFB42318)),
+                      style: TextStyle(color: MobilePalette.errorText),
                     ),
                   ),
-                const SizedBox(height: 10),
+                const SizedBox(height: MobileSpacing.buttonVertical),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -602,7 +605,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                       onPressed: () => Navigator.pop(context),
                       child: const Text('Dismiss'),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: MobileSpacing.xs),
                     FilledButton(
                       onPressed: user['role'] == 'Staff' && chosen.isEmpty
                           ? null
@@ -998,7 +1001,12 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
             children: [
               if (_canViewUsers && _canManageRoles)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                  padding: const EdgeInsets.fromLTRB(
+                    MobileSpacing.fieldInset,
+                    MobileSpacing.xs,
+                    MobileSpacing.fieldInset,
+                    MobileSpacing.xxs,
+                  ),
                   child: SizedBox(
                     width: double.infinity,
                     child: SegmentedButton<String>(
@@ -1054,9 +1062,11 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                 : _inviteUser,
             icon: _inviting
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    width: MobileLayout.inlineProgressIndicatorSize,
+                    height: MobileLayout.inlineProgressIndicatorSize,
+                    child: CircularProgressIndicator(
+                      strokeWidth: MobileLayout.progressStrokeWidth,
+                    ),
                   )
                 : const Icon(Icons.person_add_alt),
             label: Text(_inviting ? 'Sending invitation…' : 'Invite account'),
@@ -1068,7 +1078,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
     onRefresh: _load,
     child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         Text(
           'Tenant accounts',
@@ -1077,12 +1087,12 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: MobileSpacing.dense),
         const Text(
           'Search accounts, assign application roles, and link staff profiles.',
-          style: TextStyle(color: Color(0xFF667085)),
+          style: TextStyle(color: MobilePalette.mutedText),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: MobileSpacing.fieldInset),
         TextField(
           onChanged: (value) => setState(() {
             _search = value;
@@ -1094,7 +1104,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
             border: OutlineInputBorder(),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: MobileSpacing.fieldInset),
         if (_users.isEmpty)
           const _AdminEmpty(message: 'No tenant accounts are available.')
         else if (_visibleUsers.isEmpty)
@@ -1102,7 +1112,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
         else
           for (final user in _pagedUsers) ...[
             _userCard(user),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
           ],
         if (_visibleUsers.length > _accountPageSize)
           Row(
@@ -1110,7 +1120,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
             children: [
               Text(
                 'Page $_accountPage of ${(_visibleUsers.length / _accountPageSize).ceil()}',
-                style: const TextStyle(color: Color(0xFF667085)),
+                style: const TextStyle(color: MobilePalette.mutedText),
               ),
               Row(
                 children: [
@@ -1160,7 +1170,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
     }
 
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         Text(
           'Roles & permissions',
@@ -1169,13 +1179,13 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: MobileSpacing.dense),
         const Text(
           'Configure which API actions each operational role can use.',
-          style: TextStyle(color: Color(0xFF667085)),
+          style: TextStyle(color: MobilePalette.mutedText),
         ),
         if (_canCreateRole) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: MobileSpacing.md),
           Row(
             children: [
               Expanded(
@@ -1189,7 +1199,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: MobileSpacing.xs),
               FilledButton.tonal(
                 onPressed: _roleSaving ? null : _createJobRole,
                 child: const Text('Add'),
@@ -1199,13 +1209,13 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
         ],
         if (_jobRoles.isEmpty)
           const Padding(
-            padding: EdgeInsets.only(top: 18),
+            padding: EdgeInsets.only(top: MobileSpacing.sectionTop),
             child: _AdminEmpty(message: 'No tenant roles are available.'),
           )
         else ...[
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           DropdownButtonFormField<String>(
-            initialValue: _permissionRole,
+            initialValue: _permissionRole.isEmpty ? null : _permissionRole,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Operational role'),
             items: [
@@ -1232,7 +1242,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                   },
           ),
           if (isCustom && (_canRenameRole || _canDeleteRole)) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             Row(
               children: [
                 Expanded(
@@ -1246,14 +1256,14 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                   ),
                 ),
                 if (_canRenameRole) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   OutlinedButton(
                     onPressed: _roleSaving ? null : _renameJobRole,
                     child: const Text('Rename'),
                   ),
                 ],
                 if (_canDeleteRole) ...[
-                  const SizedBox(width: 4),
+                  const SizedBox(width: MobileSpacing.xxs),
                   IconButton(
                     tooltip: 'Delete role',
                     onPressed: _roleSaving ? null : _deleteJobRole,
@@ -1265,14 +1275,14 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
           ],
           if (!_canReadRolePermissions)
             const Padding(
-              padding: EdgeInsets.only(top: 12),
+              padding: EdgeInsets.only(top: MobileSpacing.sm),
               child: Text(
                 'Your account does not have permission to view role permissions.',
-                style: TextStyle(color: Color(0xFF667085)),
+                style: TextStyle(color: MobilePalette.mutedText),
               ),
             )
           else ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: MobileSpacing.sm),
             TextField(
               onChanged: (value) => setState(() => _permissionSearch = value),
               decoration: const InputDecoration(
@@ -1281,20 +1291,20 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                 prefixIcon: Icon(Icons.search),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             const Text(
               'Default follows the built-in role baseline. Allow or Deny overrides it; Reset returns to the baseline. Owner access cannot be removed.',
-              style: TextStyle(color: Color(0xFF667085)),
+              style: TextStyle(color: MobilePalette.mutedText),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             if (!_isOwner && !isCustom)
               const Text(
                 'Managers can edit custom roles only. Server-side restrictions still apply.',
-                style: TextStyle(color: Color(0xFF667085)),
+                style: TextStyle(color: MobilePalette.mutedText),
               ),
             if (_permissionMessage != null)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xs),
                 child: Text(
                   _permissionMessage!,
                   style: TextStyle(
@@ -1302,15 +1312,15 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                         _permissionMessage!.contains('saved') ||
                             _permissionMessage!.contains('created') ||
                             _permissionMessage!.contains('deleted')
-                        ? const Color(0xFF067647)
-                        : const Color(0xFFB42318),
+                        ? MobilePalette.strongSuccessText
+                        : MobilePalette.errorText,
                   ),
                 ),
               ),
             if (_permissionLoading)
               const Center(
                 child: Padding(
-                  padding: EdgeInsets.all(24),
+                  padding: EdgeInsets.all(MobileSpacing.xl),
                   child: CircularProgressIndicator(),
                 ),
               )
@@ -1330,7 +1340,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                   ),
                 ),
             if (_canUpdatePermissions) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               FilledButton.icon(
                 onPressed:
                     !canEditSelectedRole ||
@@ -1341,9 +1351,11 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                     : _saveRolePermissions,
                 icon: _permissionSaving
                     ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        width: MobileSpacing.sectionTop,
+                        height: MobileSpacing.sectionTop,
+                        child: CircularProgressIndicator(
+                          strokeWidth: MobileLayout.progressStrokeWidth,
+                        ),
                       )
                     : const Icon(Icons.save_outlined),
                 label: Text(_permissionSaving ? 'Saving…' : 'Save permissions'),
@@ -1363,15 +1375,12 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
     final override = permission['overrideAllowed'];
     final effective = override is bool ? override : allowedByDefault;
     final key = _permissionKey(controller, action, method);
-    return ListTile(
-      title: Text(action),
-      subtitle: Text(
+    final subtitle =
         '$method · ${effective ? 'Allowed' : 'Denied'}'
-        '${override == null ? ' by default' : ' by override'}',
-      ),
-      trailing: SizedBox(
-        width: 132,
-        child: DropdownButtonFormField<String>(
+        '${override == null ? ' by default' : ' by override'}';
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final dropdown = DropdownButtonFormField<String>(
           initialValue: override == null
               ? 'default'
               : override == true
@@ -1380,7 +1389,10 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
           isExpanded: true,
           decoration: const InputDecoration(
             labelText: 'Configuration',
-            contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: MobileSpacing.xs,
+              vertical: MobileSpacing.xxsPlus,
+            ),
           ),
           items: [
             DropdownMenuItem(
@@ -1395,8 +1407,33 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
                   if (value != null) _updatePermission(key, value);
                 }
               : null,
-        ),
-      ),
+        );
+        if (constraints.maxWidth < MobileLayout.compactControlBreakpoint) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: MobileSpacing.md,
+              vertical: MobileSpacing.xs,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(action, style: Theme.of(context).textTheme.titleMedium),
+                Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: MobileSpacing.xs),
+                dropdown,
+              ],
+            ),
+          );
+        }
+        return ListTile(
+          title: Text(action),
+          subtitle: Text(subtitle),
+          trailing: SizedBox(
+            width: MobileLayout.permissionDropdownWidth,
+            child: dropdown,
+          ),
+        );
+      },
     );
   }
 
@@ -1412,7 +1449,7 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
     return Card(
       child: ExpansionTile(
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFFEDF1FF),
+          backgroundColor: MobilePalette.infoSurface,
           child: Text(
             email.characters.first.toUpperCase(),
             style: const TextStyle(color: indigo, fontWeight: FontWeight.w700),
@@ -1427,7 +1464,12 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
           '${user['isActive'] == true ? 'Active' : 'Inactive'}'
           '${linkedStaff == null ? '' : ' · Staff linked'}',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _AdminKeyValue(
             label: 'Staff profile',
@@ -1438,26 +1480,26 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
             child: Text(
               'Application roles',
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: const Color(0xFF667085),
+                color: MobilePalette.mutedText,
                 fontWeight: FontWeight.w600,
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: MobileSpacing.xxsPlus),
           if (roles.isEmpty)
             const Align(
               alignment: Alignment.centerLeft,
               child: Text(
                 'No roles assigned',
-                style: TextStyle(color: Color(0xFF667085)),
+                style: TextStyle(color: MobilePalette.mutedText),
               ),
             )
           else
             Align(
               alignment: Alignment.centerLeft,
               child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
+                spacing: MobileSpacing.xxsPlus,
+                runSpacing: MobileSpacing.xxsPlus,
                 children: [
                   for (final role in roles)
                     Chip(label: Text(_jobRoleName(role))),
@@ -1465,10 +1507,10 @@ class _UserAccessScreenState extends State<UserAccessScreen> {
               ),
             ),
           if (_isOwner) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: MobileSpacing.xs,
+              runSpacing: MobileSpacing.xs,
               children: [
                 OutlinedButton(
                   onPressed: id == null || _busyId != null
@@ -1587,7 +1629,7 @@ class _TaxRatesScreenState extends State<TaxRatesScreen> {
                 helperText: 'Leave blank for the default rate.',
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
             TextField(
               controller: percentage,
               keyboardType: const TextInputType.numberWithOptions(
@@ -1708,7 +1750,7 @@ class _TaxRatesScreenState extends State<TaxRatesScreen> {
         : RefreshIndicator(
             onRefresh: _load,
             child: ListView(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 for (final rate in _rates)
                   Card(
@@ -1791,21 +1833,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Settings')),
     body: ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(MobileSpacing.md),
       children: [
-        Text(
-          'Appearance',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            color: enamel,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 8),
+        Text('Appearance', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: MobileSpacing.xs),
         const Text('Choose Light, Dark, or follow your device setting.'),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(MobileSpacing.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1836,7 +1872,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 if (_savingTheme) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: MobileSpacing.buttonVertical),
                   const LinearProgressIndicator(),
                 ],
                 ValueListenableBuilder<String?>(
@@ -1845,7 +1881,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     final message = _error ?? preferenceError;
                     if (message == null) return const SizedBox.shrink();
                     return Padding(
-                      padding: const EdgeInsets.only(top: 10),
+                      padding: const EdgeInsets.only(
+                        top: MobileSpacing.buttonVertical,
+                      ),
                       child: Text(
                         message,
                         style: TextStyle(
@@ -1859,7 +1897,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: MobileSpacing.lg),
         Text(
           'Business settings',
           style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -1867,7 +1905,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         Card(
           child: Column(
             children: [
@@ -1880,7 +1918,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: widget.onOpenTaxRates,
               ),
-              const Divider(height: 1),
+              const Divider(height: MobileLayout.dividerExtent),
               ListTile(
                 leading: const Icon(Icons.integration_instructions_outlined),
                 title: const Text('Integrations & operations'),
@@ -1890,7 +1928,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: widget.onOpenIntegrations,
               ),
-              const Divider(height: 1),
+              const Divider(height: MobileLayout.dividerExtent),
               ListTile(
                 leading: const Icon(Icons.receipt_long_outlined),
                 title: const Text('Subscription & billing'),
@@ -1959,43 +1997,20 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Future<void> _uploadPhoto() async {
     try {
-      final file = await ImagePicker().pickImage(source: ImageSource.gallery);
-      if (file == null || !mounted) return;
-      final filename = file.name;
-      final extension = filename.contains('.')
-          ? filename.split('.').last.toLowerCase()
-          : '';
-      final contentType = switch (extension) {
-        'jpg' || 'jpeg' => 'image/jpeg',
-        'png' => 'image/png',
-        'webp' => 'image/webp',
-        'gif' => 'image/gif',
-        _ => null,
-      };
-      if (contentType == null) {
-        throw const ApiFailure('Choose a JPEG, PNG, WebP, or GIF image.');
-      }
-      final length = await file.length();
-      if (length > 10 * 1024 * 1024 - 64 * 1024) {
-        throw const ApiFailure('The profile photo must be 10 MB or smaller.');
-      }
-      final bytes = await file.readAsBytes();
-      if (bytes.isEmpty) {
-        throw const ApiFailure('The selected photo could not be read.');
-      }
+      final image = await MobileImageUpload.pickFromGallery();
+      if (image == null || !mounted) return;
       setState(() {
         _uploadingPhoto = true;
         _error = null;
       });
-      final result = await hospitalityApi.postMultipart(
-        'auth/me/photo',
-        principal: ApiPrincipal.tenant,
+      final result = await image.upload(
+        hospitalityApi,
         tenant: widget.session.tenant,
-        bytes: bytes,
-        filename: filename,
-        contentType: contentType,
+        path: 'auth/me/photo',
       );
-      if (result is! Map || result['profilePhotoUrl'] is! String) {
+      if (result is! Map ||
+          result['profilePhotoUrl'] is! String ||
+          (result['profilePhotoUrl'] as String).trim().isEmpty) {
         throw const ApiFailure('The profile photo response is invalid.');
       }
       if (!mounted) return;
@@ -2018,19 +2033,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Widget _profileAvatar() {
     final photoUrl = _text(_profile, ['profilePhotoUrl']);
-    if (photoUrl == null || photoUrl.isEmpty) {
-      return const ColoredBox(
-        color: Color(0xFFEDF1FF),
-        child: Icon(Icons.account_circle_outlined, color: indigo, size: 38),
-      );
-    }
-    return Image.network(
-      photoUrl,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => const ColoredBox(
-        color: Color(0xFFEDF1FF),
-        child: Icon(Icons.account_circle_outlined, color: indigo, size: 38),
-      ),
+    return NetworkPhoto(
+      url: photoUrl,
+      size: MobileLayout.accountAvatarSize,
+      borderRadius: MobileLayout.accountAvatarSize / 2,
+      placeholderIcon: Icons.account_circle_outlined,
     );
   }
 
@@ -2045,22 +2052,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         : _error != null
         ? _AdminError(message: _error!, onRetry: _load)
         : ListView(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(MobileSpacing.sectionTop),
             children: [
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(MobileSpacing.sectionTop),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       ClipOval(
                         child: SizedBox(
-                          width: 60,
-                          height: 60,
+                          width: MobileLayout.accountAvatarSize,
+                          height: MobileLayout.accountAvatarSize,
                           child: _profileAvatar(),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: MobileSpacing.sm),
                       Text(
                         _text(_profile, ['email']) ?? widget.session.email,
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -2070,9 +2077,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       ),
                       Text(
                         '${_text(_profile, ['role']) ?? 'Tenant user'} · ${widget.session.tenant}',
-                        style: const TextStyle(color: Color(0xFF667085)),
+                        style: const TextStyle(color: MobilePalette.mutedText),
                       ),
-                      const Divider(height: 24),
+                      const Divider(height: MobileSpacing.xl),
                       for (final entry in _profile!.entries)
                         if (entry.value != null &&
                             entry.value is! Map &&
@@ -2085,24 +2092,26 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: MobileSpacing.fieldInset),
               Text(
                 'Profile photo',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: MobileSpacing.xxs),
               const Text(
                 'JPEG, PNG, WebP, or GIF. Maximum size: 10 MB.',
-                style: TextStyle(color: Color(0xFF667085)),
+                style: TextStyle(color: MobilePalette.mutedText),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: MobileSpacing.buttonVertical),
               FilledButton.icon(
                 onPressed: _uploadingPhoto ? null : _uploadPhoto,
                 icon: _uploadingPhoto
                     ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        width: MobileSpacing.sectionTop,
+                        height: MobileSpacing.sectionTop,
+                        child: CircularProgressIndicator(
+                          strokeWidth: MobileLayout.progressStrokeWidth,
+                        ),
                       )
                     : const Icon(Icons.camera_alt_outlined),
                 label: Text(_uploadingPhoto ? 'Uploading…' : 'Choose photo'),
@@ -2263,7 +2272,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
       return;
     }
     final name = TextEditingController();
-    var role = 'Staff';
+    String? role;
     DateTime? expiresAt;
     final result = await showDialog<(String, String, DateTime?)>(
       context: context,
@@ -2280,7 +2289,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                   onChanged: (_) => setDialogState(() {}),
                   decoration: const InputDecoration(labelText: 'Key name'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: role,
                   decoration: const InputDecoration(labelText: 'Access role'),
@@ -2289,10 +2298,10 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                     DropdownMenuItem(value: 'Manager', child: Text('Manager')),
                   ],
                   onChanged: (value) {
-                    if (value != null) setDialogState(() => role = value);
+                    setDialogState(() => role = value);
                   },
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
@@ -2312,7 +2321,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                             initialDate:
                                 expiresAt ?? now.add(const Duration(days: 30)),
                             firstDate: DateTime(now.year, now.month, now.day),
-                            lastDate: DateTime(2100),
+                            lastDate: MobileDateBounds.latest(),
                           );
                           if (selected != null) {
                             setDialogState(
@@ -2348,11 +2357,11 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: name.text.trim().isEmpty
+              onPressed: name.text.trim().isEmpty || role == null
                   ? null
                   : () => Navigator.pop(context, (
                       name.text.trim(),
-                      role,
+                      role!,
                       expiresAt,
                     )),
               child: const Text('Create key'),
@@ -2435,7 +2444,9 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
             children: [
               for (final field in fields)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.only(
+                    bottom: MobileSpacing.buttonVertical,
+                  ),
                   child: TextField(
                     controller: controllers[field.$1],
                     decoration: InputDecoration(labelText: field.$2),
@@ -2496,11 +2507,13 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
       return;
     }
     final key = TextEditingController();
-    final locale = TextEditingController(text: 'en');
+    final locale = TextEditingController(
+      text: Localizations.localeOf(context).toLanguageTag(),
+    );
     final category = TextEditingController();
     final subject = TextEditingController();
     final body = TextEditingController();
-    var channel = 'Email';
+    String? channel;
     try {
       final result = await showDialog<bool>(
         context: context,
@@ -2518,7 +2531,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                       labelText: 'Template key',
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   DropdownButtonFormField<String>(
                     initialValue: channel,
                     decoration: const InputDecoration(labelText: 'Channel'),
@@ -2528,10 +2541,10 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                       DropdownMenuItem(value: 'InApp', child: Text('In-app')),
                     ],
                     onChanged: (value) {
-                      if (value != null) setDialogState(() => channel = value);
+                      setDialogState(() => channel = value);
                     },
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   TextField(
                     controller: locale,
                     maxLength: 16,
@@ -2576,11 +2589,13 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
         ),
       );
       if (result != true || !mounted) return;
+      final selectedChannel = channel;
       if (key.text.trim().isEmpty ||
+          selectedChannel == null ||
           locale.text.trim().isEmpty ||
           category.text.trim().isEmpty ||
           body.text.trim().isEmpty ||
-          (channel == 'Email' && subject.text.trim().isEmpty)) {
+          (selectedChannel == 'Email' && subject.text.trim().isEmpty)) {
         _message('Complete all required template fields.');
         return;
       }
@@ -2592,9 +2607,11 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
           tenant: widget.session.tenant,
           body: {
             'templateKey': templateKey,
-            'channel': channel,
+            'channel': selectedChannel,
             'locale': locale.text.trim(),
-            'subjectTemplate': channel == 'Email' ? subject.text.trim() : null,
+            'subjectTemplate': selectedChannel == 'Email'
+                ? subject.text.trim()
+                : null,
             'bodyTemplate': body.text.trim(),
             'category': category.text.trim(),
           },
@@ -2612,7 +2629,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
   Future<(Map<String, String>, String?)?> _askTemplateSampleData({
     required bool includeRecipient,
   }) async {
-    final sample = TextEditingController(text: '{\n  \n}');
+    final sample = TextEditingController();
     final recipient = TextEditingController();
     String? validationError;
     try {
@@ -2637,7 +2654,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                     ),
                   ),
                   if (includeRecipient) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: MobileSpacing.buttonVertical),
                     TextField(
                       controller: recipient,
                       decoration: const InputDecoration(
@@ -2649,7 +2666,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                   ],
                   if (validationError != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.only(top: MobileSpacing.xs),
                       child: Text(
                         validationError!,
                         style: TextStyle(
@@ -2822,7 +2839,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                   controller: subjectController,
                   decoration: const InputDecoration(labelText: 'Subject'),
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextField(
                 controller: bodyController,
                 maxLines: 8,
@@ -2994,7 +3011,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
             children: [
               Text(_text(result, ['message']) ?? 'Test delivery completed.'),
               if (warnings.isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 for (final warning in warnings) Text(warning),
               ],
             ],
@@ -3025,14 +3042,14 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
         const _AdminEmpty(message: 'No API keys have been issued.'),
       for (final key in _keys)
         Card(
-          margin: const EdgeInsets.only(top: 10),
+          margin: const EdgeInsets.only(top: MobileSpacing.buttonVertical),
           child: ListTile(
             title: Text(
               _text(key, ['name']) ?? 'API key',
               style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             subtitle: Padding(
-              padding: const EdgeInsets.only(top: 4),
+              padding: const EdgeInsets.only(top: MobileSpacing.xxs),
               child: Text(
                 '${_text(key, ['role']) ?? 'Unknown role'} · '
                 '${key['isActive'] == true ? 'Active' : 'Revoked'}\n'
@@ -3052,7 +3069,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                 : null,
           ),
         ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       Align(
         alignment: Alignment.centerLeft,
         child: OutlinedButton.icon(
@@ -3067,7 +3084,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
   Widget _buildApiKeysOnly() => RefreshIndicator(
     onRefresh: _load,
     child: ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
         if (!_canManageApiKeys)
@@ -3139,7 +3156,9 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.only(
+              bottom: MobileSpacing.buttonVertical,
+            ),
             child: OutlinedButton.icon(
               onPressed: _createTemplateOverride,
               icon: const Icon(Icons.add),
@@ -3152,7 +3171,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
       for (final template in _templates)
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(MobileSpacing.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -3161,15 +3180,15 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                   '${_text(template, ['channel']) ?? ''}',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: MobileSpacing.xxs),
                 Text(
                   '${template['isTenantOverride'] == true ? 'Tenant override' : 'Platform default'} '
                   '· locale ${_text(template, ['locale']) ?? 'en'}',
-                  style: const TextStyle(color: Color(0xFF667085)),
+                  style: const TextStyle(color: MobilePalette.mutedText),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 Wrap(
-                  spacing: 8,
+                  spacing: MobileSpacing.xs,
                   children: [
                     OutlinedButton(
                       onPressed: () => _previewTemplate(template),
@@ -3219,12 +3238,12 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
               subtitle: Text(_text(channel, ['status']) ?? 'Unknown status'),
             ),
           ),
-      const SizedBox(height: 12),
+      const SizedBox(height: MobileSpacing.sm),
       const Text(
         'Product review and inbound orders',
         style: TextStyle(fontWeight: FontWeight.w700),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_channelReviews.isEmpty)
         const _AdminEmpty(
           message: 'No sales-channel product reviews are awaiting action.',
@@ -3259,11 +3278,11 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
         : RefreshIndicator(
             onRefresh: _load,
             child: ListView(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
+                  spacing: MobileSpacing.xxsPlus,
+                  runSpacing: MobileSpacing.xxs,
                   children: [
                     if (_canManageApiKeys)
                       ChoiceChip(
@@ -3292,7 +3311,7 @@ class _IntegrationsScreenState extends State<IntegrationsScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 if (_integrationTab == 'api-keys' && _canManageApiKeys)
                   _buildApiKeysTab(),
                 if (_integrationTab == 'webhooks') ...[
@@ -3347,7 +3366,12 @@ class _IntegrationList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 8, 8),
+      padding: const EdgeInsets.fromLTRB(
+        MobileSpacing.fieldInset,
+        MobileSpacing.fieldInset,
+        MobileSpacing.xs,
+        MobileSpacing.xs,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -3357,10 +3381,10 @@ class _IntegrationList extends StatelessWidget {
           ),
           if (items.isEmpty)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
+              padding: EdgeInsets.symmetric(vertical: MobileSpacing.sm),
               child: Text(
                 'No integrations configured.',
-                style: TextStyle(color: Color(0xFF667085)),
+                style: TextStyle(color: MobilePalette.mutedText),
               ),
             ),
           for (final item in items)
@@ -3394,16 +3418,19 @@ class _AdminError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.sync_problem_outlined, color: Color(0xFFB42318)),
-          const SizedBox(height: 8),
+          const Icon(
+            Icons.sync_problem_outlined,
+            color: MobilePalette.errorText,
+          ),
+          const SizedBox(height: MobileSpacing.xs),
           const Text('This workspace could not be loaded.'),
-          const SizedBox(height: 4),
+          const SizedBox(height: MobileSpacing.xxs),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           FilledButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),
@@ -3422,13 +3449,19 @@ class _AdminEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     decoration: BoxDecoration(
-      color: const Color(0xFFF0F3F8),
-      borderRadius: BorderRadius.circular(9),
+      color: MobilePalette.neutralSurfaceMedium,
+      borderRadius: BorderRadius.circular(MobileRadius.compactPlus),
       border: Border.all(color: line),
     ),
-    child: Text(message, style: const TextStyle(color: ink, height: 1.4)),
+    child: Text(
+      message,
+      style: const TextStyle(
+        color: ink,
+        height: MobileTypography.bodyLineHeight,
+      ),
+    ),
   );
 }
 
@@ -3439,20 +3472,13 @@ class _AdminKeyValue extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 120,
-          child: Text(
-            _humanLabel(label),
-            style: const TextStyle(color: Color(0xFF667085), fontSize: 12),
-          ),
-        ),
-        Expanded(child: SelectableText(value)),
-      ],
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: _humanLabel(label),
+    value: SelectableText(value),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xxs),
+    labelStyle: const TextStyle(
+      color: MobilePalette.mutedText,
+      fontSize: MobileTypography.bodySmall,
     ),
   );
 }

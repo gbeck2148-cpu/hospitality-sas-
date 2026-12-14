@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
 import '../data/idempotency_key.dart';
+import '../ui/mobile_theme.dart';
 
 class FleetScreen extends StatefulWidget {
   const FleetScreen({super.key, required this.session});
@@ -94,9 +95,9 @@ class _FleetScreenState extends State<FleetScreen>
     final registration = TextEditingController();
     final make = TextEditingController();
     final model = TextEditingController();
-    String type = 'Car';
-    String fuel = 'Petrol';
-    String ownership = 'Owned';
+    String? type;
+    String? fuel;
+    String? ownership;
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -131,8 +132,7 @@ class _FleetScreenState extends State<FleetScreen>
                       child: Text('Motorcycle'),
                     ),
                   ],
-                  onChanged: (value) =>
-                      setDialogState(() => type = value ?? 'Car'),
+                  onChanged: (value) => setDialogState(() => type = value),
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: fuel,
@@ -146,8 +146,7 @@ class _FleetScreenState extends State<FleetScreen>
                       child: Text('Electric'),
                     ),
                   ],
-                  onChanged: (value) =>
-                      setDialogState(() => fuel = value ?? 'Petrol'),
+                  onChanged: (value) => setDialogState(() => fuel = value),
                 ),
                 DropdownButtonFormField<String>(
                   initialValue: ownership,
@@ -157,8 +156,7 @@ class _FleetScreenState extends State<FleetScreen>
                     DropdownMenuItem(value: 'Leased', child: Text('Leased')),
                     DropdownMenuItem(value: 'Rented', child: Text('Rented')),
                   ],
-                  onChanged: (value) =>
-                      setDialogState(() => ownership = value ?? 'Owned'),
+                  onChanged: (value) => setDialogState(() => ownership = value),
                 ),
               ],
             ),
@@ -169,7 +167,15 @@ class _FleetScreenState extends State<FleetScreen>
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, true),
+              onPressed:
+                  registration.text.trim().isEmpty ||
+                      make.text.trim().isEmpty ||
+                      model.text.trim().isEmpty ||
+                      type == null ||
+                      fuel == null ||
+                      ownership == null
+                  ? null
+                  : () => Navigator.pop(context, true),
               child: const Text('Add'),
             ),
           ],
@@ -185,7 +191,10 @@ class _FleetScreenState extends State<FleetScreen>
     if (result != true ||
         registrationValue.isEmpty ||
         makeValue.isEmpty ||
-        modelValue.isEmpty) {
+        modelValue.isEmpty ||
+        type == null ||
+        fuel == null ||
+        ownership == null) {
       return;
     }
     await _run(
@@ -220,7 +229,7 @@ class _FleetScreenState extends State<FleetScreen>
 
   Future<void> _createDriver() async {
     final name = TextEditingController();
-    final licenceClass = TextEditingController(text: 'B');
+    final licenceClass = TextEditingController();
     final licenceNumber = TextEditingController();
     final expiry = TextEditingController();
     final result = await showDialog<bool>(
@@ -273,11 +282,15 @@ class _FleetScreenState extends State<FleetScreen>
     licenceClass.dispose();
     licenceNumber.dispose();
     expiry.dispose();
-    if (result != true ||
-        nameValue.isEmpty ||
+    if (result != true) return;
+    if (nameValue.isEmpty ||
         licenceClassValue.isEmpty ||
         licenceNumberValue.isEmpty ||
         DateTime.tryParse(expiryValue) == null) {
+      setState(
+        () => _error =
+            'Enter the driver name, licence class, licence number and a valid expiry date.',
+      );
       return;
     }
     await _run(
@@ -339,7 +352,7 @@ class _FleetScreenState extends State<FleetScreen>
   Widget _vehiclesTab() {
     if (_vehicles.isEmpty) return const _FleetEmpty('No fleet vehicles.');
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         for (final vehicle in _vehicles) ...[
           Card(
@@ -360,7 +373,7 @@ class _FleetScreenState extends State<FleetScreen>
               trailing: Text('${vehicle['odometerKm'] ?? 0} km'),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -369,7 +382,7 @@ class _FleetScreenState extends State<FleetScreen>
   Widget _driversTab() {
     if (_drivers.isEmpty) return const _FleetEmpty('No fleet drivers.');
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         for (final driver in _drivers) ...[
           Card(
@@ -390,7 +403,7 @@ class _FleetScreenState extends State<FleetScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -411,14 +424,18 @@ class _FleetError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
         ],
       ),

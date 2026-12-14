@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'data/hospitality_api.dart';
+import 'data/mobile_storage.dart';
 
-final HospitalityApi hospitalityApi = HospitalityApi();
+final MobileStorage mobileStorage = MobileStorage();
+final HospitalityApi hospitalityApi = HospitalityApi(storage: mobileStorage);
 final ValueNotifier<ThemeMode> mobileThemeMode = ValueNotifier(
   ThemeMode.system,
 );
 final ValueNotifier<String?> mobileThemePreferenceError = ValueNotifier(null);
-const FlutterSecureStorage _themeStorage = FlutterSecureStorage();
+final MobileStorage _themeStorage = mobileStorage;
 
 Future<void> loadMobileThemePreference() async {
   try {

@@ -5,6 +5,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key, required this.session, this.venueId});
@@ -37,11 +39,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
   late String _to;
   String _reportKey = 'sales';
   String _reportName = '';
-  int _slaMinutes = 15;
-  int _ltvTop = 20;
+  int? _slaMinutes;
+  int? _ltvTop;
   dynamic _report;
   List<Map<String, dynamic>> _savedReports = [];
-  String _exportFormat = 'csv';
+  String? _exportFormat;
   bool _loading = true;
   bool _saving = false;
   bool _exporting = false;
@@ -86,6 +88,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   Future<void> _runReport({bool showLoading = true}) async {
     final option = _selectedOption;
+    if ((option.$1 == 'kitchen' &&
+            (_slaMinutes == null || _slaMinutes! <= 0)) ||
+        (option.$1 == 'ltv' && (_ltvTop == null || _ltvTop! <= 0))) {
+      setState(
+        () => _error = option.$1 == 'kitchen'
+            ? 'Enter a positive SLA duration in minutes.'
+            : 'Enter a positive number of top customers.',
+      );
+      return;
+    }
     if (option.$4 && widget.venueId == null) {
       setState(() {
         _error = 'Select a venue to load this report.';
@@ -140,6 +152,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Future<void> _saveReport() async {
     if (_saving || _reportName.trim().isEmpty) return;
     final option = _selectedOption;
+    if ((option.$1 == 'kitchen' &&
+            (_slaMinutes == null || _slaMinutes! <= 0)) ||
+        (option.$1 == 'ltv' && (_ltvTop == null || _ltvTop! <= 0))) {
+      setState(
+        () => _error = option.$1 == 'kitchen'
+            ? 'Enter a positive SLA duration in minutes.'
+            : 'Enter a positive number of top customers.',
+      );
+      return;
+    }
     if (option.$4 && widget.venueId == null) {
       setState(
         () => _error = 'Select a venue before saving this property report.',
@@ -289,6 +311,21 @@ class _ReportsScreenState extends State<ReportsScreen> {
   Future<void> _exportReport() async {
     final option = _selectedOption;
     if (_exporting) return;
+    final exportFormat = _exportFormat;
+    if (exportFormat == null) {
+      setState(() => _error = 'Choose an export format.');
+      return;
+    }
+    if ((option.$1 == 'kitchen' &&
+            (_slaMinutes == null || _slaMinutes! <= 0)) ||
+        (option.$1 == 'ltv' && (_ltvTop == null || _ltvTop! <= 0))) {
+      setState(
+        () => _error = option.$1 == 'kitchen'
+            ? 'Enter a positive SLA duration in minutes.'
+            : 'Enter a positive number of top customers.',
+      );
+      return;
+    }
     if (option.$4 && widget.venueId == null) {
       setState(
         () => _error = 'Select a venue before exporting this property report.',
@@ -301,7 +338,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       _notice = null;
     });
     try {
-      final query = <String, String>{'format': _exportFormat};
+      final query = <String, String>{'format': exportFormat};
       if (option.$4 && widget.venueId != null) {
         query['venueId'] = widget.venueId!;
       }
@@ -320,7 +357,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         tenant: widget.session.tenant,
         query: query,
       );
-      final mime = switch (_exportFormat) {
+      final mime = switch (exportFormat) {
         'pdf' => 'application/pdf',
         'xlsx' =>
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -328,7 +365,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       };
       final file = XFile.fromData(
         bytes,
-        name: '${option.$3}.$_exportFormat',
+        name: '${option.$3}.$exportFormat',
         mimeType: mime,
       );
       await SharePlus.instance.share(
@@ -348,8 +385,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: current,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (selected == null) return;
     setState(() {
@@ -377,19 +414,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
       onRefresh: _runReport,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(MobileSpacing.fieldInset),
         children: [
           if (widget.venueId != null)
             Text(
               'Selected property · ${widget.venueId}',
-              style: const TextStyle(color: Color(0xFF667085)),
+              style: const TextStyle(color: MobilePalette.mutedText),
             )
           else
             const Text(
               'Property reports require a selected venue.',
-              style: TextStyle(color: Color(0xFF9A6700)),
+              style: TextStyle(color: MobilePalette.warningText),
             ),
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           DropdownButtonFormField<String>(
             initialValue: _reportKey,
             decoration: const InputDecoration(labelText: 'Report'),
@@ -403,7 +440,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               _runReport();
             },
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           if (_selectedOption.$1 != 'customers' &&
               _selectedOption.$1 != 'ltv' &&
               _selectedOption.$1 != 'stock' &&
@@ -416,7 +453,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                     child: Text('From · $_from'),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: MobileSpacing.xs),
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _loading ? null : () => _selectDate(from: false),
@@ -427,31 +464,31 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
           if (_selectedOption.$1 == 'kitchen')
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: MobileSpacing.xs),
               child: TextFormField(
-                initialValue: '$_slaMinutes',
+                initialValue: _slaMinutes?.toString() ?? '',
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'SLA minutes'),
-                onChanged: (value) => _slaMinutes = int.tryParse(value) ?? 15,
+                onChanged: (value) => _slaMinutes = int.tryParse(value),
               ),
             ),
           if (_selectedOption.$1 == 'ltv')
             Padding(
-              padding: const EdgeInsets.only(top: 8),
+              padding: const EdgeInsets.only(top: MobileSpacing.xs),
               child: TextFormField(
-                initialValue: '$_ltvTop',
+                initialValue: _ltvTop?.toString() ?? '',
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'Top customers'),
-                onChanged: (value) => _ltvTop = int.tryParse(value) ?? 20,
+                onChanged: (value) => _ltvTop = int.tryParse(value),
               ),
             ),
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           FilledButton.icon(
             onPressed: _loading ? null : _runReport,
             icon: const Icon(Icons.play_arrow_outlined),
             label: const Text('Run report'),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Row(
             children: [
               Expanded(
@@ -472,15 +509,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         },
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: MobileSpacing.xs),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _loading || _exporting ? null : _exportReport,
+                  onPressed: _loading || _exporting || _exportFormat == null
+                      ? null
+                      : _exportReport,
                   icon: _exporting
                       ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          width: MobileSpacing.sectionTop,
+                          height: MobileSpacing.sectionTop,
+                          child: CircularProgressIndicator(
+                            strokeWidth: MobileLayout.progressStrokeWidth,
+                          ),
                         )
                       : const Icon(Icons.share_outlined),
                   label: Text(_exporting ? 'Preparing…' : 'Export'),
@@ -490,26 +531,26 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
           if (_error != null) _ReportBanner(message: _error!, error: true),
           if (_notice != null) _ReportBanner(message: _notice!, error: false),
-          const SizedBox(height: 14),
+          const SizedBox(height: MobileSpacing.fieldInset),
           TextField(
             key: ValueKey('saved-report-name-$_reportName'),
             decoration: const InputDecoration(labelText: 'Saved report name'),
             onChanged: (value) => _reportName = value,
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           OutlinedButton.icon(
             onPressed: _saving ? null : _saveReport,
             icon: const Icon(Icons.save_outlined),
             label: const Text('Save current report'),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: MobileSpacing.fieldInset),
           Text(
             'Saved reports',
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           if (_savedReports.isEmpty)
             const _ReportEmpty(
               title: 'No saved reports',
@@ -529,19 +570,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
             ],
-          const SizedBox(height: 14),
+          const SizedBox(height: MobileSpacing.fieldInset),
           Text(
             _selectedOption.$2,
             style: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           if (_loading)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
+              padding: EdgeInsets.symmetric(vertical: MobileSpacing.xl),
               child: Center(child: CircularProgressIndicator()),
             )
           else
@@ -573,7 +614,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         children: [
           for (final row in rows) ...[
             Card(child: _ObjectDetails(record: row)),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
           ],
         ],
       );
@@ -589,9 +630,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
         children: [
           Card(child: _ObjectDetails(record: record, excludeLists: true)),
           for (final key in nested) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
             Text(key, style: const TextStyle(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
+            const SizedBox(height: MobileSpacing.xxsPlus),
             _NestedList(value: record[key]),
           ],
         ],
@@ -599,7 +640,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     }
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(MobileSpacing.fieldInset),
         child: Text('$_report'),
       ),
     );
@@ -614,31 +655,17 @@ class _ObjectDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final entry in record.entries)
           if ((!excludeLists || entry.value is! List) && entry.value is! Map)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 120,
-                    child: Text(
-                      _label(entry.key),
-                      style: const TextStyle(color: Color(0xFF667085)),
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      entry.value?.toString() ?? '—',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
+            MobileSummaryRow(
+              label: _label(entry.key),
+              value: Text(
+                entry.value?.toString() ?? '—',
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
       ],
@@ -668,7 +695,7 @@ class _NestedList extends StatelessWidget {
       children: [
         for (final row in rows) ...[
           Card(child: _ObjectDetails(record: row)),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
       ],
     );
@@ -684,19 +711,21 @@ class _ReportBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: const EdgeInsets.only(top: 10),
-    padding: const EdgeInsets.all(12),
+    margin: const EdgeInsets.only(top: MobileSpacing.buttonVertical),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -710,17 +739,17 @@ class _ReportEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 24),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xl),
     child: Column(
       children: [
-        const Icon(Icons.analytics_outlined, color: Color(0xFF667085)),
-        const SizedBox(height: 8),
+        const Icon(Icons.analytics_outlined, color: MobilePalette.mutedText),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),

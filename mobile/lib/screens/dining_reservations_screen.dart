@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../data/mobile_image_upload.dart';
+import '../ui/network_photo.dart';
+import '../ui/mobile_theme.dart';
 
 class DiningReservationsScreen extends StatefulWidget {
   const DiningReservationsScreen({
@@ -62,7 +65,7 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
           !venues.any((venue) => _string(venue, 'id') == venueId)) {
         venueId = null;
       }
-      venueId ??= venues.isEmpty ? null : _string(venues.first, 'id');
+      venueId ??= venues.length == 1 ? _string(venues.single, 'id') : null;
       if (venueId == null) {
         setState(() {
           _venues = venues;
@@ -150,8 +153,10 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
   Future<void> _createTable() async {
     if (_venueId == null) return;
     final labelController = TextEditingController();
-    final capacityController = TextEditingController(text: '4');
+    final capacityController = TextEditingController();
     String? sectionId;
+    MobileImageUpload? selectedImage;
+    String? imageError;
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -164,13 +169,13 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
                 controller: labelController,
                 decoration: const InputDecoration(labelText: 'Table label'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextField(
                 controller: capacityController,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: 'Seat capacity'),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               DropdownButtonFormField<String>(
                 initialValue: sectionId,
                 decoration: const InputDecoration(labelText: 'Section'),
@@ -188,6 +193,43 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
                 ],
                 onChanged: (value) => setDialogState(() => sectionId = value),
               ),
+              const SizedBox(height: MobileSpacing.sm),
+              if (selectedImage case final image?)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(MobileRadius.control),
+                  child: Image.memory(
+                    image.bytes,
+                    width: MobileLayout.thumbnailWidth,
+                    height: MobileLayout.thumbnailHeight,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  try {
+                    final image = await MobileImageUpload.pickFromGallery();
+                    if (image != null && context.mounted) {
+                      setDialogState(() {
+                        selectedImage = image;
+                        imageError = null;
+                      });
+                    }
+                  } catch (error) {
+                    if (context.mounted) {
+                      setDialogState(() => imageError = error.toString());
+                    }
+                  }
+                },
+                icon: const Icon(Icons.add_photo_alternate_outlined),
+                label: Text(
+                  selectedImage == null ? 'Add table photo' : 'Change photo',
+                ),
+              ),
+              if (imageError != null)
+                Text(
+                  imageError!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
             ],
           ),
           actions: [
@@ -211,22 +253,45 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
       return;
     }
     final label = labelController.text.trim();
-    final capacity = int.tryParse(capacityController.text.trim()) ?? 4;
+    final capacity = int.tryParse(capacityController.text.trim());
     labelController.dispose();
     capacityController.dispose();
+    if (capacity == null || capacity < 1) {
+      setState(() => _error = 'Enter a positive whole-number seat capacity.');
+      return;
+    }
     await _runAction(
-      () => hospitalityApi.postJson(
-        'dining-tables',
-        principal: ApiPrincipal.tenant,
-        tenant: widget.session.tenant,
-        body: {
-          'venueId': _venueId,
-          'label': label,
-          'seatCapacity': capacity,
-          'sectionId': sectionId,
-        },
-      ),
-      'Dining table created.',
+      () async {
+        final response = await hospitalityApi.postJson(
+          'dining-tables',
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+          body: {
+            'venueId': _venueId,
+            'label': label,
+            'seatCapacity': capacity,
+            'sectionId': sectionId,
+          },
+        );
+        if (selectedImage != null) {
+          final id = response is Map
+              ? _string(Map<String, dynamic>.from(response), 'id')
+              : null;
+          if (id == null) {
+            throw const ApiFailure(
+              'The table was created, but its ID was not returned for the photo.',
+            );
+          }
+          await selectedImage!.upload(
+            hospitalityApi,
+            tenant: widget.session.tenant,
+            path: 'dining-tables/$id/photos',
+          );
+        }
+      },
+      selectedImage == null
+          ? 'Dining table created.'
+          : 'Dining table created with photo.',
     );
   }
 
@@ -247,11 +312,36 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
     );
   }
 
+  Future<void> _uploadTablePhoto(Map<String, dynamic> table) async {
+    final id = _string(table, 'id');
+    if (id == null || _saving) return;
+    try {
+      final image = await MobileImageUpload.pickFromGallery();
+      if (image == null || !mounted) return;
+      await _runAction(() async {
+        final response = await image.upload(
+          hospitalityApi,
+          tenant: widget.session.tenant,
+          path: 'dining-tables/$id/photos',
+        );
+        if (response is! Map ||
+            response['photoUrl'] is! String ||
+            (response['photoUrl'] as String).trim().isEmpty) {
+          throw const ApiFailure('The table photo upload response is invalid.');
+        }
+      }, 'Table photo uploaded.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = 'Could not upload table photo: $error');
+      }
+    }
+  }
+
   Future<void> _createReservation() async {
     if (_venueId == null) return;
     final nameController = TextEditingController();
     final phoneController = TextEditingController();
-    final partyController = TextEditingController(text: '2');
+    final partyController = TextEditingController();
     var reservationTime = DateTime.now()
         .add(const Duration(hours: 1))
         .toIso8601String();
@@ -268,7 +358,7 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
                   controller: nameController,
                   decoration: const InputDecoration(labelText: 'Customer name'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: phoneController,
                   keyboardType: TextInputType.phone,
@@ -276,21 +366,21 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
                     labelText: 'Customer phone',
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: partyController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'Party size'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 OutlinedButton.icon(
                   onPressed: () async {
                     final date = await showDatePicker(
                       context: context,
                       initialDate:
                           DateTime.tryParse(reservationTime) ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
+                      firstDate: MobileDateBounds.earliest(),
+                      lastDate: MobileDateBounds.latest(),
                     );
                     if (date == null) return;
                     setDialogState(() {
@@ -334,10 +424,14 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
     }
     final name = nameController.text.trim();
     final phone = phoneController.text.trim();
-    final partySize = int.tryParse(partyController.text.trim()) ?? 0;
+    final partySize = int.tryParse(partyController.text.trim());
     nameController.dispose();
     phoneController.dispose();
     partyController.dispose();
+    if (name.isEmpty || partySize == null || partySize < 1) {
+      setState(() => _error = 'Enter a customer name and positive party size.');
+      return;
+    }
     await _runAction(
       () => hospitalityApi.postJson(
         'reservations',
@@ -454,7 +548,12 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                  padding: const EdgeInsets.fromLTRB(
+                    MobileSpacing.fieldInset,
+                    MobileSpacing.sm,
+                    MobileSpacing.fieldInset,
+                    0,
+                  ),
                   child: DropdownButtonFormField<String>(
                     initialValue: _venueId,
                     decoration: const InputDecoration(labelText: 'Property'),
@@ -474,7 +573,12 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
                 ),
                 if (_notice != null)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                    padding: const EdgeInsets.fromLTRB(
+                      MobileSpacing.fieldInset,
+                      MobileSpacing.xs,
+                      MobileSpacing.fieldInset,
+                      0,
+                    ),
                     child: _DiningBanner(message: _notice!, error: false),
                   ),
                 Expanded(
@@ -490,7 +594,7 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
 
   Widget _buildTables() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_tables.isEmpty)
         const _DiningEmpty(
@@ -501,9 +605,10 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
         for (final table in _tables) ...[
           Card(
             child: ListTile(
-              leading: const Icon(
-                Icons.table_restaurant_outlined,
-                color: indigo,
+              leading: NetworkPhoto(
+                url: _string(table, 'photoUrl'),
+                size: MobileLayout.compactThumbnailSize,
+                placeholderIcon: Icons.table_restaurant_outlined,
               ),
               title: Text(
                 _string(table, 'label') ?? 'Table',
@@ -517,23 +622,34 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
                 '${_string(table, 'status') ?? 'Unknown'}',
               ),
               trailing: PopupMenuButton<String>(
-                onSelected: (status) => _changeTableStatus(table, status),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'Available', child: Text('Clear')),
-                  PopupMenuItem(value: 'Occupied', child: Text('Seat')),
-                  PopupMenuItem(value: 'Reserved', child: Text('Reserve')),
+                tooltip: 'Table actions',
+                onSelected: (action) {
+                  if (action == 'photo') _uploadTablePhoto(table);
+                  if (action != 'photo') _changeTableStatus(table, action);
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'photo',
+                    child: Text('Upload or change photo'),
+                  ),
+                  const PopupMenuItem(value: 'Available', child: Text('Clear')),
+                  const PopupMenuItem(value: 'Occupied', child: Text('Seat')),
+                  const PopupMenuItem(
+                    value: 'Reserved',
+                    child: Text('Reserve'),
+                  ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildReservations() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_reservations.isEmpty)
         const _DiningEmpty(
@@ -555,14 +671,19 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
                 '${reservation['partySize'] ?? 0} guests · '
                 '${_string(reservation, 'status') ?? 'Unknown'}',
               ),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              childrenPadding: const EdgeInsets.fromLTRB(
+                MobileSpacing.md,
+                0,
+                MobileSpacing.md,
+                MobileSpacing.fieldInset,
+              ),
               children: [
                 Text(
                   'Time: ${_string(reservation, 'reservationTime') ?? 'Unavailable'}',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 Wrap(
-                  spacing: 8,
+                  spacing: MobileSpacing.xs,
                   children: [
                     if (_string(reservation, 'status') == 'Requested')
                       OutlinedButton(
@@ -598,7 +719,7 @@ class _DiningReservationsScreenState extends State<DiningReservationsScreen>
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -613,18 +734,20 @@ class _DiningBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -638,17 +761,21 @@ class _DiningEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.table_restaurant_outlined, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.table_restaurant_outlined,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -664,14 +791,18 @@ class _DiningError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

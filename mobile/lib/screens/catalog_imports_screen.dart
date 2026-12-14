@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_context.dart';
 import '../data/catalog_csv.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
 
 class CatalogImportsScreen extends StatefulWidget {
   const CatalogImportsScreen({
@@ -20,7 +21,7 @@ class CatalogImportsScreen extends StatefulWidget {
 
 class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
   final _csv = TextEditingController();
-  _CatalogImportType _type = _catalogImportTypes.first;
+  _CatalogImportType? _type;
   Map<String, dynamic>? _preview;
   String? _message;
   bool _isError = false;
@@ -33,7 +34,12 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
   }
 
   Future<void> _createPreview() async {
-    if (_type.requiresVenue && widget.venueId == null) {
+    final type = _type;
+    if (type == null) {
+      _setMessage('Select an import type.', error: true);
+      return;
+    }
+    if (type.requiresVenue && widget.venueId == null) {
       _setMessage(
         'Select a venue before importing this catalog type.',
         error: true,
@@ -60,9 +66,9 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
         principal: ApiPrincipal.tenant,
         tenant: widget.session.tenant,
         body: {
-          'importType': _type.value,
+          'importType': type.value,
           'fileName': 'mobile-import.csv',
-          'venueId': _type.requiresVenue ? widget.venueId : null,
+          'venueId': type.requiresVenue ? widget.venueId : null,
           'rows': rows,
         },
       );
@@ -91,13 +97,18 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
 
   Future<void> _applyImport() async {
     final preview = _preview;
-    if (preview == null || (_intValue(preview['errorRows']) ?? 1) > 0) return;
+    final type = _type;
+    if (preview == null ||
+        type == null ||
+        (_intValue(preview['errorRows']) ?? 1) > 0) {
+      return;
+    }
     final totalRows = _intValue(preview['totalRows']) ?? 0;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Apply catalog import?'),
-        content: Text('Apply $totalRows ${_type.label.toLowerCase()} rows?'),
+        content: Text('Apply $totalRows ${type.label.toLowerCase()} rows?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -154,13 +165,16 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Catalog imports')),
     body: ListView(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(MobileSpacing.sectionTop),
       children: [
         const Text(
           'Paste CSV data, validate it with the tenant API, then apply only after reviewing the preview.',
-          style: TextStyle(color: Color(0xFF58657A), height: 1.45),
+          style: TextStyle(
+            color: MobilePalette.alternateNeutralText,
+            height: MobileTypography.readableLineHeight,
+          ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: MobileSpacing.md),
         DropdownButtonFormField<_CatalogImportType>(
           initialValue: _type,
           isExpanded: true,
@@ -177,14 +191,14 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
                   _resetPreview();
                 },
         ),
-        if (_type.requiresVenue) ...[
-          const SizedBox(height: 10),
+        if (_type?.requiresVenue == true) ...[
+          const SizedBox(height: MobileSpacing.buttonVertical),
           InputDecorator(
             decoration: const InputDecoration(labelText: 'Selected venue'),
             child: Text(widget.venueId ?? 'No venue selected'),
           ),
         ],
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         TextField(
           controller: _csv,
           minLines: 8,
@@ -192,21 +206,23 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
           onChanged: (_) => _resetPreview(),
           decoration: InputDecoration(
             labelText: 'CSV content',
-            hintText: _type.headers.join(','),
+            hintText: _type?.headers.join(','),
             helperText: 'Up to 500 data rows and 10 MB.',
             alignLabelWithHint: true,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(MobileRadius.control),
+            ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         FilledButton.icon(
-          onPressed: _busy ? null : _createPreview,
+          onPressed: _busy || _type == null ? null : _createPreview,
           icon: _busy
               ? const SizedBox(
-                  width: 18,
-                  height: 18,
+                  width: MobileSpacing.sectionTop,
+                  height: MobileSpacing.sectionTop,
                   child: CircularProgressIndicator(
-                    strokeWidth: 2,
+                    strokeWidth: MobileLayout.progressStrokeWidth,
                     color: Colors.white,
                   ),
                 )
@@ -214,16 +230,16 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
           label: Text(_busy ? 'Validating…' : 'Validate and preview'),
         ),
         if (_message != null) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           _ImportMessage(message: _message!, isError: _isError),
         ],
         if (_preview != null) ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: MobileSpacing.sectionTop),
           _previewSummary(_preview!),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           for (final row in (_preview!['rows'] as List))
             if (row is Map) _previewRow(Map<String, dynamic>.from(row)),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           FilledButton.icon(
             onPressed: _busy || (_intValue(_preview!['errorRows']) ?? 1) > 0
                 ? null
@@ -242,7 +258,7 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
     final total = _intValue(preview['totalRows']) ?? 0;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(MobileSpacing.fieldInset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -253,7 +269,7 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: MobileSpacing.dense),
             Text('$valid valid · $errors need review · $total total'),
           ],
         ),
@@ -271,9 +287,9 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
         ? (row['errors'] as List).map((error) => error.toString()).toList()
         : const <String>[];
     return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: MobileSpacing.xs),
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(MobileSpacing.sm),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -289,12 +305,18 @@ class _CatalogImportsScreenState extends State<CatalogImportsScreen> {
                 '${field.key}: ${field.value ?? '—'}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFF58657A), fontSize: 12),
+                style: const TextStyle(
+                  color: MobilePalette.alternateNeutralText,
+                  fontSize: MobileTypography.bodySmall,
+                ),
               ),
             for (final error in errors)
               Text(
                 error,
-                style: const TextStyle(color: Color(0xFFB42318), fontSize: 12),
+                style: const TextStyle(
+                  color: MobilePalette.errorText,
+                  fontSize: MobileTypography.bodySmall,
+                ),
               ),
           ],
         ),
@@ -379,15 +401,17 @@ class _ImportMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: isError ? const Color(0xFFFFF1F0) : const Color(0xFFE6F4F1),
-      borderRadius: BorderRadius.circular(9),
+      color: isError
+          ? MobilePalette.errorSurface
+          : MobilePalette.successSurfaceTint,
+      borderRadius: BorderRadius.circular(MobileRadius.compactPlus),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: isError ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: isError ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );

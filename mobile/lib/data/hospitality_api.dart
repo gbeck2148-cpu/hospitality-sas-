@@ -1,12 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
-enum ApiPrincipal { tenant, customer }
+import 'mobile_storage.dart';
+
+enum ApiPrincipal { tenant, customer, rider }
 
 class ApiFailure implements Exception {
   const ApiFailure(this.message, {this.statusCode});
@@ -19,24 +19,71 @@ class ApiFailure implements Exception {
 }
 
 class HospitalityApi {
-  HospitalityApi({http.Client? client, FlutterSecureStorage? storage})
+  HospitalityApi({http.Client? client, MobileStorage? storage})
     : _client = client ?? http.Client(),
-      _storage = storage ?? const FlutterSecureStorage();
+      _storage = storage ?? MobileStorage();
 
   final http.Client _client;
-  final FlutterSecureStorage _storage;
+  final MobileStorage _storage;
   final Map<String, Future<bool>> _refreshing = {};
 
+  static const _apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://intimr.up.railway.app/api/v1',
+  );
+
   static String get defaultBaseUrl {
-    const configured = String.fromEnvironment('API_BASE_URL');
-    if (configured.isNotEmpty) return configured;
-    if (!kIsWeb && Platform.isAndroid) {
-      return 'http://10.0.2.2:5001/api/v1';
+    final configured = _apiBaseUrl.trim();
+    final uri = Uri.tryParse(configured);
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      throw const ApiFailure(
+        'API_BASE_URL must be an absolute HTTP or HTTPS URL without credentials or query values.',
+      );
     }
-    return 'http://localhost:5001/api/v1';
+    return configured.replaceFirst(RegExp(r'/+$'), '');
   }
 
-  String get _root => defaultBaseUrl.replaceFirst(RegExp(r'/+$'), '');
+  String get _root => defaultBaseUrl;
+
+  Uri get _healthUri {
+    final apiUri = Uri.parse(_root);
+    final rootPath = apiUri.path.replaceFirst(
+      RegExp(r'/api/v1/?$', caseSensitive: false),
+      '',
+    );
+    return apiUri.replace(
+      path: '${rootPath.isEmpty ? '' : rootPath}/health',
+      query: null,
+      fragment: null,
+    );
+  }
+
+  Future<void> checkHealth({
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final response = await _client
+        .get(_healthUri, headers: const {'Accept': 'application/json'})
+        .timeout(timeout);
+    final payload = _decode(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiFailure(
+        _errorMessage(payload, response.reasonPhrase, response.statusCode),
+        statusCode: response.statusCode,
+      );
+    }
+    if (payload is! Map ||
+        payload['status'] != 'ok' ||
+        payload['database'] != 'reachable') {
+      throw const ApiFailure(
+        'The backend health check returned an unexpected response.',
+      );
+    }
+  }
 
   String _tokenKey(ApiPrincipal principal, String tenant) =>
       'access_${principal.name}_${tenant.toLowerCase()}';
@@ -50,11 +97,8 @@ class HospitalityApi {
   Future<String?> savedTenant(ApiPrincipal principal) =>
       _storage.read(key: 'last_${principal.name}_tenant');
 
-  Future<void> saveTenant(ApiPrincipal principal, String tenant) =>
-      _storage.write(
-        key: 'last_${principal.name}_tenant',
-        value: tenant.trim().toLowerCase(),
-      );
+  Future<void> saveTenant(ApiPrincipal principal, String tenant) => _storage
+      .write(key: 'last_${principal.name}_tenant', value: tenant.trim());
 
   Future<void> clearSavedTenant(ApiPrincipal principal) =>
       _storage.delete(key: 'last_${principal.name}_tenant');
@@ -90,7 +134,16 @@ class HospitalityApi {
     required ApiPrincipal principal,
     required String tenant,
     Map<String, String> query = const {},
-  }) => _request(path, principal: principal, tenant: tenant, query: query);
+    Map<String, String> extraHeaders = const {},
+    bool authenticated = true,
+  }) => _request(
+    path,
+    principal: principal,
+    tenant: tenant,
+    query: query,
+    extraHeaders: extraHeaders,
+    authenticated: authenticated,
+  );
 
   Future<Uint8List> getBytes(
     String path, {
@@ -111,6 +164,7 @@ class HospitalityApi {
     required ApiPrincipal principal,
     required String tenant,
     Map<String, String> query = const {},
+    Map<String, String> extraHeaders = const {},
     required Map<String, dynamic> body,
     bool authenticated = true,
   }) => _request(
@@ -120,6 +174,7 @@ class HospitalityApi {
     tenant: tenant,
     query: query,
     body: body,
+    extraHeaders: extraHeaders,
     authenticated: authenticated,
   );
 
@@ -149,6 +204,7 @@ class HospitalityApi {
     required String tenant,
     required List<Map<String, dynamic>> body,
     Map<String, String> query = const {},
+    Map<String, String> extraHeaders = const {},
     bool authenticated = true,
   }) => _request(
     path,
@@ -157,6 +213,7 @@ class HospitalityApi {
     tenant: tenant,
     query: query,
     body: body,
+    extraHeaders: extraHeaders,
     authenticated: authenticated,
   );
 
@@ -165,12 +222,18 @@ class HospitalityApi {
     required ApiPrincipal principal,
     required String tenant,
     required Map<String, dynamic> body,
+    Map<String, String> query = const {},
+    Map<String, String> extraHeaders = const {},
+    bool authenticated = true,
   }) => _request(
     path,
     method: 'PUT',
     principal: principal,
     tenant: tenant,
+    query: query,
     body: body,
+    extraHeaders: extraHeaders,
+    authenticated: authenticated,
   );
 
   Future<dynamic> patchJson(
@@ -179,12 +242,14 @@ class HospitalityApi {
     required String tenant,
     required Map<String, dynamic> body,
     bool authenticated = true,
+    Map<String, String> extraHeaders = const {},
   }) => _request(
     path,
     method: 'PATCH',
     principal: principal,
     tenant: tenant,
     body: body,
+    extraHeaders: extraHeaders,
     authenticated: authenticated,
   );
 
@@ -194,12 +259,14 @@ class HospitalityApi {
     required String tenant,
     required List<Map<String, dynamic>> body,
     bool authenticated = true,
+    Map<String, String> extraHeaders = const {},
   }) => _request(
     path,
     method: 'PUT',
     principal: principal,
     tenant: tenant,
     body: body,
+    extraHeaders: extraHeaders,
     authenticated: authenticated,
   );
 
@@ -208,12 +275,14 @@ class HospitalityApi {
     required ApiPrincipal principal,
     required String tenant,
     Map<String, String> query = const {},
+    Map<String, String> extraHeaders = const {},
   }) => _request(
     path,
     method: 'DELETE',
     principal: principal,
     tenant: tenant,
     query: query,
+    extraHeaders: extraHeaders,
   );
 
   Future<List<Map<String, dynamic>>> getRows(
@@ -221,12 +290,14 @@ class HospitalityApi {
     required ApiPrincipal principal,
     required String tenant,
     Map<String, String> query = const {},
+    Map<String, String> extraHeaders = const {},
   }) async {
     final payload = await getJson(
       path,
       principal: principal,
       tenant: tenant,
       query: query,
+      extraHeaders: extraHeaders,
     );
     if (payload is List) {
       return payload.whereType<Map>().map(_stringMap).toList();
@@ -247,6 +318,7 @@ class HospitalityApi {
     required ApiPrincipal principal,
     required String tenant,
     Map<String, String> query = const {},
+    Map<String, String> extraHeaders = const {},
     Object? body,
     bool authenticated = true,
     bool retry = true,
@@ -257,7 +329,7 @@ class HospitalityApi {
       if (body != null) 'Content-Type': 'application/json',
       if (principal == ApiPrincipal.tenant && tenant.isNotEmpty)
         'X-Tenant-ID': tenant,
-    };
+    }..addAll(extraHeaders);
     if (authenticated) {
       final token = await accessToken(principal, tenant);
       if (token != null) headers['Authorization'] = 'Bearer $token';
@@ -277,6 +349,7 @@ class HospitalityApi {
           principal: principal,
           tenant: tenant,
           query: query,
+          extraHeaders: extraHeaders,
           body: body,
           authenticated: authenticated,
           retry: false,
@@ -448,6 +521,7 @@ class HospitalityApi {
   }
 
   Future<bool> _performRefresh(ApiPrincipal principal, String tenant) async {
+    if (principal == ApiPrincipal.rider) return false;
     final refreshToken = await _storage.read(
       key: _refreshKey(principal, tenant),
     );
@@ -491,6 +565,15 @@ class HospitalityApi {
       }
     }
     if (payload is String && payload.trim().isNotEmpty) return payload;
+    if (statusCode == 404) {
+      return 'This feature is not available for the selected tenant or current plan.';
+    }
+    if (statusCode == 403) {
+      return 'You do not have permission to use this feature.';
+    }
+    if (statusCode == 409) {
+      return 'The request conflicts with the current record or workflow state.';
+    }
     return reason?.isNotEmpty == true
         ? reason!
         : 'Request failed (HTTP $statusCode).';

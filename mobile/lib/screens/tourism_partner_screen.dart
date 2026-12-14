@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
 import '../data/idempotency_key.dart';
+import '../ui/mobile_theme.dart';
 
 class TourismPartnerScreen extends StatefulWidget {
   const TourismPartnerScreen({super.key, required this.session});
@@ -95,8 +96,8 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
       setState(() => _error = 'No open departures are currently available.');
       return;
     }
-    String? departureId = _string(_availability.first, 'departureId');
-    final travelersController = TextEditingController(text: '1');
+    String? departureId;
+    final travelersController = TextEditingController();
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -123,7 +124,7 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
                 ],
                 onChanged: (value) => setDialogState(() => departureId = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               TextField(
                 controller: travelersController,
                 keyboardType: TextInputType.number,
@@ -150,9 +151,14 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
       travelersController.dispose();
       return;
     }
-    final travelerCount = int.tryParse(travelersController.text.trim()) ?? 0;
+    if (departureId == null) {
+      travelersController.dispose();
+      setState(() => _error = 'Choose an open departure.');
+      return;
+    }
+    final travelerCount = int.tryParse(travelersController.text.trim());
     travelersController.dispose();
-    if (travelerCount <= 0) {
+    if (travelerCount == null || travelerCount <= 0) {
       setState(() => _error = 'Enter a positive traveler count.');
       return;
     }
@@ -213,26 +219,26 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               for (var index = 0; index < travelerCount; index++) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 Text(
                   'Traveler ${index + 1}',
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: MobileSpacing.xxsPlus),
                 TextField(
                   controller: firstNameControllers[index],
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(labelText: 'First name'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: lastNameControllers[index],
                   textCapitalization: TextCapitalization.words,
                   decoration: const InputDecoration(labelText: 'Last name'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: passportControllers[index],
                   decoration: const InputDecoration(
@@ -355,7 +361,7 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
 
   Widget _buildAvailability() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_availability.isEmpty)
         const _PartnerEmpty(
@@ -366,7 +372,7 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
         for (final departure in _availability) ...[
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(MobileSpacing.sm),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -379,13 +385,13 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: MobileSpacing.xxs),
                   Text(
                     '${_string(departure, 'destinationName') ?? ''} · '
                     '${_string(departure, 'startsOn') ?? ''} to '
                     '${_string(departure, 'endsOn') ?? ''}',
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: MobileSpacing.xxsPlus),
                   Text(
                     '${departure['remainingCapacity'] ?? 0} places remaining',
                   ),
@@ -398,14 +404,14 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildBookings() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_bookings.isEmpty)
         const _PartnerEmpty(
@@ -434,7 +440,7 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
                     '${_string(booking, 'currencyCode') ?? ''} '
                     '${booking['balance'] ?? 0}',
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: MobileSpacing.xxs),
                   IconButton(
                     tooltip: 'Upload travelers',
                     onPressed: _saving ? null : () => _uploadTravelers(booking),
@@ -444,14 +450,14 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildVouchers() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_vouchers.isEmpty)
         const _PartnerEmpty(
@@ -476,21 +482,21 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
               trailing: Text(_string(voucher, 'status') ?? 'Unknown'),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildStatements() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_invoices.isNotEmpty) ...[
         const Text(
           'Invoices',
           style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         for (final invoice in _invoices) ...[
           Card(
             child: ListTile(
@@ -501,15 +507,15 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
       ],
       const Text(
         'Commission statements',
         style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
       ),
-      const SizedBox(height: 8),
+      const SizedBox(height: MobileSpacing.xs),
       if (_statements.isEmpty)
         const _PartnerEmpty(
           title: 'No commission statements',
@@ -529,7 +535,7 @@ class _TourismPartnerScreenState extends State<TourismPartnerScreen>
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -543,17 +549,21 @@ class _PartnerEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.handshake_outlined, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.handshake_outlined,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -569,14 +579,18 @@ class _PartnerError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

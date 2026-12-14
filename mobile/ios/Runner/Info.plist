@@ -53,7 +53,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Your location is used to verify clock-ins at your venue.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose a photo to use as your profile picture.</string>
+	<string>Choose a photo for a profile, menu item, room, table, or travel destination.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
@@ -9,6 +8,7 @@ import '../data/idempotency_key.dart';
 import '../data/inventory_stock_item.dart';
 import '../data/purchase_order.dart';
 import '../data/supplier.dart';
+import '../ui/mobile_theme.dart';
 
 class PurchaseOrdersScreen extends StatefulWidget {
   const PurchaseOrdersScreen({
@@ -34,7 +34,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
   bool _canManage = false;
   bool _loading = true;
   final Map<String, Map<String, dynamic>> _pendingReceipts = {};
-  final FlutterSecureStorage _receiptStorage = const FlutterSecureStorage();
+  final _receiptStorage = mobileStorage;
 
   static const _statuses = [
     'All',
@@ -478,7 +478,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: const [
-          SizedBox(height: 220),
+          SizedBox(height: MobileLayout.panelHeight),
           Center(child: CircularProgressIndicator()),
         ],
       );
@@ -486,10 +486,10 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
     if (_error != null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(MobileSpacing.sectionTop),
         children: [
           _PurchaseOrderNotice(message: _error!, isError: true),
-          const SizedBox(height: 10),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
@@ -503,7 +503,12 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
     }
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 28),
+      padding: const EdgeInsets.fromLTRB(
+        MobileSpacing.sectionTop,
+        MobileSpacing.sectionTop,
+        MobileSpacing.sectionTop,
+        MobileSpacing.xlPlus,
+      ),
       children: [
         Text(
           'Purchase orders',
@@ -512,14 +517,14 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: MobileSpacing.dense),
         Text(
           'Create drafts, submit orders, and record received quantities.',
           style: Theme.of(
             context,
-          ).textTheme.bodyMedium?.copyWith(color: const Color(0xFF667085)),
+          ).textTheme.bodyMedium?.copyWith(color: MobilePalette.mutedText),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: MobileSpacing.fieldInset),
         if (!_canManage)
           const _PurchaseOrderNotice(
             message:
@@ -553,10 +558,10 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
               label: const Text('New purchase order'),
             ),
           ),
-        const SizedBox(height: 10),
+        const SizedBox(height: MobileSpacing.buttonVertical),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: MobileSpacing.xs,
+          runSpacing: MobileSpacing.xs,
           children: [
             for (final status in _statuses)
               ChoiceChip(
@@ -566,7 +571,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
               ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: MobileSpacing.fieldInset),
         if (_filteredOrders.isEmpty)
           _PurchaseOrderNotice(
             message: _orders.isEmpty
@@ -576,7 +581,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         else
           for (final order in _filteredOrders) ...[
             _orderCard(order),
-            const SizedBox(height: 9),
+            const SizedBox(height: MobileSpacing.xsPlus),
           ],
       ],
     );
@@ -590,7 +595,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
         order.canReceive(canManage: _canManage) || canRetryReceipt;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(15),
+        padding: const EdgeInsets.all(MobileSpacing.mdCompact),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -609,39 +614,39 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                 _PurchaseOrderStatus(status: order.status),
               ],
             ),
-            const SizedBox(height: 7),
+            const SizedBox(height: MobileSpacing.compact),
             Text(
               '${order.totalCost.toStringAsFixed(2)} ${order.currencyCode}',
               style: const TextStyle(
-                color: Color(0xFF344054),
+                color: MobilePalette.strongText,
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: MobileSpacing.xxs),
             Text(
               'Expected ${_formatDate(order.expectedDeliveryDate.toUtc())}',
-              style: const TextStyle(color: Color(0xFF667085)),
+              style: const TextStyle(color: MobilePalette.mutedText),
             ),
             if (order.receivedAt != null)
               Text(
                 'Received ${_formatDate(order.receivedAt!.toLocal())}',
-                style: const TextStyle(color: Color(0xFF667085)),
+                style: const TextStyle(color: MobilePalette.mutedText),
               ),
             if (order.notes?.trim().isNotEmpty == true) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: MobileSpacing.xxsPlus),
               Text(
                 order.notes!,
-                style: const TextStyle(color: Color(0xFF667085)),
+                style: const TextStyle(color: MobilePalette.mutedText),
               ),
             ],
             if (_canManage &&
                 (order.canSubmit(canManage: true) ||
                     canReceive ||
                     order.canCancel(canManage: true))) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: MobileSpacing.sm),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: MobileSpacing.xs,
+                runSpacing: MobileSpacing.xs,
                 children: [
                   if (order.canSubmit(canManage: true))
                     OutlinedButton(
@@ -686,8 +691,8 @@ class _PurchaseOrderDraft {
 
 class _OrderLineEditor {
   String? inventoryItemId;
-  final quantity = TextEditingController(text: '1');
-  final unitCost = TextEditingController(text: '0');
+  final quantity = TextEditingController();
+  final unitCost = TextEditingController();
 
   void dispose() {
     quantity.dispose();
@@ -797,9 +802,9 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
-        20,
-        8,
-        20,
+        MobileSpacing.lg,
+        MobileSpacing.xs,
+        MobileSpacing.lg,
         MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
       child: SingleChildScrollView(
@@ -816,7 +821,7 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: MobileSpacing.md),
               DropdownButtonFormField<String>(
                 initialValue: _supplierId,
                 decoration: const InputDecoration(labelText: 'Supplier'),
@@ -829,7 +834,7 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
                 ],
                 onChanged: (value) => setState(() => _supplierId = value),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.event_outlined),
@@ -845,7 +850,7 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
                   labelText: 'Notes (optional)',
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: MobileSpacing.md),
               Row(
                 children: [
                   Expanded(
@@ -860,7 +865,7 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
                     onPressed: _lines.length < widget.inventory.length
                         ? () => setState(() => _lines.add(_OrderLineEditor()))
                         : null,
-                    icon: const Icon(Icons.add, size: 18),
+                    icon: const Icon(Icons.add, size: MobileIconSize.small),
                     label: const Text('Add line'),
                   ),
                 ],
@@ -868,10 +873,10 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
               for (var index = 0; index < _lines.length; index++)
                 _orderLine(index, _lines[index]),
               if (_error != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 _PurchaseOrderNotice(message: _error!, isError: true),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: MobileSpacing.md),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -879,7 +884,7 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
                     onPressed: () => Navigator.pop(context),
                     child: const Text('Dismiss'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   FilledButton(
                     onPressed: _save,
                     child: const Text('Create draft'),
@@ -896,7 +901,7 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
   Widget _orderLine(int index, _OrderLineEditor line) {
     final available = _availableItems(line);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: MobileSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -921,7 +926,7 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
               _error = null;
             }),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Row(
             children: [
               Expanded(
@@ -940,7 +945,7 @@ class _PurchaseOrderFormState extends State<_PurchaseOrderForm> {
                   },
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: MobileSpacing.xs),
               Expanded(
                 child: TextFormField(
                   controller: line.unitCost,
@@ -1051,9 +1056,9 @@ class _GoodsReceiptFormState extends State<_GoodsReceiptForm> {
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
       padding: EdgeInsets.fromLTRB(
-        20,
-        8,
-        20,
+        MobileSpacing.lg,
+        MobileSpacing.xs,
+        MobileSpacing.lg,
         MediaQuery.viewInsetsOf(context).bottom + 20,
       ),
       child: SingleChildScrollView(
@@ -1070,23 +1075,26 @@ class _GoodsReceiptFormState extends State<_GoodsReceiptForm> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               const Text(
                 'Accepted quantities update stock and post to GRNI. Configure the '
                 'inventory, GRNI, and variance account mappings and tenant base '
                 'currency before receiving. Rejected quantities need a quality note.',
-                style: TextStyle(color: Color(0xFF667085), height: 1.4),
+                style: TextStyle(
+                  color: MobilePalette.mutedText,
+                  height: MobileTypography.bodyLineHeight,
+                ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: MobileSpacing.fieldInset),
               for (final line in _lines) ...[
                 _receiptLine(line),
-                const SizedBox(height: 10),
+                const SizedBox(height: MobileSpacing.buttonVertical),
               ],
               if (_error != null) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: MobileSpacing.xxsPlus),
                 _PurchaseOrderNotice(message: _error!, isError: true),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: MobileSpacing.fieldInset),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
@@ -1094,7 +1102,7 @@ class _GoodsReceiptFormState extends State<_GoodsReceiptForm> {
                     onPressed: () => Navigator.pop(context),
                     child: const Text('Dismiss'),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: MobileSpacing.xs),
                   FilledButton(
                     onPressed: _submit,
                     child: const Text('Review receipt'),
@@ -1138,7 +1146,7 @@ class _GoodsReceiptFormState extends State<_GoodsReceiptForm> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(13),
+        padding: const EdgeInsets.all(MobileSpacing.smPlus),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1149,14 +1157,17 @@ class _GoodsReceiptFormState extends State<_GoodsReceiptForm> {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: MobileSpacing.tight),
             Text(
               'Ordered ${_compactNumber(line.line.quantityOrdered)} · '
               'received ${_compactNumber(line.line.quantityReceived)} · '
               'remaining ${_compactNumber(line.line.remaining)}',
-              style: const TextStyle(color: Color(0xFF667085), fontSize: 12),
+              style: const TextStyle(
+                color: MobilePalette.mutedText,
+                fontSize: MobileTypography.bodySmall,
+              ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
             Row(
               children: [
                 Expanded(
@@ -1170,7 +1181,7 @@ class _GoodsReceiptFormState extends State<_GoodsReceiptForm> {
                     onChanged: (_) => setState(() {}),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: MobileSpacing.xs),
                 Expanded(
                   child: TextFormField(
                     controller: line.accepted,
@@ -1184,7 +1195,7 @@ class _GoodsReceiptFormState extends State<_GoodsReceiptForm> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             TextFormField(
               controller: line.notes,
               textCapitalization: TextCapitalization.sentences,
@@ -1218,24 +1229,30 @@ class _PurchaseOrderStatus extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (background, foreground) = switch (status.toLowerCase()) {
-      'draft' => (const Color(0xFFF2F4F7), const Color(0xFF475467)),
-      'submitted' => (const Color(0xFFEAF0FC), const Color(0xFF344F91)),
-      'received' => (const Color(0xFFE7F6EE), const Color(0xFF067647)),
-      'cancelled' => (const Color(0xFFFEE4E2), const Color(0xFFB42318)),
-      _ => (const Color(0xFFF2F4F7), const Color(0xFF475467)),
+      'draft' => (MobilePalette.neutralSurface, MobilePalette.neutralText),
+      'submitted' => (MobilePalette.strongInfoSurface, MobilePalette.infoText),
+      'received' => (
+        MobilePalette.successContainer,
+        MobilePalette.strongSuccessText,
+      ),
+      'cancelled' => (MobilePalette.errorContainer, MobilePalette.errorText),
+      _ => (MobilePalette.neutralSurface, MobilePalette.neutralText),
     };
     return DecoratedBox(
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(MobileRadius.dialog),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(
+          horizontal: MobileSpacing.buttonVertical,
+          vertical: MobileSpacing.dense,
+        ),
         child: Text(
           status,
           style: TextStyle(
             color: foreground,
-            fontSize: 12,
+            fontSize: MobileTypography.bodySmall,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1254,12 +1271,12 @@ class _PurchaseOrderNotice extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = isError
         ? Theme.of(context).colorScheme.error
-        : const Color(0xFF667085);
+        : MobilePalette.mutedText;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(MobileRadius.compactLarge),
         border: Border.all(color: color.withValues(alpha: 0.22)),
       ),
       child: Row(
@@ -1268,11 +1285,17 @@ class _PurchaseOrderNotice extends StatelessWidget {
           Icon(
             isError ? Icons.error_outline : Icons.info_outline,
             color: color,
-            size: 20,
+            size: MobileIconSize.medium,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: MobileSpacing.buttonVertical),
           Expanded(
-            child: Text(message, style: TextStyle(color: color, height: 1.4)),
+            child: Text(
+              message,
+              style: TextStyle(
+                color: color,
+                height: MobileTypography.bodyLineHeight,
+              ),
+            ),
           ),
         ],
       ),

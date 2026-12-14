@@ -4,6 +4,8 @@ import 'package:share_plus/share_plus.dart';
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
 import '../data/payroll_run_payload.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class PayrollScreen extends StatefulWidget {
   const PayrollScreen({super.key, required this.session});
@@ -178,7 +180,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   'Period end · ${end == null ? 'Select date' : _dateOnly(end!)}',
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               DropdownButtonFormField<String>(
                 initialValue: currency.isEmpty ? null : currency,
                 isExpanded: true,
@@ -192,17 +194,20 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 onChanged: (value) =>
                     setDialogState(() => currency = value ?? ''),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: MobileSpacing.xxsPlus),
               const Text(
                 'Use separate runs for different currencies. FX uses approved rates effective on the period end.',
-                style: TextStyle(color: Color(0xFF667085), fontSize: 12),
+                style: TextStyle(
+                  color: MobilePalette.mutedText,
+                  fontSize: MobileTypography.bodySmall,
+                ),
               ),
               if (_currencyError != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.only(top: MobileSpacing.xxsPlus),
                   child: Text(
                     _currencyError!,
-                    style: const TextStyle(color: Color(0xFFB42318)),
+                    style: const TextStyle(color: MobilePalette.errorText),
                   ),
                 ),
             ],
@@ -261,8 +266,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
       showDatePicker(
         context: context,
         initialDate: initial ?? DateTime.now(),
-        firstDate: DateTime(2000),
-        lastDate: DateTime(2100),
+        firstDate: MobileDateBounds.earliest(),
+        lastDate: MobileDateBounds.latest(),
       );
 
   Future<void> _saveRules() async {
@@ -438,9 +443,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 : _createRun,
             icon: _creatingRun
                 ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    width: MobileSpacing.sectionTop,
+                    height: MobileSpacing.sectionTop,
+                    child: CircularProgressIndicator(
+                      strokeWidth: MobileLayout.progressStrokeWidth,
+                    ),
                   )
                 : const Icon(Icons.add),
             label: Text(_creatingRun ? 'Creating…' : 'New payroll run'),
@@ -453,7 +460,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
         : Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                padding: const EdgeInsets.fromLTRB(
+                  MobileSpacing.fieldInset,
+                  MobileSpacing.xs,
+                  MobileSpacing.fieldInset,
+                  MobileSpacing.xxs,
+                ),
                 child: SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<String>(
@@ -486,7 +498,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     onRefresh: _load,
     child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         Text(
           'Payroll runs',
@@ -495,28 +507,28 @@ class _PayrollScreenState extends State<PayrollScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: MobileSpacing.dense),
         const Text(
           'Review calculated compensation for each pay period and currency.',
-          style: TextStyle(color: Color(0xFF667085)),
+          style: TextStyle(color: MobilePalette.mutedText),
         ),
         if (_currencyError != null)
           Padding(
-            padding: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.only(top: MobileSpacing.buttonVertical),
             child: Text(
               _currencyError!,
-              style: const TextStyle(color: Color(0xFFB42318)),
+              style: const TextStyle(color: MobilePalette.errorText),
             ),
           )
         else if (_currencies.isEmpty)
           const Padding(
-            padding: EdgeInsets.only(top: 10),
+            padding: EdgeInsets.only(top: MobileSpacing.buttonVertical),
             child: Text(
               'No approved payroll currencies are available. Approve a payroll jurisdiction before creating a run.',
-              style: TextStyle(color: Color(0xFF9A6700)),
+              style: TextStyle(color: MobilePalette.warningText),
             ),
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: MobileSpacing.sm),
         TextField(
           onChanged: (value) => setState(() => _search = value),
           decoration: const InputDecoration(
@@ -524,7 +536,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
             prefixIcon: Icon(Icons.search),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         DropdownButtonFormField<String>(
           initialValue: _statusFilter,
           decoration: const InputDecoration(labelText: 'Status'),
@@ -537,7 +549,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           ],
           onChanged: (value) => setState(() => _statusFilter = value ?? 'All'),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: MobileSpacing.fieldInset),
         if (_runs.isEmpty)
           const _PayrollEmpty(
             title: 'No payroll runs',
@@ -551,7 +563,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         else
           for (final run in _visibleRuns) ...[
             _runCard(run),
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
           ],
       ],
     ),
@@ -576,7 +588,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
           '$status · ${_string(run, 'currencyCode') ?? 'Currency unavailable'}'
           ' · Net ${_money(run['totalNet'], currency)}',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _PayrollDetailLine(
             label: 'Gross',
@@ -605,10 +622,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
             const _PayrollDetailLine(label: 'Accrual journal', value: 'Posted'),
           if (run['paymentJournalEntryId'] != null)
             const _PayrollDetailLine(label: 'Payment journal', value: 'Posted'),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Wrap(
-            spacing: 8,
-            runSpacing: 6,
+            spacing: MobileSpacing.xs,
+            runSpacing: MobileSpacing.xxsPlus,
             children: [
               OutlinedButton(
                 onPressed: () => _showDetails(run),
@@ -627,12 +644,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
               if (status == 'Draft')
                 const Text(
                   'Finalization requires an approved PayrollApproval proposal. Manage and approve it in Automations.',
-                  style: TextStyle(color: Color(0xFF9A6700)),
+                  style: TextStyle(color: MobilePalette.warningText),
                 ),
               if (status == 'Finalized')
                 const Text(
                   'Salary payout requires an approved PayrollPayout proposal. Manage and approve it in Automations.',
-                  style: TextStyle(color: Color(0xFF667085)),
+                  style: TextStyle(color: MobilePalette.mutedText),
                 ),
             ],
           ),
@@ -645,7 +662,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     onRefresh: _load,
     child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       children: [
         Text(
           'Payroll calculation rules',
@@ -654,14 +671,14 @@ class _PayrollScreenState extends State<PayrollScreen> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: MobileSpacing.dense),
         const Text(
           'The tenant timezone controls pay-period boundaries. Week start is used for weekly overtime.',
-          style: TextStyle(color: Color(0xFF667085)),
+          style: TextStyle(color: MobilePalette.mutedText),
         ),
         if (!_isOwner && !_isManager)
           const Padding(
-            padding: EdgeInsets.only(top: 16),
+            padding: EdgeInsets.only(top: MobileSpacing.md),
             child: _PayrollEmpty(
               title: 'Rules are restricted',
               detail: 'Only tenant owners and managers can view payroll rules.',
@@ -669,11 +686,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
           )
         else if (_rulesError != null)
           Padding(
-            padding: const EdgeInsets.only(top: 16),
+            padding: const EdgeInsets.only(top: MobileSpacing.md),
             child: _PayrollError(message: _rulesError!, onRetry: _load),
           )
         else ...[
-          const SizedBox(height: 18),
+          const SizedBox(height: MobileSpacing.sectionTop),
           TextField(
             controller: _threshold,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -682,14 +699,14 @@ class _PayrollScreenState extends State<PayrollScreen> {
               labelText: 'Overtime threshold (hours)',
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           TextField(
             controller: _multiplier,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             readOnly: !_isOwner,
             decoration: const InputDecoration(labelText: 'Overtime multiplier'),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           DropdownButtonFormField<int>(
             initialValue: _weekStartDay,
             decoration: const InputDecoration(labelText: 'Week starts'),
@@ -706,7 +723,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 ? (value) => setState(() => _weekStartDay = value ?? 0)
                 : null,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           TextField(
             controller: _minimumRest,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -725,14 +742,16 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 : null,
           ),
           if (_isOwner) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             FilledButton.icon(
               onPressed: _savingRules ? null : _saveRules,
               icon: _savingRules
                   ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      width: MobileSpacing.sectionTop,
+                      height: MobileSpacing.sectionTop,
+                      child: CircularProgressIndicator(
+                        strokeWidth: MobileLayout.progressStrokeWidth,
+                      ),
                     )
                   : const Icon(Icons.save_outlined),
               label: Text(_savingRules ? 'Saving…' : 'Save calculation rules'),
@@ -827,19 +846,24 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
   @override
   Widget build(BuildContext context) => SafeArea(
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+      padding: const EdgeInsets.fromLTRB(
+        MobileSpacing.sectionTop,
+        MobileSpacing.xs,
+        MobileSpacing.sectionTop,
+        MobileSpacing.lg,
+      ),
       child: FutureBuilder<List<dynamic>>(
         future: _detail,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const SizedBox(
-              height: 240,
+              height: MobileLayout.detailPlaceholderHeight,
               child: Center(child: CircularProgressIndicator()),
             );
           }
           if (snapshot.hasError) {
             return SizedBox(
-              height: 240,
+              height: MobileLayout.detailPlaceholderHeight,
               child: Center(
                 child: Text(
                   'Could not load payroll run details: ${snapshot.error}',
@@ -851,7 +875,7 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
           final rawRun = snapshot.data![0];
           if (rawRun is! Map) {
             return const SizedBox(
-              height: 240,
+              height: MobileLayout.detailPlaceholderHeight,
               child: Center(child: Text('Payroll run details are invalid.')),
             );
           }
@@ -875,7 +899,7 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 _PayrollDetailLine(
                   label: 'Period',
                   value:
@@ -919,16 +943,18 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
                   ),
                 if (_string(run, 'status') == 'Draft')
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      vertical: MobileSpacing.buttonVertical,
+                    ),
                     child: Text(
                       run['journalEntryId'] != null
                           ? 'An accrual journal has posted. Finalization requires an approved PayrollApproval proposal; manage it in Automations.'
                           : 'Finalization requires an approved PayrollApproval proposal; manage it in Automations.',
-                      style: TextStyle(color: Color(0xFF9A6700)),
+                      style: TextStyle(color: MobilePalette.warningText),
                     ),
                   ),
                 if (lines.isNotEmpty) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: MobileSpacing.md),
                   Text(
                     'Line items (${lines.length})',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -936,7 +962,7 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: MobileSpacing.xs),
                   for (final line in lines)
                     _PayrollLineItem(
                       line: Map<String, dynamic>.from(line),
@@ -944,7 +970,7 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
                     ),
                 ],
                 if ((_string(run, 'status') ?? '') != 'Draft') ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: MobileSpacing.md),
                   Text(
                     'Issued payslips (${payslips.length})',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -968,10 +994,11 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
                             : () => _downloadPayslip(slip),
                         icon: _downloadingPayslipId == _string(slip, 'id')
                             ? const SizedBox(
-                                width: 18,
-                                height: 18,
+                                width: MobileLayout.inlineProgressIndicatorSize,
+                                height:
+                                    MobileLayout.inlineProgressIndicatorSize,
                                 child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                                  strokeWidth: MobileLayout.progressStrokeWidth,
                                 ),
                               )
                             : const Icon(Icons.picture_as_pdf_outlined),
@@ -982,7 +1009,7 @@ class _PayrollRunDetailSheetState extends State<_PayrollRunDetailSheet> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                   ],
                 ],
                 if (run['journalEntryId'] != null)
@@ -1013,7 +1040,7 @@ class _PayrollLineItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(MobileSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1021,14 +1048,14 @@ class _PayrollLineItem extends StatelessWidget {
             _string(line, 'staffMemberName') ?? 'Staff profile unavailable',
             style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: MobileSpacing.xxs),
           Text(
             '${_string(line, 'payType') ?? 'Pay type unavailable'} · '
             'Regular ${_string(line, 'regularHours') ?? '0'}h · '
             'Overtime ${_string(line, 'overtimeHours') ?? '0'}h',
-            style: const TextStyle(color: Color(0xFF667085)),
+            style: const TextStyle(color: MobilePalette.mutedText),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           _PayrollDetailLine(
             label: 'Gross',
             value: _money(line['grossPay'], currency),
@@ -1049,13 +1076,13 @@ class _PayrollLineItem extends StatelessWidget {
               (line['openEntryCount'] as num) > 0)
             Text(
               'Open time entries: ${line['openEntryCount']}',
-              style: const TextStyle(color: Color(0xFF9A6700)),
+              style: const TextStyle(color: MobilePalette.warningText),
             ),
           if (line['unapprovedEntryCount'] is num &&
               (line['unapprovedEntryCount'] as num) > 0)
             Text(
               'Unapproved time entries: ${line['unapprovedEntryCount']}',
-              style: const TextStyle(color: Color(0xFF9A6700)),
+              style: const TextStyle(color: MobilePalette.warningText),
             ),
         ],
       ),
@@ -1070,18 +1097,10 @@ class _PayrollDetailLine extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 112,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(child: Text(value)),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.dense),
   );
 }
 
@@ -1093,24 +1112,24 @@ class _PayrollEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 36),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xxlPlus),
     child: Column(
       children: [
         const Icon(
           Icons.receipt_long_outlined,
-          size: 38,
-          color: Color(0xFF667085),
+          size: MobileIconSize.feature,
+          color: MobilePalette.mutedText,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: MobileSpacing.xs),
         Text(
           title,
           style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -1126,14 +1145,18 @@ class _PayrollError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

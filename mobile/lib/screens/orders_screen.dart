@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key, required this.session, this.initialVenueId});
@@ -48,7 +50,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           !venues.any((venue) => _string(venue, 'id') == venueId)) {
         venueId = null;
       }
-      venueId ??= venues.isEmpty ? null : _string(venues.first, 'id');
+      venueId ??= venues.length == 1 ? _string(venues.single, 'id') : null;
       if (venueId == null) {
         setState(() {
           _venues = venues;
@@ -146,12 +148,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
     final customerController = TextEditingController();
     final phoneController = TextEditingController();
-    String fulfillmentType = 'DineIn';
-    String paymentMethod = 'cash';
-    String? selectedMenuItemId = _menuItems.isEmpty
-        ? null
-        : _string(_menuItems.first, 'id');
-    var quantity = 1;
+    String? fulfillmentType;
+    String? paymentMethod;
+    String? selectedMenuItemId;
+    int? quantity;
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -165,7 +165,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   controller: customerController,
                   decoration: const InputDecoration(labelText: 'Customer name'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: phoneController,
                   keyboardType: TextInputType.phone,
@@ -173,7 +173,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     labelText: 'Customer phone (optional)',
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: fulfillmentType,
                   decoration: const InputDecoration(labelText: 'Fulfillment'),
@@ -186,9 +186,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     ),
                   ],
                   onChanged: (value) =>
-                      setDialogState(() => fulfillmentType = value ?? 'DineIn'),
+                      setDialogState(() => fulfillmentType = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: selectedMenuItemId,
                   isExpanded: true,
@@ -207,7 +207,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   onChanged: (value) =>
                       setDialogState(() => selectedMenuItemId = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<int>(
                   initialValue: quantity,
                   decoration: const InputDecoration(labelText: 'Quantity'),
@@ -215,10 +215,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     for (var value = 1; value <= 20; value++)
                       DropdownMenuItem(value: value, child: Text('$value')),
                   ],
-                  onChanged: (value) =>
-                      setDialogState(() => quantity = value ?? 1),
+                  onChanged: (value) => setDialogState(() => quantity = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: paymentMethod,
                   decoration: const InputDecoration(
@@ -237,7 +236,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     ),
                   ],
                   onChanged: (value) =>
-                      setDialogState(() => paymentMethod = value ?? 'cash'),
+                      setDialogState(() => paymentMethod = value),
                 ),
               ],
             ),
@@ -250,7 +249,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
             FilledButton(
               onPressed:
                   customerController.text.trim().isEmpty ||
-                      selectedMenuItemId == null
+                      selectedMenuItemId == null ||
+                      fulfillmentType == null ||
+                      quantity == null ||
+                      paymentMethod == null
                   ? null
                   : () => Navigator.pop(context, true),
               child: const Text('Place order'),
@@ -264,6 +266,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
       phoneController.dispose();
       return;
     }
+    final selectedFulfillmentType = fulfillmentType;
+    final selectedPaymentMethod = paymentMethod;
+    final selectedQuantity = quantity;
+    final selectedItemId = selectedMenuItemId;
+    if (selectedFulfillmentType == null ||
+        selectedPaymentMethod == null ||
+        selectedQuantity == null ||
+        selectedItemId == null) {
+      setState(
+        () => _error = 'Choose fulfillment, item, quantity, and payment.',
+      );
+      return;
+    }
     final customerName = customerController.text.trim();
     final customerPhone = phoneController.text.trim();
     customerController.dispose();
@@ -275,19 +290,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
         tenant: widget.session.tenant,
         body: {
           'venueId': _venueId,
-          'fulfillmentType': fulfillmentType,
+          'fulfillmentType': selectedFulfillmentType,
           'channel': 'Counter',
           'lines': [
             {
-              'menuItemId': selectedMenuItemId,
-              'quantity': quantity,
+              'menuItemId': selectedItemId,
+              'quantity': selectedQuantity,
               'notes': null,
             },
           ],
           'diningTableId': null,
           'customerName': customerName,
           'customerPhone': customerPhone.isEmpty ? null : customerPhone,
-          'paymentMethod': paymentMethod,
+          'paymentMethod': selectedPaymentMethod,
         },
       ),
       'Order placed.',
@@ -341,7 +356,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 if (_venues.isNotEmpty)
                   DropdownButtonFormField<String>(
@@ -362,7 +377,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             _load();
                           },
                   ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: _statusFilter,
                   decoration: const InputDecoration(labelText: 'Status'),
@@ -398,7 +413,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 ),
                 if (_notice != null)
                   _OrdersBanner(message: _notice!, error: false),
-                const SizedBox(height: 10),
+                const SizedBox(height: MobileSpacing.buttonVertical),
                 if (_orders.isEmpty)
                   const _OrdersEmpty(
                     title: 'No orders',
@@ -407,7 +422,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 else
                   for (final order in _orders) ...[
                     _orderCard(order),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                   ],
               ],
             ),
@@ -431,7 +446,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
           style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
         ),
         subtitle: Text('$status · $fulfillment'),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _OrdersSummary(
             label: 'Customer',
@@ -442,9 +462,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
             label: 'Payment',
             value: _string(order, 'paymentStatus') ?? 'Unknown',
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Wrap(
-            spacing: 8,
+            spacing: MobileSpacing.xs,
             children: [
               OutlinedButton(
                 onPressed: () => _openDetails(order),
@@ -525,7 +545,12 @@ class _OrderDetails extends StatelessWidget {
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.82,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          padding: const EdgeInsets.fromLTRB(
+            MobileSpacing.md,
+            MobileSpacing.xs,
+            MobileSpacing.md,
+            MobileSpacing.lg,
+          ),
           children: [
             Text(
               'Order ${_string(order, 'orderNumber') ?? _string(order, 'id') ?? ''}',
@@ -534,7 +559,7 @@ class _OrderDetails extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
             _OrdersSummary(
               label: 'Status',
               value: _string(order, 'status') ?? 'Unknown',
@@ -553,11 +578,11 @@ class _OrderDetails extends StatelessWidget {
             ),
             _OrdersSummary(label: 'Tax', value: '${order['tax'] ?? 0}'),
             _OrdersSummary(label: 'Total', value: '${order['total'] ?? 0}'),
-            const SizedBox(height: 10),
+            const SizedBox(height: MobileSpacing.buttonVertical),
             for (final line in lines)
               Card(
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(MobileSpacing.sm),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -568,7 +593,7 @@ class _OrderDetails extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: MobileSpacing.xxs),
                       Text(
                         'Quantity ${line['quantity'] ?? 0} · '
                         'Line total ${line['lineTotal'] ?? 0}',
@@ -594,23 +619,9 @@ class _OrdersSummary extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 100,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
   );
 }
 
@@ -623,19 +634,21 @@ class _OrdersBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: const EdgeInsets.only(top: 10),
-    padding: const EdgeInsets.all(12),
+    margin: const EdgeInsets.only(top: MobileSpacing.buttonVertical),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -649,17 +662,21 @@ class _OrdersEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.receipt_long_outlined, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.receipt_long_outlined,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -675,14 +692,18 @@ class _OrdersError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

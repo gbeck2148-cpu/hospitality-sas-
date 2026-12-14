@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../data/mobile_image_upload.dart';
+import '../ui/network_photo.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class TourismScreen extends StatefulWidget {
   const TourismScreen({super.key, required this.session});
@@ -108,39 +112,92 @@ class _TourismScreenState extends State<TourismScreen>
   Future<void> _createDestination() async {
     final nameController = TextEditingController();
     final countryController = TextEditingController();
+    MobileImageUpload? selectedImage;
+    String? imageError;
     final result = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Create destination'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: 'Destination name'),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Create destination'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameController,
+                  onChanged: (_) => setDialogState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Destination name',
+                  ),
+                ),
+                const SizedBox(height: MobileSpacing.xs),
+                TextField(
+                  controller: countryController,
+                  decoration: const InputDecoration(
+                    labelText: 'Country code',
+                    hintText: 'e.g. GH',
+                  ),
+                ),
+                const SizedBox(height: MobileSpacing.sm),
+                if (selectedImage case final image?)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(MobileRadius.control),
+                    child: Image.memory(
+                      image.bytes,
+                      width: MobileLayout.thumbnailWidth,
+                      height: MobileLayout.thumbnailHeight,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    try {
+                      final image = await MobileImageUpload.pickFromGallery();
+                      if (image != null && context.mounted) {
+                        setDialogState(() {
+                          selectedImage = image;
+                          imageError = null;
+                        });
+                      }
+                    } catch (error) {
+                      if (context.mounted) {
+                        setDialogState(() => imageError = error.toString());
+                      }
+                    }
+                  },
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text(
+                    selectedImage == null
+                        ? 'Add destination photo'
+                        : 'Change photo',
+                  ),
+                ),
+                if (imageError != null)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      imageError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+              ],
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: countryController,
-              decoration: const InputDecoration(
-                labelText: 'Country code',
-                hintText: 'e.g. GH',
-              ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: nameController.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(context, true),
+              child: const Text('Create'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: nameController.text.trim().isEmpty
-                ? null
-                : () => Navigator.pop(context, true),
-            child: const Text('Create'),
-          ),
-        ],
       ),
     );
     if (result != true || !mounted) {
@@ -150,20 +207,42 @@ class _TourismScreenState extends State<TourismScreen>
     }
     final name = nameController.text.trim();
     final country = countryController.text.trim();
+    final image = selectedImage;
     nameController.dispose();
     countryController.dispose();
     await _runAction(
-      () => hospitalityApi.postJson(
-        'tourism/destinations',
-        principal: ApiPrincipal.tenant,
-        tenant: widget.session.tenant,
-        body: {
-          'name': name,
-          'countryCode': country.isEmpty ? null : country.toUpperCase(),
-          'description': null,
-        },
-      ),
-      'Destination created.',
+      () async {
+        String? imageFileId;
+        if (image != null) {
+          final uploadResponse = await image.upload(
+            hospitalityApi,
+            tenant: widget.session.tenant,
+            path: 'files',
+          );
+          if (uploadResponse is! Map ||
+              uploadResponse['fileId'] is! String ||
+              (uploadResponse['fileId'] as String).trim().isEmpty) {
+            throw const ApiFailure(
+              'The destination photo upload response is invalid.',
+            );
+          }
+          imageFileId = (uploadResponse['fileId'] as String).trim();
+        }
+        return hospitalityApi.postJson(
+          'tourism/destinations',
+          principal: ApiPrincipal.tenant,
+          tenant: widget.session.tenant,
+          body: {
+            'name': name,
+            'countryCode': country.isEmpty ? null : country.toUpperCase(),
+            'description': null,
+            'imageFileId': imageFileId,
+          },
+        );
+      },
+      image == null
+          ? 'Destination created.'
+          : 'Destination created with a photo.',
     );
   }
 
@@ -174,11 +253,11 @@ class _TourismScreenState extends State<TourismScreen>
       );
       return;
     }
-    String? destinationId = _string(_destinations.first, 'id');
+    String? destinationId;
     final nameController = TextEditingController();
     final codeController = TextEditingController();
-    final daysController = TextEditingController(text: '3');
-    final currencyController = TextEditingController(text: _baseCurrencyHint);
+    final daysController = TextEditingController();
+    final currencyController = TextEditingController();
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -206,23 +285,23 @@ class _TourismScreenState extends State<TourismScreen>
                   onChanged: (value) =>
                       setDialogState(() => destinationId = value),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: codeController,
                   decoration: const InputDecoration(labelText: 'Package code'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: nameController,
                   decoration: const InputDecoration(labelText: 'Package name'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: daysController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'Duration days'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: currencyController,
                   decoration: const InputDecoration(labelText: 'Currency'),
@@ -255,16 +334,33 @@ class _TourismScreenState extends State<TourismScreen>
       currencyController.dispose();
       return;
     }
-    final values = (
-      codeController.text.trim(),
-      nameController.text.trim(),
-      int.tryParse(daysController.text.trim()) ?? 0,
-      currencyController.text.trim().toUpperCase(),
-    );
+    if (destinationId == null) {
+      nameController.dispose();
+      codeController.dispose();
+      daysController.dispose();
+      currencyController.dispose();
+      setState(() => _error = 'Choose a destination for this package.');
+      return;
+    }
+    final code = codeController.text.trim();
+    final name = nameController.text.trim();
+    final durationDays = int.tryParse(daysController.text.trim());
+    final currency = currencyController.text.trim().toUpperCase();
     nameController.dispose();
     codeController.dispose();
     daysController.dispose();
     currencyController.dispose();
+    if (code.isEmpty ||
+        name.isEmpty ||
+        durationDays == null ||
+        durationDays < 1 ||
+        !RegExp(r'^[A-Z]{3}$').hasMatch(currency)) {
+      setState(
+        () => _error =
+            'Enter a package code, name, positive duration, and three-letter currency code.',
+      );
+      return;
+    }
     await _runAction(
       () => hospitalityApi.postJson(
         'tourism/packages',
@@ -273,11 +369,11 @@ class _TourismScreenState extends State<TourismScreen>
         body: {
           'id': null,
           'destinationId': destinationId,
-          'code': values.$1,
-          'name': values.$2,
+          'code': code,
+          'name': name,
           'description': null,
-          'durationDays': values.$3,
-          'currencyCode': values.$4,
+          'durationDays': durationDays,
+          'currencyCode': currency,
         },
       ),
       'Tourism package created.',
@@ -306,14 +402,16 @@ class _TourismScreenState extends State<TourismScreen>
       setState(() => _error = 'Create a package before creating a departure.');
       return;
     }
-    String? packageId = _string(_packages.first, 'id');
+    String? packageId;
     var startsOn = _today();
     var endsOn = _today();
-    final minimumController = TextEditingController(text: '1');
-    final capacityController = TextEditingController(text: '20');
-    final priceController = TextEditingController(text: '0');
-    final costController = TextEditingController(text: '0');
-    final currencyController = TextEditingController(text: _baseCurrencyHint);
+    final minimumController = TextEditingController();
+    final capacityController = TextEditingController();
+    final priceController = TextEditingController();
+    final costController = TextEditingController();
+    final currencyController = TextEditingController(
+      text: _packageCurrency(packageId),
+    );
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -338,17 +436,20 @@ class _TourismScreenState extends State<TourismScreen>
                           ),
                         ),
                   ],
-                  onChanged: (value) => setDialogState(() => packageId = value),
+                  onChanged: (value) => setDialogState(() {
+                    packageId = value;
+                    currencyController.text = _packageCurrency(value);
+                  }),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 OutlinedButton(
                   onPressed: () async {
                     final selected = await showDatePicker(
                       context: context,
                       initialDate:
                           DateTime.tryParse(startsOn) ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
+                      firstDate: MobileDateBounds.earliest(),
+                      lastDate: MobileDateBounds.latest(),
                     );
                     if (selected != null) {
                       setDialogState(() => startsOn = _dateOnly(selected));
@@ -356,14 +457,14 @@ class _TourismScreenState extends State<TourismScreen>
                   },
                   child: Text('Starts · $startsOn'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 OutlinedButton(
                   onPressed: () async {
                     final selected = await showDatePicker(
                       context: context,
                       initialDate: DateTime.tryParse(endsOn) ?? DateTime.now(),
-                      firstDate: DateTime(2000),
-                      lastDate: DateTime(2100),
+                      firstDate: MobileDateBounds.earliest(),
+                      lastDate: MobileDateBounds.latest(),
                     );
                     if (selected != null) {
                       setDialogState(() => endsOn = _dateOnly(selected));
@@ -371,7 +472,7 @@ class _TourismScreenState extends State<TourismScreen>
                   },
                   child: Text('Ends · $endsOn'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: minimumController,
                   keyboardType: TextInputType.number,
@@ -379,18 +480,18 @@ class _TourismScreenState extends State<TourismScreen>
                     labelText: 'Minimum travelers',
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: capacityController,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'Capacity'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: currencyController,
                   decoration: const InputDecoration(labelText: 'Currency'),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: priceController,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -400,7 +501,7 @@ class _TourismScreenState extends State<TourismScreen>
                     labelText: 'Price per traveler',
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 TextField(
                   controller: costController,
                   keyboardType: const TextInputType.numberWithOptions(
@@ -434,16 +535,42 @@ class _TourismScreenState extends State<TourismScreen>
       currencyController.dispose();
       return;
     }
-    final minimum = int.tryParse(minimumController.text.trim()) ?? 0;
-    final capacity = int.tryParse(capacityController.text.trim()) ?? 0;
-    final price = double.tryParse(priceController.text.trim()) ?? -1;
-    final cost = double.tryParse(costController.text.trim()) ?? -1;
+    if (packageId == null) {
+      minimumController.dispose();
+      capacityController.dispose();
+      priceController.dispose();
+      costController.dispose();
+      currencyController.dispose();
+      setState(() => _error = 'Choose a package for this departure.');
+      return;
+    }
+    final minimum = int.tryParse(minimumController.text.trim());
+    final capacity = int.tryParse(capacityController.text.trim());
+    final price = double.tryParse(priceController.text.trim());
+    final cost = double.tryParse(costController.text.trim());
     final currency = currencyController.text.trim().toUpperCase();
     minimumController.dispose();
     capacityController.dispose();
     priceController.dispose();
     costController.dispose();
     currencyController.dispose();
+    if (minimum == null ||
+        minimum < 1 ||
+        capacity == null ||
+        capacity < 1 ||
+        price == null ||
+        !price.isFinite ||
+        price < 0 ||
+        cost == null ||
+        !cost.isFinite ||
+        cost < 0 ||
+        !RegExp(r'^[A-Z]{3}$').hasMatch(currency)) {
+      setState(
+        () => _error =
+            'Enter positive traveler limits, nonnegative prices and costs, and a three-letter currency code.',
+      );
+      return;
+    }
     await _runAction(
       () => hospitalityApi.postJson(
         'tourism/departures',
@@ -486,7 +613,25 @@ class _TourismScreenState extends State<TourismScreen>
     );
   }
 
-  String get _baseCurrencyHint => 'USD';
+  String _packageCurrency(String? packageId) {
+    for (final package in _packages) {
+      if (_string(package, 'id') == packageId) {
+        return _string(package, 'currencyCode') ?? '';
+      }
+    }
+    return '';
+  }
+
+  String? _destinationImageForPackage(Map<String, dynamic> package) {
+    final destinationId = _string(package, 'destinationId');
+    if (destinationId == null) return null;
+    for (final destination in _destinations) {
+      if (_string(destination, 'id') == destinationId) {
+        return _string(destination, 'imageUrl');
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -527,7 +672,7 @@ class _TourismScreenState extends State<TourismScreen>
 
   Widget _buildOverview() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       if (_notice != null) _TourismBanner(message: _notice!, error: false),
       if (_dashboard == null)
@@ -536,30 +681,59 @@ class _TourismScreenState extends State<TourismScreen>
           detail: 'Sales pipeline metrics are unavailable.',
         )
       else
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            _metricCard('Open leads', _dashboard!['openLeads']),
-            _metricCard('Pending quotes', _dashboard!['pendingQuotes']),
-            _metricCard('Expiring quotes', _dashboard!['expiringQuotes']),
-            _metricCard(
-              'Upcoming departures',
-              _dashboard!['upcomingDepartures'],
-            ),
-            _metricCard(
-              'Low-fill departures',
-              _dashboard!['lowFillDepartures'],
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final columns =
+                (constraints.maxWidth /
+                        (MobileLayout.metricCardMinWidth +
+                            MobileSpacing.buttonVertical))
+                    .floor()
+                    .clamp(1, 3)
+                    .toInt();
+            final width =
+                (constraints.maxWidth -
+                    MobileSpacing.buttonVertical * (columns - 1)) /
+                columns;
+            return Wrap(
+              spacing: MobileSpacing.buttonVertical,
+              runSpacing: MobileSpacing.buttonVertical,
+              children: [
+                _metricCard(
+                  'Open leads',
+                  _dashboard!['openLeads'],
+                  width: width,
+                ),
+                _metricCard(
+                  'Pending quotes',
+                  _dashboard!['pendingQuotes'],
+                  width: width,
+                ),
+                _metricCard(
+                  'Expiring quotes',
+                  _dashboard!['expiringQuotes'],
+                  width: width,
+                ),
+                _metricCard(
+                  'Upcoming departures',
+                  _dashboard!['upcomingDepartures'],
+                  width: width,
+                ),
+                _metricCard(
+                  'Low-fill departures',
+                  _dashboard!['lowFillDepartures'],
+                  width: width,
+                ),
+              ],
+            );
+          },
         ),
-      const SizedBox(height: 14),
+      const SizedBox(height: MobileSpacing.fieldInset),
       FilledButton.icon(
         onPressed: _saving ? null : _createDestination,
         icon: const Icon(Icons.add_location_alt_outlined),
         label: const Text('Create destination'),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: MobileSpacing.buttonVertical),
       if (_destinations.isEmpty)
         const _TourismEmpty(
           title: 'No destinations',
@@ -569,7 +743,11 @@ class _TourismScreenState extends State<TourismScreen>
         for (final destination in _destinations)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.place_outlined, color: indigo),
+              leading: NetworkPhoto(
+                url: _string(destination, 'imageUrl'),
+                size: MobileLayout.compactThumbnailSize,
+                placeholderIcon: Icons.place_outlined,
+              ),
               title: Text(_string(destination, 'name') ?? 'Destination'),
               subtitle: Text(
                 _string(destination, 'countryCode') ?? 'Country unavailable',
@@ -579,40 +757,44 @@ class _TourismScreenState extends State<TourismScreen>
     ],
   );
 
-  Widget _metricCard(String label, dynamic value) => SizedBox(
-    width: 150,
-    child: Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(color: Color(0xFF667085))),
-            const SizedBox(height: 4),
-            Text(
-              '$value',
-              style: const TextStyle(
-                color: enamel,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
+  Widget _metricCard(String label, dynamic value, {required double width}) =>
+      SizedBox(
+        width: width,
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(MobileSpacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(color: MobilePalette.mutedText),
+                ),
+                const SizedBox(height: MobileSpacing.xxs),
+                Text(
+                  '$value',
+                  style: const TextStyle(
+                    color: enamel,
+                    fontSize: MobileTypography.headline,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   Widget _buildPackages() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       FilledButton.icon(
         onPressed: _saving ? null : _createPackage,
         icon: const Icon(Icons.add),
         label: const Text('Create package'),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: MobileSpacing.sm),
       if (_packages.isEmpty)
         const _TourismEmpty(
           title: 'No packages',
@@ -622,7 +804,11 @@ class _TourismScreenState extends State<TourismScreen>
         for (final package in _packages) ...[
           Card(
             child: ExpansionTile(
-              leading: const Icon(Icons.route_outlined, color: indigo),
+              leading: NetworkPhoto(
+                url: _destinationImageForPackage(package),
+                size: MobileLayout.compactThumbnailSize,
+                placeholderIcon: Icons.route_outlined,
+              ),
               title: Text(
                 _string(package, 'name') ??
                     _string(package, 'code') ??
@@ -636,7 +822,12 @@ class _TourismScreenState extends State<TourismScreen>
                 '${_string(package, 'code') ?? ''} · '
                 '${_string(package, 'status') ?? 'Draft'}',
               ),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              childrenPadding: const EdgeInsets.fromLTRB(
+                MobileSpacing.md,
+                0,
+                MobileSpacing.md,
+                MobileSpacing.fieldInset,
+              ),
               children: [
                 _TourismSummary(
                   label: 'Duration',
@@ -646,9 +837,9 @@ class _TourismScreenState extends State<TourismScreen>
                   label: 'Currency',
                   value: _string(package, 'currencyCode') ?? 'Unavailable',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 Wrap(
-                  spacing: 8,
+                  spacing: MobileSpacing.xs,
                   children: [
                     OutlinedButton(
                       onPressed: _saving
@@ -667,21 +858,21 @@ class _TourismScreenState extends State<TourismScreen>
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
 
   Widget _buildDepartures() => ListView(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(14),
+    padding: const EdgeInsets.all(MobileSpacing.fieldInset),
     children: [
       FilledButton.icon(
         onPressed: _saving ? null : _createDeparture,
         icon: const Icon(Icons.add),
         label: const Text('Create departure'),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: MobileSpacing.sm),
       if (_departures.isEmpty)
         const _TourismEmpty(
           title: 'No departures',
@@ -706,7 +897,12 @@ class _TourismScreenState extends State<TourismScreen>
                 '${_string(departure, 'endsOn') ?? ''} · '
                 '${_string(departure, 'status') ?? 'Unknown'}',
               ),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              childrenPadding: const EdgeInsets.fromLTRB(
+                MobileSpacing.md,
+                0,
+                MobileSpacing.md,
+                MobileSpacing.fieldInset,
+              ),
               children: [
                 _TourismSummary(
                   label: 'Capacity',
@@ -716,9 +912,9 @@ class _TourismScreenState extends State<TourismScreen>
                   label: 'Travelers',
                   value: '${departure['confirmedTravelers'] ?? 0}',
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 Wrap(
-                  spacing: 8,
+                  spacing: MobileSpacing.xs,
                   children: [
                     OutlinedButton(
                       onPressed: _saving
@@ -743,7 +939,7 @@ class _TourismScreenState extends State<TourismScreen>
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
         ],
     ],
   );
@@ -756,23 +952,9 @@ class _TourismSummary extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 110,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
   );
 }
 
@@ -785,19 +967,21 @@ class _TourismBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    padding: const EdgeInsets.all(12),
-    margin: const EdgeInsets.only(bottom: 10),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
+    margin: const EdgeInsets.only(bottom: MobileSpacing.buttonVertical),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -811,17 +995,21 @@ class _TourismEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 28),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xlPlus),
     child: Column(
       children: [
-        const Icon(Icons.travel_explore, size: 36, color: indigo),
-        const SizedBox(height: 8),
+        const Icon(
+          Icons.travel_explore,
+          size: MobileIconSize.emptyState,
+          color: indigo,
+        ),
+        const SizedBox(height: MobileSpacing.xs),
         Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -837,14 +1025,18 @@ class _TourismError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

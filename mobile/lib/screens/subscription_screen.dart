@@ -3,6 +3,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class SubscriptionScreen extends StatefulWidget {
   const SubscriptionScreen({super.key, required this.session});
@@ -315,20 +317,20 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 if (_notice != null)
                   _SubscriptionBanner(message: _notice!, error: false),
                 _subscriptionCard(),
-                const SizedBox(height: 14),
+                const SizedBox(height: MobileSpacing.fieldInset),
                 _entitlementCard(),
-                const SizedBox(height: 14),
+                const SizedBox(height: MobileSpacing.fieldInset),
                 _plansCard(),
-                const SizedBox(height: 14),
+                const SizedBox(height: MobileSpacing.fieldInset),
                 _addonsCard(),
-                const SizedBox(height: 14),
+                const SizedBox(height: MobileSpacing.fieldInset),
                 _usageCard(),
-                const SizedBox(height: 14),
+                const SizedBox(height: MobileSpacing.fieldInset),
                 _invoiceCard(),
               ],
             ),
@@ -337,7 +339,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   Widget _subscriptionCard() => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -345,11 +347,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             'Current subscription',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           if (_subscription == null)
             const Text(
               'No active subscription record.',
-              style: TextStyle(color: Color(0xFF667085)),
+              style: TextStyle(color: MobilePalette.mutedText),
             )
           else ...[
             _SubscriptionLine(
@@ -379,7 +381,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   : 'Disabled',
             ),
             if (_subscription!['status'] != null) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               if (_subscription!['status'] == 'active' ||
                   _subscription!['status'] == 'trialing')
                 OutlinedButton(
@@ -394,7 +396,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         : 'Cancel at period end',
                   ),
                 ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
               if (_subscription!['planType'] != 'free')
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -413,7 +415,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   Widget _entitlementCard() => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -421,7 +423,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             'Entitlements',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           if (_entitlementSummary != null)
             _SubscriptionLine(
               label: 'Plan',
@@ -435,12 +437,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           if (_entitlements.isEmpty)
             const Text(
               'No entitlements are currently listed.',
-              style: TextStyle(color: Color(0xFF667085)),
+              style: TextStyle(color: MobilePalette.mutedText),
             )
           else
             for (final entitlement in _entitlements)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  vertical: MobileSpacing.tight,
+                ),
                 child: Text(
                   '• ${_string(entitlement, 'displayName') ?? _string(entitlement, 'moduleKey') ?? 'Module'}',
                 ),
@@ -452,7 +456,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   Widget _plansCard() => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -460,16 +464,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             'Available plans',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           if (_plans.isEmpty)
             const Text(
               'No plans are currently available.',
-              style: TextStyle(color: Color(0xFF667085)),
+              style: TextStyle(color: MobilePalette.mutedText),
             )
           else
             for (final plan in _plans) ...[
               Card(
-                color: const Color(0xFFF9FAFC),
+                color: MobilePalette.neutralSurfaceSubtle,
                 child: ListTile(
                   title: Text(
                     _string(plan, 'displayName') ??
@@ -497,7 +501,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       : null,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: MobileSpacing.xs),
             ],
         ],
       ),
@@ -506,7 +510,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   Widget _addonsCard() => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -514,11 +518,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             'Add-on services',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           if (_availableAddons.isEmpty)
             const Text(
               'No self-service add-ons are available.',
-              style: TextStyle(color: Color(0xFF667085)),
+              style: TextStyle(color: MobilePalette.mutedText),
             )
           else
             for (final addon in _availableAddons)
@@ -535,7 +539,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 ),
               ),
           if (_activeAddons.isNotEmpty) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: MobileSpacing.xs),
             const Text(
               'Active or scheduled',
               style: TextStyle(fontWeight: FontWeight.w700),
@@ -552,7 +556,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   Widget _usageCard() => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -560,11 +564,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             'Usage',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           if (_usage.isEmpty)
             const Text(
               'No usage meters are available for this period.',
-              style: TextStyle(color: Color(0xFF667085)),
+              style: TextStyle(color: MobilePalette.mutedText),
             )
           else
             for (final meter in _usage)
@@ -583,7 +587,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   Widget _invoiceCard() => Card(
     child: Padding(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(MobileSpacing.fieldInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -591,16 +595,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             'Invoices',
             style: TextStyle(color: enamel, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           if (_invoices.isEmpty)
             const Text(
               'No subscription invoices yet.',
-              style: TextStyle(color: Color(0xFF667085)),
+              style: TextStyle(color: MobilePalette.mutedText),
             )
           else
             for (final invoice in _invoices)
               Card(
-                color: const Color(0xFFF9FAFC),
+                color: MobilePalette.neutralSurfaceSubtle,
                 child: ListTile(
                   title: Text(
                     '${_string(invoice, 'invoiceNumber') ?? 'Invoice'} · ${_string(invoice, 'status') ?? 'Unknown'}',
@@ -623,23 +627,9 @@ class _SubscriptionLine extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 110,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
   );
 }
 
@@ -652,19 +642,21 @@ class _SubscriptionBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: double.infinity,
-    margin: const EdgeInsets.only(bottom: 10),
-    padding: const EdgeInsets.all(12),
+    margin: const EdgeInsets.only(bottom: MobileSpacing.buttonVertical),
+    padding: const EdgeInsets.all(MobileSpacing.sm),
     decoration: BoxDecoration(
-      color: error ? const Color(0xFFFFF1F0) : const Color(0xFFEAF7F3),
-      borderRadius: BorderRadius.circular(12),
+      color: error ? MobilePalette.errorSurface : MobilePalette.successSurface,
+      borderRadius: BorderRadius.circular(MobileRadius.control),
       border: Border.all(
-        color: error ? const Color(0xFFF2B8B5) : const Color(0xFFB8E3D8),
+        color: error
+            ? MobilePalette.errorSurfaceBorder
+            : MobilePalette.successSurfaceBorder,
       ),
     ),
     child: Text(
       message,
       style: TextStyle(
-        color: error ? const Color(0xFFB42318) : const Color(0xFF17685F),
+        color: error ? MobilePalette.errorText : MobilePalette.successText,
       ),
     ),
   );
@@ -679,18 +671,22 @@ class _SubscriptionEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.receipt_long_outlined, size: 36, color: enamel),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.receipt_long_outlined,
+            size: MobileIconSize.emptyState,
+            color: enamel,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
+          const SizedBox(height: MobileSpacing.xxs),
           Text(
             detail,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: Color(0xFF667085)),
+            style: const TextStyle(color: MobilePalette.mutedText),
           ),
         ],
       ),
@@ -707,14 +703,18 @@ class _SubscriptionError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),

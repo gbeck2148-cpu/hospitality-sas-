@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../app_context.dart';
 import '../data/hospitality_api.dart';
 import '../data/operational_shift_payload.dart';
+import '../ui/mobile_theme.dart';
+import '../ui/mobile_summary_row.dart';
 
 class OperationalShiftsScreen extends StatefulWidget {
   const OperationalShiftsScreen({
@@ -107,8 +109,8 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
     final date = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      firstDate: MobileDateBounds.earliest(),
+      lastDate: MobileDateBounds.latest(),
     );
     if (date == null || !context.mounted) return null;
     final time = await showTimePicker(
@@ -141,7 +143,7 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
           scrollable: true,
           title: Text(shift == null ? 'New shift template' : 'Edit shift'),
           content: SizedBox(
-            width: 440,
+            width: MobileLayout.dialogWidth(context),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -155,7 +157,7 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
                     counterText: '',
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 OutlinedButton.icon(
                   onPressed: () async {
                     final value = await _pickDateTime(context, start);
@@ -180,7 +182,7 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
                     hintText: 'At least 1',
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: MobileSpacing.xs),
                 DropdownButtonFormField<String>(
                   initialValue: roleId,
                   isExpanded: true,
@@ -217,16 +219,16 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
                       ? (value) => setDialogState(() => roleId = value ?? '')
                       : null,
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: MobileSpacing.xxs),
                 Text(
                   _roleError == null
                       ? 'Only staff with this qualification can be assigned.'
                       : 'Operational roles could not be loaded: $_roleError',
                   style: TextStyle(
                     color: _roleError == null
-                        ? const Color(0xFF667085)
-                        : const Color(0xFFB42318),
-                    fontSize: 12,
+                        ? MobilePalette.mutedText
+                        : MobilePalette.errorText,
+                    fontSize: MobileTypography.bodySmall,
                   ),
                 ),
               ],
@@ -376,9 +378,11 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
       onPressed: _loading || _saving ? null : () => _editShift(),
       icon: _saving
           ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              width: MobileSpacing.sectionTop,
+              height: MobileSpacing.sectionTop,
+              child: CircularProgressIndicator(
+                strokeWidth: MobileLayout.progressStrokeWidth,
+              ),
             )
           : const Icon(Icons.add),
       label: Text(_saving ? 'Saving…' : 'New template'),
@@ -391,15 +395,15 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
             onRefresh: _load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(MobileSpacing.fieldInset),
               children: [
                 Text(
                   'Create venue shifts with times and staffing targets, then assign staff from Shift assignments.',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: const Color(0xFF667085),
+                    color: MobilePalette.mutedText,
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: MobileSpacing.fieldInset),
                 TextField(
                   onChanged: (value) => setState(() {
                     _search = value;
@@ -412,13 +416,13 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
                 ),
                 if (_roleError != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.only(top: MobileSpacing.sm),
                     child: Text(
                       'Operational roles are unavailable. Shifts can still be managed without a role requirement. $_roleError',
-                      style: const TextStyle(color: Color(0xFFB42318)),
+                      style: const TextStyle(color: MobilePalette.errorText),
                     ),
                   ),
-                const SizedBox(height: 12),
+                const SizedBox(height: MobileSpacing.sm),
                 if (_shifts.isEmpty)
                   const _ShiftEmpty(
                     title: 'No shift templates',
@@ -432,7 +436,7 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
                 else
                   for (final shift in _pageShifts) ...[
                     _shiftCard(shift),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: MobileSpacing.xs),
                   ],
                 if (_filteredShifts.length > _pageSize)
                   Row(
@@ -440,7 +444,7 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
                     children: [
                       Text(
                         'Page $_page of ${(_filteredShifts.length / _pageSize).ceil()}',
-                        style: const TextStyle(color: Color(0xFF667085)),
+                        style: const TextStyle(color: MobilePalette.mutedText),
                       ),
                       Row(
                         children: [
@@ -483,7 +487,12 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
           ' · ${_value(shift, 'assignedCount') ?? '0'} assigned / '
           '${_value(shift, 'requiredHeadcount') ?? '1'} target',
         ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+        childrenPadding: const EdgeInsets.fromLTRB(
+          MobileSpacing.md,
+          0,
+          MobileSpacing.md,
+          MobileSpacing.fieldInset,
+        ),
         children: [
           _ShiftDetail(
             label: 'Ends',
@@ -495,9 +504,9 @@ class _OperationalShiftsScreenState extends State<OperationalShiftsScreen> {
             label: 'Required role',
             value: _value(shift, 'requiredOperationalRoleName') ?? 'None',
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: MobileSpacing.xs),
           Wrap(
-            spacing: 8,
+            spacing: MobileSpacing.xs,
             children: [
               OutlinedButton.icon(
                 onPressed: _saving ? null : () => _editShift(shift),
@@ -540,18 +549,10 @@ class _ShiftDetail extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 8),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 110,
-          child: Text(label, style: const TextStyle(color: Color(0xFF667085))),
-        ),
-        Expanded(child: Text(value)),
-      ],
-    ),
+  Widget build(BuildContext context) => MobileSummaryRow(
+    label: label,
+    value: Text(value),
+    padding: const EdgeInsets.only(top: MobileSpacing.xs),
   );
 }
 
@@ -563,24 +564,24 @@ class _ShiftEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 42),
+    padding: const EdgeInsets.symmetric(vertical: MobileSpacing.xxxlPlus),
     child: Column(
       children: [
         const Icon(
           Icons.calendar_month_outlined,
-          size: 38,
-          color: Color(0xFF667085),
+          size: MobileIconSize.feature,
+          color: MobilePalette.mutedText,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: MobileSpacing.buttonVertical),
         Text(
           title,
           style: const TextStyle(color: enamel, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: MobileSpacing.xxs),
         Text(
           detail,
           textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF667085)),
+          style: const TextStyle(color: MobilePalette.mutedText),
         ),
       ],
     ),
@@ -596,14 +597,18 @@ class _ShiftError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(MobileSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.error_outline, color: Color(0xFFB42318), size: 36),
-          const SizedBox(height: 10),
+          const Icon(
+            Icons.error_outline,
+            color: MobilePalette.errorText,
+            size: MobileIconSize.emptyState,
+          ),
+          const SizedBox(height: MobileSpacing.buttonVertical),
           Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
+          const SizedBox(height: MobileSpacing.sm),
           OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(Icons.refresh),
