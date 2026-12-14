@@ -40,6 +40,7 @@ This is a route-family index, not an exhaustive action-by-action OpenAPI dump. T
 
 | Workflow | Example route/action | Source |
 |---|---|---|
+| Add the standard tenant-wide chart of accounts without replacing existing account definitions | Owner/Manager `POST /api/v1/finance/accounts/standard-template`; adds missing codes from the 1000–6000 asset, liability, equity, revenue, COGS, and operating-expense groups | [`FinanceController`](../src/HospitalitySaaS.Api/Controllers/FinanceController.cs), [`StandardChartOfAccounts`](../src/HospitalitySaaS.Application/Finance/StandardChartOfAccounts.cs) |
 | Login and rotating refresh | `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh` | [`AuthController`](../src/HospitalitySaaS.Api/Controllers/AuthController.cs) |
 | Read tenant daily sales trend and fulfillment mix | Owner/Manager `GET /api/v1/reports/sales-trend?venueId={id}&from=YYYY-MM-DD&to=YYYY-MM-DD` (maximum 366 days); completed, non-refunded orders only, bucketed by UTC date | [`ReportingController`](../src/HospitalitySaaS.Api/Controllers/ReportingController.cs), [`ReportingService`](../src/HospitalitySaaS.Application/Reporting/ReportingService.cs) |
 | Create, cancel, or complete a tenant-scoped Fleet reservation | `POST /api/v1/fleet/reservations`, `POST /api/v1/fleet/reservations/{reservationId}/cancel`, `POST /api/v1/fleet/reservations/{reservationId}/complete` | [`FleetController`](../src/HospitalitySaaS.Api/Controllers/FleetController.cs), [`FleetManagementService`](../src/HospitalitySaaS.Application/Fleet/FleetManagementService.cs) |

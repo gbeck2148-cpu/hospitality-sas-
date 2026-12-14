@@ -237,6 +237,25 @@ export function FinancePage() {
     setAccountForm({ code: '', name: '', accountType: 'Asset', normalBalance: 'Debit', parentId: '' });
   }, 'Account created.');
 
+  const applyStandardChart = async () => {
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await financeApi.applyStandardChartOfAccounts();
+      setNotice(
+        result.added > 0
+          ? `Added ${result.added} standard accounts; left ${result.existing} existing accounts unchanged.`
+          : 'All standard accounts are already present; no accounts were changed.',
+      );
+      await load(1);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Standard accounts could not be added.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const createPeriod = () => runAction(async () => {
     await financeApi.createPeriod(periodForm.periodStart, periodForm.periodEnd, null);
     setPeriodForm({ periodStart: '', periodEnd: '' });
@@ -596,6 +615,17 @@ export function FinancePage() {
 
       {tab === 'accounts' && (
         <section className="space-y-5">
+          <div className="card flex flex-wrap items-center justify-between gap-3 p-5">
+            <div>
+              <h2 className="font-semibold text-gray-900">Standard chart of accounts</h2>
+              <p className="mt-1 text-sm text-gray-600">
+                Add the 25 tenant-wide starter accounts. Existing accounts are kept unchanged.
+              </p>
+            </div>
+            <button type="button" className="btn-secondary" disabled={saving} onClick={applyStandardChart}>
+              Add standard accounts
+            </button>
+          </div>
           <div className="card grid gap-3 p-5 md:grid-cols-6">
             <input className="input-field" placeholder="Code" value={accountForm.code} onChange={event => setAccountForm(form => ({ ...form, code: event.target.value }))} aria-label="Account code" />
             <input className="input-field md:col-span-2" placeholder="Account name" value={accountForm.name} onChange={event => setAccountForm(form => ({ ...form, name: event.target.value }))}  aria-label="Account name"/>

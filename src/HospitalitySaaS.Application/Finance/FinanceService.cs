@@ -24,6 +24,13 @@ public sealed record CreateChartAccountRequest(
     string NormalBalance,
     Guid? ParentId);
 
+public sealed record ApplyStandardChartAccountsResult(
+    bool Success,
+    string? Error,
+    int Added,
+    int Existing,
+    bool AlreadyApplied = false);
+
 public sealed record CreateAccountingPeriodRequest(
     DateOnly PeriodStart,
     DateOnly PeriodEnd,
@@ -398,6 +405,52 @@ public sealed partial class FinanceService : IPostingService
         {
             return Failure("An account with this code already exists in this scope.");
         }
+    }
+
+    public async Task<ApplyStandardChartAccountsResult> ApplyStandardChartOfAccountsAsync(CancellationToken ct)
+    {
+        if (_tenantContext.TenantId is not Guid tenantId)
+            return new(false, "No tenant resolved for this request.", 0, 0);
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var existingCodes = await _db.ChartOfAccounts.AsNoTracking()
+                .Where(account => account.VenueId == null)
+                .Select(account => account.Code)
+                .ToListAsync(ct);
+            var missing = StandardChartOfAccounts.Missing(existingCodes);
+            var existingCount = StandardChartOfAccounts.Definitions.Count - missing.Count;
+            if (missing.Count == 0)
+                return new(true, null, 0, existingCount, AlreadyApplied: true);
+
+            _db.ChartOfAccounts.AddRange(missing.Select(definition => new ChartOfAccount
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                VenueId = null,
+                Code = definition.Code,
+                Name = definition.Name,
+                AccountType = definition.AccountType,
+                NormalBalance = definition.NormalBalance,
+                IsActive = true
+            }));
+
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+                return new(true, null, missing.Count, existingCount);
+            }
+            catch (DbUpdateException exception) when (
+                exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+            {
+                foreach (var entry in _db.ChangeTracker.Entries<ChartOfAccount>()
+                             .Where(entry => entry.State == EntityState.Added)
+                             .ToList())
+                    entry.State = EntityState.Detached;
+            }
+        }
+
+        return new(false, "Standard accounts could not be applied because account codes changed concurrently.", 0, 0);
     }
 
     public async Task<FinanceOperationResult> SetAccountActiveAsync(

@@ -49,10 +49,17 @@ vi.mock('../../hooks/useMyPermissions', () => ({
 }));
 
 vi.mock('../../lib/services', () => ({
+  fleetApi: {
+    vehicles: mocks.vehicles,
+    drivers: mocks.drivers,
+  },
   tourismApi: {
     departures: mocks.departures,
     vehicles: mocks.vehicles,
     drivers: mocks.drivers,
+    packages: vi.fn(async () => []),
+    fleetDriverStaff: vi.fn(async () => []),
+    createDeparture: vi.fn(async () => ({ id: 'departure-1' })),
     resourceAssignments: mocks.resourceAssignments,
     assignResource: mocks.assignResource,
   },

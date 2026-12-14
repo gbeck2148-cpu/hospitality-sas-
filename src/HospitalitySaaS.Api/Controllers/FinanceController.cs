@@ -430,6 +430,13 @@ public sealed class FinanceController : ControllerBase
             : Conflict(new { error = result.Error });
     }
 
+    [HttpPost("accounts/standard-template")]
+    public async Task<IActionResult> ApplyStandardChartOfAccounts(CancellationToken ct)
+    {
+        var result = await _service.ApplyStandardChartOfAccountsAsync(ct);
+        return result.Success ? Ok(result) : Conflict(new { error = result.Error });
+    }
+
     [HttpGet("accounts/{id:guid}")]
     public async Task<IActionResult> GetAccount(Guid id, CancellationToken ct)
     {

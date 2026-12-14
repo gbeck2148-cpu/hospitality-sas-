@@ -3592,6 +3592,11 @@ export const financeApi = {
     normalBalance: string;
     parentId: string | null;
   }) => api.post<{ id: string }>('/finance/accounts', data),
+  applyStandardChartOfAccounts: () =>
+    api.post<{ added: number; existing: number; alreadyApplied: boolean }>(
+      '/finance/accounts/standard-template',
+      {},
+    ),
   setAccountActive: (id: string, isActive: boolean) =>
     api.patch<void>(`/finance/accounts/${id}/active`, { isActive }),
   periods: () => api.get<FinancePeriodDto[]>('/finance/periods'),
