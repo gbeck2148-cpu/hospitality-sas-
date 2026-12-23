@@ -324,8 +324,16 @@ public sealed class PlatformStorefrontProviderSettingsReloadService(
 {
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
-        await ReloadAsync(cancellationToken);
         await base.StartAsync(cancellationToken);
+
+        try
+        {
+            await ReloadAsync(cancellationToken);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Could not reload platform storefront provider settings.");
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
